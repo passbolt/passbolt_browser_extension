@@ -23,10 +23,12 @@ import Keyring from "../../model/keyring";
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import AccountTemporarySessionStorageService from "../../service/sessionStorage/accountTemporarySessionStorageService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 // Reset the modules before each test.
 beforeEach(() => {
   enableFetchMocks();
+  jest.clearAllMocks();
 });
 
 describe("CompleteSetupController", () => {
@@ -40,11 +42,12 @@ describe("CompleteSetupController", () => {
         defaultApiClientOptions(),
       );
       jest.spyOn(ToolbarService, "setQuickaccessPopup").mockImplementation(() => {});
+      jest.spyOn(FlushAllOfflineOPFSStoreService, "exec");
 
       // Mock API complete request.
       fetch.doMockOnce(() => mockApiResponse());
 
-      expect.assertions(10);
+      expect.assertions(11);
       await controller.exec();
       const user = User.getInstance().get();
       expect(user.id).toStrictEqual(account.userId);
@@ -68,6 +71,7 @@ describe("CompleteSetupController", () => {
       expect(keyringPublicFingerprint).toStrictEqual(keyringPrivateFingerprint);
 
       expect(ToolbarService.setQuickaccessPopup).toHaveBeenCalledTimes(1);
+      expect(FlushAllOfflineOPFSStoreService.exec).toHaveBeenCalledTimes(1);
     });
 
     it("Should not add the account to the local storage if the complete API request fails.", async () => {
@@ -82,11 +86,13 @@ describe("CompleteSetupController", () => {
       // Mock API complete request.
       fetch.doMockOnce(() => Promise.reject());
 
+      jest.spyOn(FlushAllOfflineOPFSStoreService, "exec");
       const promise = controller.exec();
 
-      expect.assertions(2);
+      expect.assertions(3);
       await expect(promise).rejects.toThrow();
       expect(() => User.getInstance().get()).toThrow("The user is not set");
+      expect(FlushAllOfflineOPFSStoreService.exec).not.toHaveBeenCalled();
     });
 
     it("Should raise an error if no account has been found.", async () => {

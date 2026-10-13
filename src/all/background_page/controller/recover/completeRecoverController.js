@@ -18,6 +18,7 @@ import AccountRecoverEntity from "../../model/entity/account/accountRecoverEntit
 import AccountEntity from "../../model/entity/account/accountEntity";
 import FindAccountTemporaryService from "../../service/account/findAccountTemporaryService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 class CompleteRecoverController {
   /**
@@ -50,6 +51,7 @@ class CompleteRecoverController {
   /**
    * Complete the recover:
    * - Complete the recover.
+   * - Flush the offline OPFS storages of any previously installed account.
    * - Set the extension account in the local storage.
    * @returns {Promise<void>}
    */
@@ -59,6 +61,8 @@ class CompleteRecoverController {
       temporaryAccount.account.toDto(AccountRecoverEntity.ALL_CONTAIN_OPTIONS),
     );
     await this.setupModel.completeRecover(temporaryAccount.account);
+    // Remove the offline data any previously installed account left on the browser profile.
+    await FlushAllOfflineOPFSStoreService.exec();
     await this.accountModel.add(accountRecovered);
 
     // For Edge to avoid a double click on the QA icon when the account is set

@@ -35,6 +35,7 @@ import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/sit
 import GetOrFindSiteSettingsService from "../../service/siteSettings/getOrFindSiteSettingsService";
 import AccountTemporarySessionStorageService from "../../service/sessionStorage/accountTemporarySessionStorageService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 beforeEach(() => {
   enableFetchMocks();
@@ -76,11 +77,12 @@ describe("RecoverAccountController", () => {
         .mockImplementationOnce(() => ({ account: accountRecovery }));
       jest.spyOn(AccountTemporarySessionStorageService, "set").mockImplementationOnce(() => jest.fn());
       jest.spyOn(ToolbarService, "setQuickaccessPopup").mockImplementation(() => {});
+      jest.spyOn(FlushAllOfflineOPFSStoreService, "exec");
 
       const controller = new RecoverAccountController({ port: { _port: { name: "test" } } }, null, apiClientOptions);
       await controller.exec(passphrase);
 
-      expect.assertions(10);
+      expect.assertions(11);
 
       // The user account should have been configured (legacy).
       const user = User.getInstance().get();
@@ -103,6 +105,7 @@ describe("RecoverAccountController", () => {
       expect(userPublicKeyFingerprint).toStrictEqual(keyringPrivateKeyFingerprint);
 
       expect(ToolbarService.setQuickaccessPopup).toHaveBeenCalledTimes(1);
+      expect(FlushAllOfflineOPFSStoreService.exec).toHaveBeenCalledTimes(1);
     });
 
     describe.each([
@@ -192,11 +195,13 @@ describe("RecoverAccountController", () => {
       fetch.doMockOnce(() => Promise.reject(new Error("Unable to reach the server, an unexpected error occurred")));
 
       const controller = new RecoverAccountController({ port: { _port: { name: "test" } } }, null, apiClientOptions);
+      jest.spyOn(FlushAllOfflineOPFSStoreService, "exec");
       const promise = controller.exec(passphrase);
 
-      expect.assertions(2);
+      expect.assertions(3);
       await expect(promise).rejects.toThrow("Unable to reach the server, an unexpected error occurred");
       expect(() => User.getInstance().get()).toThrow("The user is not set");
+      expect(FlushAllOfflineOPFSStoreService.exec).not.toHaveBeenCalled();
     });
 
     it("Should refresh the SSO kit if SSO is enabled.", async () => {

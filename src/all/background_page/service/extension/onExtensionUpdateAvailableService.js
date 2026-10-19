@@ -14,13 +14,12 @@
  * On extension update available service
  */
 import User from "../../model/user";
-import AuthenticationStatusService from "../authenticationStatusService";
-import MfaAuthenticationRequiredError from "../../error/mfaAuthenticationRequiredError";
 import WebIntegrationPagemod from "../../pagemod/webIntegrationPagemod";
 import WorkerService from "../worker/workerService";
 import PublicWebsiteSignInPagemod from "../../pagemod/publicWebsiteSignInPagemod";
 import getActiveAccountService from "../account/getActiveAccountService";
 import BuildApiClientOptionsService from "../account/buildApiClientOptionsService";
+import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 
 const PASSBOLT_EXTENSION_UPDATE = "passboltExtensionUpdate";
 
@@ -60,7 +59,10 @@ class OnExtensionUpdateAvailableService {
 }
 
 /**
- * Check and process event if the user is authenticated
+ * Check if the user is authenticated, online or offline.
+ * The browser shouldn't update the current extension when the user is signed in (including when MFA is still
+ * required): the update flushes the session storage, meaning the passphrase kept in memory and the offline session
+ * expiry alarm would be lost.
  * @returns {Promise<boolean>}
  */
 const isUserAuthenticated = async () => {
@@ -70,17 +72,10 @@ const isUserAuthenticated = async () => {
     try {
       const account = await getActiveAccountService.get();
       const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
-      const authenticationService = new AuthenticationStatusService(apiClientOptions);
-      return authenticationService.isAuthenticated();
+      const getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
+      const activeSession = await getOrFindActiveSessionService.getOrFind();
+      return activeSession.isAuthenticated;
     } catch (error) {
-      if (error instanceof MfaAuthenticationRequiredError) {
-        /*
-         * The browser shouldn't update the current extension when the user is logged in.
-         * The main reason is to avoid a bug where the passphrase is registered in memory and then forgotten as the updates provokes a memory clean
-         * This would be problematic for users not knowing/remembering their passphrase and using SSO to sign in
-         */
-        return true;
-      }
       /*
        * Service unavailable
        */

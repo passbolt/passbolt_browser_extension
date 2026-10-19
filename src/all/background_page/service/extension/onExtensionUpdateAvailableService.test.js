@@ -13,9 +13,13 @@
  */
 
 import OnExtensionUpdateAvailableService from "./onExtensionUpdateAvailableService";
-import AuthenticationStatusService from "../authenticationStatusService";
+import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
+import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
+import {
+  defaultUserActiveSessionDto,
+  offlineUserActiveSessionDto,
+} from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import MockExtension from "../../../../../test/mocks/mockExtension";
-import MfaAuthenticationRequiredError from "../../error/mfaAuthenticationRequiredError";
 import { readWorker } from "../../model/entity/worker/workerEntity.test.data";
 import WorkersSessionStorage from "../sessionStorage/workersSessionStorage";
 import WorkerEntity from "../../model/entity/worker/workerEntity";
@@ -47,7 +51,11 @@ describe("OnExtensionUpdateAvailableService", () => {
       const webIntegrationPortWrapper = new Port(webIntegrationPort);
       PortManager.registerPort(webIntegrationPortWrapper);
       // mock function
-      jest.spyOn(AuthenticationStatusService.prototype, "isAuthenticated").mockImplementation(() => false);
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(
+          () => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: false })),
+        );
       jest.spyOn(browser.runtime, "reload");
       jest.spyOn(webIntegrationPortWrapper, "emit");
       // process
@@ -73,7 +81,9 @@ describe("OnExtensionUpdateAvailableService", () => {
       expect.assertions(2);
       // mock function
       await MockExtension.withConfiguredAccount();
-      jest.spyOn(AuthenticationStatusService.prototype, "isAuthenticated").mockImplementation(() => true);
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto()));
       jest.spyOn(browser.runtime, "reload");
       // process
       await OnExtensionUpdateAvailableService.exec();
@@ -81,10 +91,25 @@ describe("OnExtensionUpdateAvailableService", () => {
       expect(browser.runtime.reload).not.toHaveBeenCalled();
       await PostLogoutService.exec();
       // Waiting all promises has been finished
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(browser.runtime.reload).toHaveBeenCalledTimes(1);
+    });
+
+    it("Should exec update only when the user signed-in offline is signed-out", async () => {
+      expect.assertions(2);
+      // mock function
+      await MockExtension.withConfiguredAccount();
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(() => new UserActiveSessionEntity(offlineUserActiveSessionDto()));
+      jest.spyOn(browser.runtime, "reload");
+      // process
+      await OnExtensionUpdateAvailableService.exec();
+      // expectation
+      expect(browser.runtime.reload).not.toHaveBeenCalled();
+      await PostLogoutService.exec();
+      // Waiting all promises has been finished
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(browser.runtime.reload).toHaveBeenCalledTimes(1);
     });
 
@@ -109,21 +134,28 @@ describe("OnExtensionUpdateAvailableService", () => {
       PortManager.registerPort(webIntegrationPortWrapper2);
       PortManager.registerPort(publicWebsiteSignInPortWrapper);
       // mock function
-      jest.spyOn(AuthenticationStatusService.prototype, "isAuthenticated").mockImplementation(() => true);
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto()));
       jest
         .spyOn(BrowserTabService, "sendMessage")
         .mockImplementation(async () => PortManager.registerPort(webIntegrationPortWrapper));
+      // The webIntegration port is not registered yet, its reconnection requires the tab to be awake.
+      jest.spyOn(browser.tabs, "get").mockImplementation(async () => ({ frozen: false, discarded: false }));
       jest.spyOn(browser.runtime, "reload");
       jest.spyOn(webIntegrationPortWrapper, "emit");
       jest.spyOn(webIntegrationPortWrapper2, "emit");
       jest.spyOn(publicWebsiteSignInPortWrapper, "emit");
+      jest.spyOn(OnExtensionUpdateAvailableService, "handleUserLoggedOut");
+      jest.spyOn(WorkerService, "emitOnWorkersWithName");
       // process
       await OnExtensionUpdateAvailableService.exec();
       // expectation
       expect(browser.runtime.reload).not.toHaveBeenCalled();
       await PostLogoutService.exec();
-      // Waiting all promises has been finished
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      // The post logout and the workers destruction are not awaited by their callers, wait for their completion.
+      await OnExtensionUpdateAvailableService.handleUserLoggedOut.mock.results[0].value;
+      await Promise.all(WorkerService.emitOnWorkersWithName.mock.results.map((result) => result.value));
       // expectation
       expect(webIntegrationPortWrapper.emit).toHaveBeenCalledWith("passbolt.content-script.destroy");
       expect(webIntegrationPortWrapper.emit).toHaveBeenCalledTimes(1);
@@ -140,7 +172,7 @@ describe("OnExtensionUpdateAvailableService", () => {
       expect.assertions(1);
       // mock function
       await MockExtension.withConfiguredAccount();
-      jest.spyOn(AuthenticationStatusService.prototype, "isAuthenticated").mockImplementation(() => {
+      jest.spyOn(GetOrFindActiveSessionService.prototype, "getOrFind").mockImplementation(() => {
         throw new Error("Error");
       });
       jest.spyOn(browser.runtime, "reload");
@@ -154,9 +186,9 @@ describe("OnExtensionUpdateAvailableService", () => {
       expect.assertions(2);
       // mock function
       await MockExtension.withConfiguredAccount();
-      jest.spyOn(AuthenticationStatusService.prototype, "isAuthenticated").mockImplementation(() => {
-        throw new MfaAuthenticationRequiredError();
-      });
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_mfa_required: true })));
       jest.spyOn(browser.runtime, "reload");
       // process
       await OnExtensionUpdateAvailableService.exec();
@@ -164,10 +196,7 @@ describe("OnExtensionUpdateAvailableService", () => {
       expect(browser.runtime.reload).not.toHaveBeenCalled();
       await PostLogoutService.exec();
       // Waiting all promises has been finished
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
-      await Promise.resolve();
+      await new Promise((resolve) => setTimeout(resolve, 0));
       expect(browser.runtime.reload).toHaveBeenCalledTimes(1);
     });
   });

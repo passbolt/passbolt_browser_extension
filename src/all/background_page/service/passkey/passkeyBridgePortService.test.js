@@ -1,0 +1,141 @@
+/**
+ * Passbolt ~ Open source password manager for teams
+ * Copyright (c) Passbolt SA (https://www.passbolt.com)
+ *
+ * Licensed under GNU Affero General Public License version 3 of the or any later version.
+ * For full copyright and license information, please see the LICENSE.txt
+ * Redistributions of files must retain the above copyright notice.
+ *
+ * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+ * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+ * @link          https://www.passbolt.com Passbolt(tm)
+ * @since         5.18.0
+ */
+import PasskeyBridgePortService from "./passkeyBridgePortService";
+import { PASSKEY_STEP_ASIDE_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
+import { defaultBridgeSender, mockBridgePort, senderInTab } from "../../event/passkeyBridgeEvents.test.data";
+
+describe("PasskeyBridgePortService", () => {
+  beforeEach(() => {
+    jest.restoreAllMocks();
+    PasskeyBridgePortService.openPortsByDocument = new Map();
+    jest.spyOn(console, "debug").mockImplementation(() => {});
+  });
+
+  describe("PasskeyBridgePortService::open", () => {
+    it("should make the port the open one of its document", () => {
+      expect.assertions(2);
+      const port = mockBridgePort();
+      expect(PasskeyBridgePortService.open(port)).toBe(true);
+      expect(PasskeyBridgePortService.isOpen(port)).toBe(true);
+    });
+
+    it.each([
+      ["a prerendered document", defaultBridgeSender({ documentLifecycle: "prerender" })],
+      ["no tab", defaultBridgeSender({ tab: undefined })],
+      ["a sub frame", defaultBridgeSender({ frameId: 3 })],
+    ])("should disconnect a port from %s at once, leaving the open port of the document alone", (_, sender) => {
+      expect.assertions(3);
+      const openPort = mockBridgePort();
+      PasskeyBridgePortService.open(openPort);
+      const refusedPort = mockBridgePort(sender);
+      expect(PasskeyBridgePortService.open(refusedPort)).toBe(false);
+      expect(refusedPort.disconnect).toHaveBeenCalledTimes(1);
+      expect(openPort.disconnect).not.toHaveBeenCalled();
+    });
+
+    it("should still keep the newer port when the previous one throws on disconnect", () => {
+      expect.assertions(1);
+      const previousPort = mockBridgePort();
+      previousPort.disconnect.mockImplementation(() => {
+        throw new Error("Attempting to use a disconnected port object");
+      });
+      const newerPort = mockBridgePort();
+      PasskeyBridgePortService.open(previousPort);
+      PasskeyBridgePortService.open(newerPort);
+      PasskeyBridgePortService.open(mockBridgePort());
+      expect(newerPort.disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("should keep the open ports of other tabs", () => {
+      expect.assertions(1);
+      const portOfTab7 = mockBridgePort(senderInTab(7));
+      PasskeyBridgePortService.open(portOfTab7);
+      PasskeyBridgePortService.open(mockBridgePort(senderInTab(8)));
+      expect(portOfTab7.disconnect).not.toHaveBeenCalled();
+    });
+
+    it("should keep the open port of another document of the same tab", () => {
+      expect.assertions(1);
+      const port = mockBridgePort(defaultBridgeSender({ documentId: "document-1" }));
+      PasskeyBridgePortService.open(port);
+      PasskeyBridgePortService.open(mockBridgePort(defaultBridgeSender({ documentId: "document-2" })));
+      expect(port.disconnect).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["tab", defaultBridgeSender()],
+      ["document", defaultBridgeSender({ documentId: "document-1" })],
+    ])("should close the open port of the same %s when a newer one connects", (_, sender) => {
+      expect.assertions(1);
+      const previousPort = mockBridgePort(sender);
+      PasskeyBridgePortService.open(previousPort);
+      PasskeyBridgePortService.open(mockBridgePort(sender));
+      expect(previousPort.disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("should forget a port the bridge disconnected", () => {
+      expect.assertions(2);
+      const port = mockBridgePort();
+      PasskeyBridgePortService.open(port);
+      port.emitDisconnect();
+      expect(PasskeyBridgePortService.isOpen(port)).toBe(false);
+      PasskeyBridgePortService.open(mockBridgePort());
+      expect(port.disconnect).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("PasskeyBridgePortService::postAnswer", () => {
+    it("should post the answer on the open port of the document, then close it", () => {
+      expect.assertions(3);
+      const port = mockBridgePort();
+      PasskeyBridgePortService.replaceDocumentPort(port);
+      PasskeyBridgePortService.postAnswer(port, PASSKEY_STEP_ASIDE_ANSWER);
+      expect(port.postMessage).toHaveBeenCalledWith(PASSKEY_STEP_ASIDE_ANSWER);
+      expect(port.disconnect).toHaveBeenCalledTimes(1);
+      expect(PasskeyBridgePortService.isOpen(port)).toBe(false);
+    });
+
+    it("should still close the port when the answer cannot be posted on it", () => {
+      expect.assertions(1);
+      const port = mockBridgePort();
+      port.postMessage.mockImplementation(() => {
+        throw new Error("Attempt to postMessage on disconnected port");
+      });
+      PasskeyBridgePortService.replaceDocumentPort(port);
+      PasskeyBridgePortService.postAnswer(port, PASSKEY_STEP_ASIDE_ANSWER);
+      expect(port.disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("should not answer a port that is not the open one of its document", () => {
+      expect.assertions(2);
+      const port = mockBridgePort();
+      PasskeyBridgePortService.replaceDocumentPort(port);
+      PasskeyBridgePortService.replaceDocumentPort(mockBridgePort());
+      PasskeyBridgePortService.postAnswer(port, PASSKEY_STEP_ASIDE_ANSWER);
+      expect(port.postMessage).not.toHaveBeenCalled();
+      expect(port.disconnect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("PasskeyBridgePortService::disconnect", () => {
+    it("should not throw when the port is already disconnected", () => {
+      expect.assertions(1);
+      const port = mockBridgePort();
+      port.disconnect.mockImplementation(() => {
+        throw new Error("Attempting to use a disconnected port object");
+      });
+      expect(() => PasskeyBridgePortService.disconnect(port)).not.toThrow();
+    });
+  });
+});

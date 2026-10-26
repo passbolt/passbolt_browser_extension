@@ -19,6 +19,7 @@ import WorkerEntity from "../../model/entity/worker/workerEntity";
 class PortManager {
   constructor() {
     this._ports = {}; // Object{portId: port, ...} for which the port is available
+    this._directPortListeners = new Map(); // Map{portName: listener, ...} for the ports not bound to a worker
     this.onPortConnect = this.onPortConnect.bind(this);
     this.onTabRemoved = this.onTabRemoved.bind(this);
   }
@@ -29,12 +30,28 @@ class PortManager {
    * @returns {Promise<void>}
    */
   async onPortConnect(port) {
+    // Checked first and synchronously: a direct port can receive a message right after connecting.
+    const directPortListener = this._directPortListeners.get(port.name);
+    if (directPortListener) {
+      directPortListener(port);
+      return;
+    }
     if (await this.isQuickAccessPort(port.sender)) {
       // Quickaccess is not stored in the session storage and there is no worker entity referenced
       await this.registerAndAttachEvent(port, "QuickAccess");
     } else {
       await this.connectPortFromTab(port);
     }
+  }
+
+  /**
+   * Register the listener of the ports opened with the given name. Such a port is not bound to a worker: the listener
+   * receives it as soon as it connects and is in charge of checking its sender.
+   * @param {string} name The port name
+   * @param {function(Port): void} listener The listener, called synchronously with the runtime port
+   */
+  registerDirectPort(name, listener) {
+    this._directPortListeners.set(name, listener);
   }
 
   /**

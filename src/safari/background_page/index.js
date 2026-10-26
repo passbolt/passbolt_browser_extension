@@ -12,6 +12,8 @@
  * @since         5.5.0
  */
 import PortManager from "../../all/background_page/sdk/port/portManager";
+import { PasskeyBridgeEvents } from "../../all/background_page/event/passkeyBridgeEvents";
+import { PASSKEY_BRIDGE_PORT_NAME } from "../../all/common/passkey/passkeyBridgeProtocol";
 import SystemRequirementService from "../../all/background_page/service/systemRequirementService/systemRequirementService";
 import OnExtensionInstalledController from "../../all/background_page/controller/extension/onExtensionInstalledController";
 import GlobalAlarmService from "../../all/background_page/service/alarm/globalAlarmService";
@@ -49,6 +51,7 @@ browser.webNavigation.onCompleted.addListener(WebNavigationService.exec, {
 /**
  * Add listener on connect port
  */
+PortManager.registerDirectPort(PASSKEY_BRIDGE_PORT_NAME, PasskeyBridgeEvents.listen);
 browser.runtime.onConnect.addListener(PortManager.onPortConnect);
 
 /**

@@ -5,6 +5,7 @@
  * @copyright (c) 2017 Passbolt SARL
  * @licence GNU Affero General Public License http://www.gnu.org/licenses/agpl-3.0.en.html
  */
+import ScriptingPolyfill from "../../common/polyfill/scriptingPolyfill";
 
 /**
  * Used to set the portname.
@@ -61,6 +62,12 @@ class ScriptExecution {
   constructor(tabId, frameId = 0) {
     this.tabId = tabId;
     this.frameId = frameId;
+    /*
+     * MV2 targets (Firefox, Safari) inject through tabs.executeScript, at document_end and in order; their native
+     * scripting API serves the passkey scripts only.
+     */
+    this.scripting =
+      browser.runtime.getManifest().manifest_version === 2 ? new ScriptingPolyfill(browser) : browser.scripting;
   }
 
   /**
@@ -72,7 +79,7 @@ class ScriptExecution {
       return;
     }
 
-    browser.scripting.executeScript({
+    this.scripting.executeScript({
       files: fileArray,
       target: {
         tabId: this.tabId,
@@ -92,7 +99,7 @@ class ScriptExecution {
       return;
     }
 
-    browser.scripting.insertCSS({
+    this.scripting.insertCSS({
       files: fileArray,
       target: {
         tabId: this.tabId,
@@ -106,7 +113,7 @@ class ScriptExecution {
    * @param {string} portName
    */
   injectPortname(portName) {
-    browser.scripting.executeScript({
+    this.scripting.executeScript({
       func: globalSetPortname,
       args: [portName],
       target: {
@@ -123,7 +130,7 @@ class ScriptExecution {
    * @returns {Promise<*>}
    */
   async injectBase64UrlToCreateObjectURL(dataUrl) {
-    const response = await browser.scripting.executeScript({
+    const response = await this.scripting.executeScript({
       func: createObjectURL,
       args: [dataUrl],
       target: {
@@ -140,7 +147,7 @@ class ScriptExecution {
    * @param {string} url The url to revoke
    */
   injectURLToRevoke(url) {
-    browser.scripting.executeScript({
+    this.scripting.executeScript({
       func: revokeObjectURL,
       args: [url],
       target: {

@@ -1,0 +1,59 @@
+/**
+ * Passbolt ~ Open source password manager for teams
+ * Copyright (c) Passbolt SA (https://www.passbolt.com)
+ *
+ * Licensed under GNU Affero General Public License version 3 of the or any later version.
+ * For full copyright and license information, please see the LICENSE.txt
+ * Redistributions of files must retain the above copyright notice.
+ *
+ * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+ * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+ * @link          https://www.passbolt.com Passbolt(tm)
+ * @since         5.18.0
+ */
+import EntityV2 from "passbolt-styleguide/src/shared/models/entity/abstract/entityV2";
+import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
+import {
+  PASSKEY_MEDIATIONS,
+  PASSKEY_PROTOCOL_VERSION,
+  PASSKEY_REQUEST_TYPE,
+  PASSKEY_REQUEST_TYPES,
+} from "../../../../common/passkey/passkeyBridgeProtocol";
+
+/**
+ * The passkey request message the bridge sends to the background. It is written by the page: every field is a claim.
+ */
+class PasskeyBridgeRequestEntity extends EntityV2 {
+  /**
+   * Get the passkey bridge request entity schema
+   * @returns {object} schema
+   */
+  static getSchema() {
+    return {
+      type: "object",
+      required: ["type", "version", "requestType", "publicKey"],
+      properties: {
+        type: { type: "string", enum: [PASSKEY_REQUEST_TYPE] },
+        version: { type: "integer", enum: [PASSKEY_PROTOCOL_VERSION] },
+        requestType: { type: "string", enum: PASSKEY_REQUEST_TYPES },
+        mediation: { type: "string", enum: PASSKEY_MEDIATIONS },
+        publicKey: { type: "object" },
+      },
+    };
+  }
+
+  /**
+   * @inheritDoc
+   * The schema accepts null and arrays as objects: the public key options must be a plain object.
+   */
+  validateBuildRules() {
+    const publicKey = this._props.publicKey;
+    if (publicKey === null || Array.isArray(publicKey)) {
+      const error = new EntityValidationError();
+      error.addError("publicKey", "type", "The publicKey should be an object.");
+      throw error;
+    }
+  }
+}
+
+export default PasskeyBridgeRequestEntity;

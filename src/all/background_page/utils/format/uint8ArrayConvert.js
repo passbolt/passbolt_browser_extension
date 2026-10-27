@@ -46,6 +46,21 @@ class Uint8ArrayConvert {
     }
     return result.join("").toUpperCase();
   }
+
+  /**
+   * Concatenate arrays of 8-bit integers
+   * @param {Array<Uint8Array>} parts - The arrays to concatenate, in order.
+   * @returns {Uint8Array} The concatenated array.
+   */
+  static concat(parts) {
+    const result = new Uint8Array(parts.reduce((length, part) => length + part.length, 0));
+    let offset = 0;
+    for (const part of parts) {
+      result.set(part, offset);
+      offset += part.length;
+    }
+    return result;
+  }
 }
 
 export default Uint8ArrayConvert;

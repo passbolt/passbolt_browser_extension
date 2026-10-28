@@ -99,6 +99,10 @@ export default class RotateResourcesMetadataKeyService {
       );
       await this.decryptMetadataService.decryptAllFromForeignModels(resourcesCollection, passphrase);
       await this.encryptMetadataService.encryptAllFromForeignModels(resourcesCollection, passphrase);
+      // Every resource of the page arrived encrypted: one labelled with a type that skips encryption must not be posted in clear.
+      if (resourcesCollection.items.some((resource) => resource.isMetadataDecrypted())) {
+        throw new Error("Unable to rotate the resources metadata, a resource metadata is not encrypted.");
+      }
       passboltResponseEntity = await this.metadataRotateKeysResourcesApiService.rotate(resourcesCollection);
       resourcesCollection = new ResourcesCollection(passboltResponseEntity.body);
     }

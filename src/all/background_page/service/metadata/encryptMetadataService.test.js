@@ -31,6 +31,7 @@ import ResourceEntity, {
   METADATA_KEY_TYPE_USER_KEY,
 } from "../../model/entity/resource/resourceEntity";
 import EncryptMetadataService from "./encryptMetadataService";
+import { v4 as uuidv4 } from "uuid";
 import { TEST_RESOURCE_TYPE_V5_DEFAULT } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
 import GetDecryptedUserPrivateKeyService from "../account/getDecryptedUserPrivateKeyService";
 import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
@@ -541,6 +542,57 @@ describe("EncryptMetadataService", () => {
       expect(collection.items[1].isMetadataDecrypted()).toBeFalsy();
       expect(collection.items[2].isMetadataDecrypted()).toBeTruthy();
       expect(collection.items[3].isMetadataDecrypted()).toBeTruthy();
+    });
+
+    it("should encrypt the metadata of the v5 resources following v4 or unknown resource types", async () => {
+      expect.assertions(6);
+
+      const personalv4ResourceEntity = new ResourceEntity(defaultResourceDto({ personal: true }));
+      const sharedUnknownTypeResourceEntity = new ResourceEntity(
+        defaultResourceDto({ resource_type_id: uuidv4(), personal: false }),
+      );
+      const personalV5ResourceEntity = new ResourceEntity(
+        defaultResourceDto({ resource_type_id: TEST_RESOURCE_TYPE_V5_DEFAULT, personal: true }),
+      );
+      const sharedV5ResourceEntity = new ResourceEntity(
+        defaultResourceDto({ resource_type_id: TEST_RESOURCE_TYPE_V5_DEFAULT, personal: false }),
+      );
+      const collection = new ResourcesCollection([
+        personalv4ResourceEntity,
+        sharedUnknownTypeResourceEntity,
+        personalV5ResourceEntity,
+        sharedV5ResourceEntity,
+      ]);
+      const privateKeyDecrypted = await DecryptPrivateKeyService.decryptArmoredKey(
+        account.userPrivateArmoredKey,
+        pgpKeys.ada.passphrase,
+      );
+      const metadataKeysDtos = defaultDecryptedSharedMetadataKeysDtos({ armored_key: pgpKeys.metadataKey.public });
+      const metadataKeys = new MetadataKeysCollection(metadataKeysDtos);
+      const resourceTypes = new ResourceTypesCollection(resourceTypesCollectionDto());
+
+      jest.spyOn(encryptService.getOrFindResourceTypesService, "getOrFindAll").mockImplementation(() => resourceTypes);
+      jest.spyOn(encryptService.getOrFindMetadataKeysService, "getOrFindAll").mockImplementation(() => metadataKeys);
+      jest.spyOn(GetDecryptedUserPrivateKeyService, "getKey").mockImplementationOnce(async () => privateKeyDecrypted);
+      jest
+        .spyOn(
+          encryptService.getOrFindMetadataSettingsService.findAndUpdateMetadataSettingsLocalStorageService
+            .findMetadataSettingsService.metadataKeysSettingsApiService,
+          "findSettings",
+        )
+        .mockImplementationOnce(() => defaultMetadataKeysSettingsDto());
+
+      const keyring = new Keyring();
+      await keyring.importPublic(pgpKeys.ada.public, pgpKeys.ada.userId);
+
+      await encryptService.encryptAllFromForeignModels(collection, pgpKeys.ada.passphrase);
+
+      expect(collection.items[0].isMetadataDecrypted()).toBeTruthy();
+      expect(collection.items[1].isMetadataDecrypted()).toBeTruthy();
+      expect(collection.items[2].isMetadataDecrypted()).toBeFalsy();
+      expect(collection.items[2].metadataKeyType).toEqual(METADATA_KEY_TYPE_USER_KEY);
+      expect(collection.items[3].isMetadataDecrypted()).toBeFalsy();
+      expect(collection.items[3].metadataKeyType).toEqual(METADATA_KEY_TYPE_METADATA_KEY);
     });
 
     it("should throw an error if the metadata is already encrypted", async () => {

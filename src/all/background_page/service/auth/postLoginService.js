@@ -43,6 +43,7 @@ class PostLoginService {
     await StartLoopAuthSessionCheckService.exec();
     await PostLoginService.sendLoginEventForWorkers();
     toolbarService.handleUserLoggedIn();
+    // Decides at once when the account storages were kept since the last session; the next fetches decide otherwise.
     await PasskeyContentScriptRegistrationService.reconcile(account);
   }
 

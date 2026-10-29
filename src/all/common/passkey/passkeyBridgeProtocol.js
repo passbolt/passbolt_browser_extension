@@ -48,12 +48,23 @@ export const PASSKEY_MAX_REQUEST_SIZE = 128 * 1024;
 export const PASSKEY_ACTION = {
   RECEIVED: "received",
   STEP_ASIDE: "step-aside",
+  REPLACED: "replaced",
 };
 
 /** The bridge's acknowledgement: a live bridge has the request, the hook can wait for the final answer. */
 export const PASSKEY_RECEIVED_ANSWER = Object.freeze({
   success: true,
   result: Object.freeze({ action: PASSKEY_ACTION.RECEIVED }),
+});
+
+/**
+ * What the background tells a bridge whose port another port of the same document replaced: a second bridge of the
+ * page relays the request (Safari keeps the old bridges of open tabs alive after an extension re-enable). The bridge
+ * ends its relay without answering the hook, never relayed to it.
+ */
+export const PASSKEY_REPLACED_ANSWER = Object.freeze({
+  success: true,
+  result: Object.freeze({ action: PASSKEY_ACTION.REPLACED }),
 });
 
 /** The answer that lets the browser handle the request itself. */

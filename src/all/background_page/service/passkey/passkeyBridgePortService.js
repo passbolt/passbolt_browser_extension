@@ -11,6 +11,7 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
+import { PASSKEY_REPLACED_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
 import VerifyPasskeyRequestSenderService from "./verifyPasskeyRequestSenderService";
 
 /**
@@ -68,13 +69,20 @@ class PasskeyBridgePortService {
   }
 
   /**
-   * Make the port the open one of its document, closing the one it replaces.
+   * Make the port the open one of its document, closing the one it replaces. The replaced bridge is told so, and stays
+   * silent towards the hook: a bridge that relays a newer request already ended its older relay itself.
    * @param {Port} port The port of an active document that just connected.
    */
   static replaceDocumentPort(port) {
     const documentKey = PasskeyBridgePortService.getDocumentKey(port);
     const previousPort = PasskeyBridgePortService.openPortsByDocument.get(documentKey);
     if (previousPort) {
+      // Firefox throws when the bridge already disconnected it.
+      try {
+        previousPort.postMessage(PASSKEY_REPLACED_ANSWER);
+      } catch {
+        // Already disconnected.
+      }
       PasskeyBridgePortService.closePort(previousPort);
     }
     PasskeyBridgePortService.openPortsByDocument.set(documentKey, port);

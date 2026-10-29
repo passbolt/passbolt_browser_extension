@@ -93,4 +93,14 @@ describe("PasskeyBridgeRequestEntity", () => {
       expect(() => new PasskeyBridgeRequestEntity(dto)).toThrow(EntityValidationError);
     });
   });
+
+  describe("PasskeyBridgeRequestEntity::getters", () => {
+    it("exposes the request type, mediation and public key options", () => {
+      expect.assertions(3);
+      const entity = new PasskeyBridgeRequestEntity(defaultPasskeyRequestDto());
+      expect(entity.requestType).toBe("get");
+      expect(entity.mediation).toBe("conditional");
+      expect(entity.publicKey).toStrictEqual({ rpId: "webauthn.io" });
+    });
+  });
 });

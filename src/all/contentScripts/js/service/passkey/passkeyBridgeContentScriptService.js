@@ -11,7 +11,11 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import { PASSKEY_BRIDGE_PORT_NAME, PASSKEY_STEP_ASIDE_ANSWER } from "../../../../common/passkey/passkeyBridgeProtocol";
+import {
+  PASSKEY_ACTION,
+  PASSKEY_BRIDGE_PORT_NAME,
+  PASSKEY_STEP_ASIDE_ANSWER,
+} from "../../../../common/passkey/passkeyBridgeProtocol";
 
 /** The most requests a page can make per second. */
 const MAX_REQUESTS_PER_SECOND = 5;
@@ -40,7 +44,8 @@ class PasskeyBridgeContentScriptService {
    * @param {object} request The copied, well formed request of the hook.
    * @param {AbortSignal} signal Aborted when the hook cancels the request.
    * @returns {Promise<{success: boolean, result: object}|null>} The answer for the hook: step aside when the
-   *   background disconnects, a newer request comes or the extension is gone; null when the hook cancelled.
+   *   background disconnects, a newer request comes or the extension is gone; null when the hook cancelled or
+   *   another bridge of the page relays the request.
    */
   async relay(request, signal) {
     if (this.countsOneRequestTooMany()) {
@@ -59,7 +64,9 @@ class PasskeyBridgeContentScriptService {
     return new Promise((resolve) => {
       const relay = { backgroundPort, resolve };
       this.pendingRelay = relay;
-      backgroundPort.onMessage.addListener((answer) => this.endRelay(relay, answer));
+      backgroundPort.onMessage.addListener((answer) =>
+        this.endRelay(relay, answer?.result?.action === PASSKEY_ACTION.REPLACED ? null : answer),
+      );
       backgroundPort.onDisconnect.addListener(() => this.endRelay(relay, PASSKEY_STEP_ASIDE_ANSWER));
       signal.addEventListener("abort", () => this.endRelay(relay, null), { once: true });
       backgroundPort.postMessage({

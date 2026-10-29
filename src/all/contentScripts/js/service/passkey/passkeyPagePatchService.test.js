@@ -154,6 +154,40 @@ describe("PasskeyPagePatchService", () => {
     expect(originalGet.mock.contexts[0]).toBe(navigator.credentials);
   });
 
+  it.each([
+    ["a silent get", "get", () => defaultPasskeyGetOptions({ mediation: "silent" })],
+    ["an immediate get", "get", () => defaultPasskeyGetOptions({ mediation: "immediate" })],
+    ["a conditional create", "create", () => defaultPasskeyCreateOptions({ mediation: "conditional" })],
+    [
+      "a get with a ui mode",
+      "get",
+      () => defaultPasskeyGetOptions({ publicKey: { ...defaultPasskeyGetOptions().publicKey, uiMode: "immediate" } }),
+    ],
+    ["a get that also asks for a password", "get", () => defaultPasskeyGetOptions({ password: true })],
+    ["a get that also asks for an identity", "get", () => defaultPasskeyGetOptions({ identity: { providers: [] } })],
+  ])("should leave %s to the browser, without asking passbolt", async (_, requestType, build) => {
+    expect.assertions(2);
+    const options = build();
+    await navigator.credentials[requestType](options);
+    expect(window.postMessage).not.toHaveBeenCalled();
+    expect((requestType === "get" ? originalGet : originalCreate).mock.calls[0][0]).toBe(options);
+  });
+
+  it.each([
+    ["a get without mediation", "get", () => defaultPasskeyGetOptions()],
+    ["an optional get", "get", () => defaultPasskeyGetOptions({ mediation: "optional" })],
+    ["a required get", "get", () => defaultPasskeyGetOptions({ mediation: "required" })],
+    ["a conditional get", "get", () => defaultPasskeyGetOptions({ mediation: "conditional" })],
+    ["a create without mediation", "create", () => defaultPasskeyCreateOptions()],
+    ["an optional create", "create", () => defaultPasskeyCreateOptions({ mediation: "optional" })],
+    ["a get with a signal", "get", () => defaultPasskeyGetOptions({ signal: new AbortController().signal })],
+    ["a get with an undefined password member", "get", () => defaultPasskeyGetOptions({ password: undefined })],
+  ])("should ask passbolt for %s", (_, requestType, build) => {
+    expect.assertions(1);
+    navigator.credentials[requestType](build());
+    expect(window.postMessage).toHaveBeenCalledTimes(1);
+  });
+
   it("should patch the prototype so a fresh navigator.credentials instance is patched too", () => {
     expect.assertions(1);
     new CredentialsContainer().get(defaultPasskeyGetOptions());
@@ -172,7 +206,7 @@ describe("PasskeyPagePatchService", () => {
 
   it.each([
     ["does not say it received the request", false, 500],
-    ["received the request but never answers", true, 600000],
+    ["received the request but never answers", true, 300000],
   ])("should hand the call back to the browser and cancel when the bridge %s", async (_, isReceived, timeout) => {
     expect.assertions(3);
     const result = navigator.credentials.get(defaultPasskeyGetOptions());
@@ -186,6 +220,42 @@ describe("PasskeyPagePatchService", () => {
     jest.advanceTimersByTime(1);
     await expect(result).resolves.toBe("got");
     await expect(messageFromTheHook).resolves.toEqual({ type: PASSKEY_CANCEL_TYPE });
+  });
+
+  it("should still take the acknowledgement that comes in the last slice of the wait", async () => {
+    expect.assertions(1);
+    navigator.credentials.get(defaultPasskeyGetOptions());
+    jest.advanceTimersByTime(450);
+    answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+    await flushPortMessages();
+    jest.advanceTimersByTime(300000 - 1);
+    expect(originalGet).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["the page's timeout", 240000, 240000],
+    ["3 minutes for a shorter timeout", 1000, 180000],
+    ["10 minutes for a longer timeout", 3600000, 600000],
+    ["5 minutes for a timeout that is not a number", "60000", 300000],
+  ])("should wait for the answer %s once the bridge received the request", async (_, timeout, expected) => {
+    expect.assertions(2);
+    const options = defaultPasskeyGetOptions({ publicKey: { ...defaultPasskeyGetOptions().publicKey, timeout } });
+    const result = navigator.credentials.get(options);
+    answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+    await flushPortMessages();
+    jest.advanceTimersByTime(expected - 1);
+    expect(originalGet).not.toHaveBeenCalled();
+    jest.advanceTimersByTime(1);
+    await expect(result).resolves.toBe("got");
+  });
+
+  it("should wait for the answer of a conditional request as long as the page keeps it", async () => {
+    expect.assertions(1);
+    navigator.credentials.get(defaultPasskeyGetOptions({ mediation: "conditional" }));
+    answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+    await flushPortMessages();
+    jest.advanceTimersByTime(24 * 60 * 60 * 1000);
+    expect(originalGet).not.toHaveBeenCalled();
   });
 
   it("should call the browser only once when the bridge received the request then stepped aside", async () => {

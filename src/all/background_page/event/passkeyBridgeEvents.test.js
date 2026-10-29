@@ -14,7 +14,7 @@
 import { PasskeyBridgeEvents } from "./passkeyBridgeEvents";
 import PasskeyRequestController from "../controller/passkey/passkeyRequestController";
 import PasskeyBridgePortService from "../service/passkey/passkeyBridgePortService";
-import { PASSKEY_STEP_ASIDE_ANSWER } from "../../common/passkey/passkeyBridgeProtocol";
+import { PASSKEY_REPLACED_ANSWER, PASSKEY_STEP_ASIDE_ANSWER } from "../../common/passkey/passkeyBridgeProtocol";
 import { defaultPasskeyRequestDto } from "../../common/passkey/passkeyBridgeProtocol.test.data";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import AccountEntity from "../model/entity/account/accountEntity";
@@ -79,7 +79,7 @@ describe("PasskeyBridgeEvents", () => {
       expect(port.postMessage).toHaveBeenCalledTimes(1);
     });
 
-    it("should close the open port of a tab when a newer one connects, and never answer it", async () => {
+    it("should close the open port of a tab when a newer one connects, and only tell it so", async () => {
       expect.assertions(3);
       const previousPort = mockBridgePort();
       const newerPort = mockBridgePort();
@@ -90,7 +90,7 @@ describe("PasskeyBridgeEvents", () => {
       PasskeyBridgeEvents.listen(previousPort);
       await previousPort.emitMessage(defaultPasskeyRequestDto());
       expect(previousPort.disconnect).toHaveBeenCalledTimes(1);
-      expect(previousPort.postMessage).not.toHaveBeenCalled();
+      expect(previousPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_REPLACED_ANSWER]]);
       expect(newerPort.disconnect).not.toHaveBeenCalled();
     });
   });

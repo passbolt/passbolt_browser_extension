@@ -121,6 +121,14 @@ describe("PasskeyBridgeContentScriptService", () => {
       expect(backgroundPorts).toHaveLength(0);
     });
 
+    it("should end the relay without an answer when another bridge of the page relays the request", async () => {
+      expect.assertions(2);
+      const promise = relay();
+      backgroundPorts[0].emitMessage({ success: true, result: { action: "replaced" } });
+      await expect(promise).resolves.toBeNull();
+      expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
+    });
+
     it("should step aside when the background disconnects before answering", async () => {
       expect.assertions(1);
       const promise = relay();

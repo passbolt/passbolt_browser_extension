@@ -19,11 +19,32 @@ import {
   PASSKEY_REQUEST_TYPE,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 
-/** How long the hook waits for the bridge to say it received the request. */
-const ACK_TIMEOUT_MS = 500;
+/**
+ * The hook waits 500 ms for the bridge to say it received the request, counted in slices: a long page task delays
+ * every slice, so the bridge's message, queued meanwhile, runs before the last one fires.
+ */
+const ACK_WAIT_SLICE_MS = 50;
+const ACK_WAIT_SLICES = 10;
 
-/** How long the hook waits for the final answer: the top of the WebAuthn recommended timeout range. */
-const ANSWER_TIMEOUT_MS = 10 * 60 * 1000;
+/**
+ * How long the hook waits for the final answer: the page's timeout within the WebAuthn recommended range, 5 minutes
+ * when it gives none. Chromium does not end a ceremony before 3 minutes.
+ */
+const MIN_ANSWER_TIMEOUT_MS = 3 * 60 * 1000;
+const MAX_ANSWER_TIMEOUT_MS = 10 * 60 * 1000;
+const DEFAULT_ANSWER_TIMEOUT_MS = 5 * 60 * 1000;
+
+/**
+ * The mediations passbolt serves, per call. Silent needs no UI, conditional create and immediate get are not served:
+ * they stay with the browser, and never take the place of a pending conditional get.
+ */
+const SERVED_MEDIATIONS = {
+  create: [undefined, "optional", "required"],
+  get: [undefined, "optional", "required", "conditional"],
+};
+
+/** The members of the options passbolt reads. Any other credential type asked for (password, identity...) stays with the browser. */
+const SERVED_OPTION_MEMBERS = ["publicKey", "signal", "mediation"];
 
 /**
  * The passkey hook. Runs in the page MAIN world at document_start, in the top frame (see
@@ -64,6 +85,7 @@ class PasskeyPagePatchService {
   static askPassbolt(requestType, options) {
     return new Promise((resolve, reject) => {
       const signal = options.signal;
+      const answerTimeout = PasskeyPagePatchService.getAnswerTimeout(options);
       if (signal?.aborted) {
         reject(signal.reason);
         return;
@@ -86,20 +108,23 @@ class PasskeyPagePatchService {
         finish(settle);
       };
       const onAbort = () => cancel(() => reject(signal.reason));
-      const waitAtMost = (delay) => {
-        clearTimeout(timer);
-        timer = setTimeout(() => cancel(resolve), delay);
+      const waitForAck = (slicesLeft) => {
+        timer = setTimeout(() => (slicesLeft > 1 ? waitForAck(slicesLeft - 1) : cancel(resolve)), ACK_WAIT_SLICE_MS);
       };
 
       port.onmessage = (event) => {
         if (event.data?.result?.action === PASSKEY_ACTION.RECEIVED) {
-          waitAtMost(ANSWER_TIMEOUT_MS);
+          clearTimeout(timer);
+          // A conditional request waits for the user as long as the page keeps it.
+          if (answerTimeout !== null) {
+            timer = setTimeout(() => cancel(resolve), answerTimeout);
+          }
           return;
         }
         // Passbolt only steps aside for now: any final answer hands the call back to the browser.
         finish(resolve);
       };
-      waitAtMost(ACK_TIMEOUT_MS);
+      waitForAck(ACK_WAIT_SLICES);
       try {
         signal?.addEventListener("abort", onAbort, { signal: listening.signal });
         const request = {
@@ -118,6 +143,37 @@ class PasskeyPagePatchService {
   }
 
   /**
+   * How long the hook waits for the final answer once the bridge received the request.
+   * @param {CredentialCreationOptions|CredentialRequestOptions} options The options the page passed.
+   * @returns {number|null} The delay in milliseconds, null for a conditional request.
+   */
+  static getAnswerTimeout(options) {
+    if (options.mediation === "conditional") {
+      return null;
+    }
+    const timeout = options.publicKey.timeout;
+    if (!Number.isFinite(timeout)) {
+      return DEFAULT_ANSWER_TIMEOUT_MS;
+    }
+    return Math.min(Math.max(timeout, MIN_ANSWER_TIMEOUT_MS), MAX_ANSWER_TIMEOUT_MS);
+  }
+
+  /**
+   * Whether passbolt serves this kind of passkey call: a mediation passbolt serves, no ui mode and no other credential
+   * type asked for.
+   * @param {string} requestType "create" or "get"
+   * @param {CredentialCreationOptions|CredentialRequestOptions} options The options the page passed.
+   * @returns {boolean}
+   */
+  static isServedByPassbolt(requestType, options) {
+    return (
+      SERVED_MEDIATIONS[requestType].includes(options.mediation) &&
+      options.publicKey.uiMode === undefined &&
+      Object.keys(options).every((member) => SERVED_OPTION_MEMBERS.includes(member) || options[member] === undefined)
+    );
+  }
+
+  /**
    * Wrap the browser's create or get: passkey calls go to passbolt first, the others straight to the browser.
    * @param {Function} original The browser's own create or get.
    * @param {string} requestType "create" or "get"
@@ -131,6 +187,9 @@ class PasskeyPagePatchService {
        * sender the browser gives it.
        */
       if (!options?.publicKey || !window.isSecureContext || window.origin === "null") {
+        return original.call(this, options);
+      }
+      if (!PasskeyPagePatchService.isServedByPassbolt(requestType, options)) {
         return original.call(this, options);
       }
       return PasskeyPagePatchService.askPassbolt(requestType, options).then(() => original.call(this, options));

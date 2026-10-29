@@ -13,10 +13,11 @@
  */
 import { PASSKEY_MAX_REQUEST_SIZE, PASSKEY_STEP_ASIDE_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyBridgeRequestEntity from "../../model/entity/passkey/passkeyBridgeRequestEntity";
+import BuildApiClientOptionsService from "../../service/account/buildApiClientOptionsService";
 import GetActiveAccountService from "../../service/account/getActiveAccountService";
 import PasskeyBridgePortService from "../../service/passkey/passkeyBridgePortService";
+import PasskeyRequestPolicyService from "../../service/passkey/passkeyRequestPolicyService";
 import VerifyPasskeyRequestSenderService from "../../service/passkey/verifyPasskeyRequestSenderService";
-import hasUrlSameOrigin from "../../utils/url/hasSameOriginUrl";
 
 /**
  * The entry point of a passkey request in the background. The WebAuthn implementation starts here: for now passbolt
@@ -64,28 +65,25 @@ class PasskeyRequestController {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
     const request = new PasskeyBridgeRequestEntity(message);
+    // Throws when no account is configured: passbolt steps aside.
     const account = await GetActiveAccountService.get();
-    // Passbolt never answers on its own instance.
-    if (hasUrlSameOrigin(origin, account.domain)) {
-      return PASSKEY_STEP_ASIDE_ANSWER;
-    }
+    const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
+    const preparedRequest = await new PasskeyRequestPolicyService(account, apiClientOptions).prepare(origin, request);
     // The bridge may be gone meanwhile: the page cancelled the request or sent a newer one.
     if (!PasskeyBridgePortService.isOpen(this.port)) {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
-    return this.answer(origin, request);
+    return this.answer(preparedRequest);
   }
 
   /**
-   * Answer a request passbolt may answer. For now passbolt always steps aside and lets the browser answer.
-   * The contents of publicKey are not validated yet: the WebAuthn step must validate them with dedicated entities,
-   * and never merge them into another object with Object.assign.
-   * @param {string} origin The origin verified from the port sender.
-   * @param {PasskeyBridgeRequestEntity} request The validated claims of the page.
+   * Answer a request passbolt may serve. For now passbolt always steps aside and lets the browser answer.
+   * @param {{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
+   *   The request as the policy prepared it.
    * @returns {Promise<{success: boolean, result: object}>} The answer for the hook.
    */
   // eslint-disable-next-line no-unused-vars
-  async answer(origin, request) {
+  async answer(preparedRequest) {
     return PASSKEY_STEP_ASIDE_ANSWER;
   }
 }

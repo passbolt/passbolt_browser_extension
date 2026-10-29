@@ -23,6 +23,8 @@ import {
 import GetActiveAccountService from "../../service/account/getActiveAccountService";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import PasskeyRequestPolicyService from "../../service/passkey/passkeyRequestPolicyService";
+import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
 import {
   defaultBridgeRequestClaimingOrigin,
   defaultBridgeSender,
@@ -31,11 +33,14 @@ import {
 } from "../../event/passkeyBridgeEvents.test.data";
 
 describe("PasskeyRequestController", () => {
+  const preparedRequest = { options: {}, rpId: "webauthn.io", clientDataJson: new Uint8Array() };
+
   beforeEach(() => {
     jest.restoreAllMocks();
     PasskeyBridgePortService.openPortsByDocument = new Map();
     jest.spyOn(console, "debug").mockImplementation(() => {});
     jest.spyOn(GetActiveAccountService, "get").mockResolvedValue(new AccountEntity(defaultAccountDto()));
+    jest.spyOn(PasskeyRequestPolicyService.prototype, "prepare").mockResolvedValue(preparedRequest);
     jest.spyOn(PasskeyRequestController.prototype, "answer");
   });
 
@@ -57,13 +62,14 @@ describe("PasskeyRequestController", () => {
       expect(answer).toStrictEqual({ success: true, result: { action: "step-aside" } });
     });
 
-    it("should answer the top frame from the sender's origin and the validated request", async () => {
-      expect.assertions(1);
+    it("should answer the top frame with the request the policy prepared from the sender's origin", async () => {
+      expect.assertions(2);
       await new PasskeyRequestController(openPort()).exec(defaultPasskeyRequestDto());
-      expect(PasskeyRequestController.prototype.answer).toHaveBeenCalledWith(
+      expect(PasskeyRequestPolicyService.prototype.prepare).toHaveBeenCalledWith(
         "https://webauthn.io",
         new PasskeyBridgeRequestEntity(defaultPasskeyRequestDto()),
       );
+      expect(PasskeyRequestController.prototype.answer).toHaveBeenCalledWith(preparedRequest);
     });
 
     it("should step aside without reading the account when the sender has no origin", async () => {
@@ -74,15 +80,19 @@ describe("PasskeyRequestController", () => {
       expect(answer).toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
     });
 
-    it("should judge its own instance from the sender's origin, never from the message's claims", async () => {
-      expect.assertions(2);
-      GetActiveAccountService.get.mockResolvedValue(
-        new AccountEntity(defaultAccountDto({ domain: "https://webauthn.io" })),
-      );
+    it("should give the policy the sender's origin, never the message's claims", async () => {
+      expect.assertions(1);
       const controller = new PasskeyRequestController(openPort());
-      const answer = await controller.exec(defaultBridgeRequestClaimingOrigin("https://bank.com"));
+      await controller.exec(defaultBridgeRequestClaimingOrigin("https://bank.com"));
+      expect(PasskeyRequestPolicyService.prototype.prepare.mock.calls[0][0]).toBe("https://webauthn.io");
+    });
+
+    it("should not answer a request the policy refuses", async () => {
+      expect.assertions(2);
+      const error = new PasskeyStepAsideError();
+      PasskeyRequestPolicyService.prototype.prepare.mockRejectedValue(error);
+      await expect(new PasskeyRequestController(openPort()).exec(defaultPasskeyRequestDto())).rejects.toBe(error);
       expect(PasskeyRequestController.prototype.answer).not.toHaveBeenCalled();
-      expect(answer).toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
     });
 
     it.each([
@@ -92,7 +102,6 @@ describe("PasskeyRequestController", () => {
         senderOnOrigin("https://webauthn.io", { origin: "https://bank.com" }),
       ],
       ["a message over 128 KiB", oversizedBridgeRequest(), defaultBridgeSender()],
-      ["a request from the passbolt instance", defaultPasskeyRequestDto(), senderOnOrigin("https://passbolt.local")],
     ])("should step aside without answering on %s", async (_, message, sender) => {
       expect.assertions(2);
       const answer = await new PasskeyRequestController(openPort(sender)).exec(message);
@@ -131,10 +140,6 @@ describe("PasskeyRequestController", () => {
         "the account domain cannot be parsed",
         async () => new AccountEntity(defaultAccountDto({ domain: "not a url" })),
       ],
-      [
-        "the instance is a tenant under a path",
-        async () => new AccountEntity(defaultAccountDto({ domain: "https://webauthn.io/tenant-a" })),
-      ],
     ])("should step aside and close the port when %s", async (_, getAccount, message = defaultPasskeyRequestDto()) => {
       expect.assertions(2);
       if (getAccount) {
@@ -142,6 +147,15 @@ describe("PasskeyRequestController", () => {
       }
       const port = openPort();
       await new PasskeyRequestController(port)._exec(message);
+      expect(port.postMessage).toHaveBeenCalledWith(PASSKEY_STEP_ASIDE_ANSWER);
+      expect(port.disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("should step aside and close the port when the policy refuses the request", async () => {
+      expect.assertions(2);
+      PasskeyRequestPolicyService.prototype.prepare.mockRejectedValue(new PasskeyStepAsideError());
+      const port = openPort();
+      await new PasskeyRequestController(port)._exec(defaultPasskeyRequestDto());
       expect(port.postMessage).toHaveBeenCalledWith(PASSKEY_STEP_ASIDE_ANSWER);
       expect(port.disconnect).toHaveBeenCalledTimes(1);
     });

@@ -11,6 +11,10 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
+import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
+import { RESOURCE_TYPE_V5_PASSKEY_SLUG } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeSchemasDefinition";
+import ResourceTypeLocalStorage from "../local_storage/resourceTypeLocalStorage";
+
 const PASSKEY_CONTENT_SCRIPT_REGISTRATION_LOCK = "PASSKEY_CONTENT_SCRIPT_REGISTRATION_LOCK";
 
 /** The pages that may ask for a passkey: secure contexts, the local hosts included. */
@@ -24,25 +28,25 @@ const PASSKEY_CONTENT_SCRIPTS = [
     js: ["contentScripts/js/dist/passkey-page-patch/passkey-page-patch.js"],
     world: "MAIN",
   },
-].map((script) => ({
-  ...script,
-  matches: PASSKEY_CONTENT_SCRIPT_MATCHES,
-  runAt: "document_start",
-}));
+];
 
 /**
- * Registers the passkey bridge and hook as content scripts once an account signed in, so pages get nothing before.
- * The registration persists across browser restarts, an extension update removes it.
+ * Registers the passkey bridge and hook as content scripts while the organisation lets passbolt serve passkeys, so
+ * pages get nothing otherwise. Only top documents get them, and none on the passbolt instance's host. The registration
+ * persists across browser restarts, an extension update removes it.
  */
 class PasskeyContentScriptRegistrationService {
   /**
-   * Register the passkey scripts unless both are registered. Never throws, so the caller's flow continues.
+   * Register or unregister the passkey scripts after the passkey resource type in the account storage. An empty
+   * storage (signed out, not fetched yet) leaves the registration as it is. Never throws, so the caller's flow
+   * continues.
+   * @param {AccountEntity} account The user account.
    * @returns {Promise<void>}
    */
-  static async reconcile() {
+  static async reconcile(account) {
     try {
       await navigator.locks.request(PASSKEY_CONTENT_SCRIPT_REGISTRATION_LOCK, () =>
-        PasskeyContentScriptRegistrationService.apply(),
+        PasskeyContentScriptRegistrationService.apply(account),
       );
     } catch (error) {
       console.error(error);
@@ -50,43 +54,93 @@ class PasskeyContentScriptRegistrationService {
   }
 
   /**
-   * Register both scripts, replacing a partial registration.
+   * Bring the registration in line with the passkey resource type.
+   * @param {AccountEntity} account The user account.
    * @returns {Promise<void>}
    * @private
    */
-  static async apply() {
+  static async apply(account) {
+    const isAllowed = await PasskeyContentScriptRegistrationService.isAllowed(account);
+    if (isAllowed === null) {
+      return;
+    }
+    const instanceHostPattern = PasskeyContentScriptRegistrationService.getInstanceHostPattern(account);
     const ids = PASSKEY_CONTENT_SCRIPTS.map((script) => script.id);
-    const registeredIds = (await browser.scripting.getRegisteredContentScripts({ ids })).map((script) => script.id);
-    if (registeredIds.length === ids.length) {
+    const registeredScripts = await browser.scripting.getRegisteredContentScripts({ ids });
+    const registeredIds = registeredScripts.map((script) => script.id);
+    // The account may have changed since the registration: its instance host is the excluded one.
+    const isUpToDate =
+      registeredScripts.length === ids.length &&
+      registeredScripts.every((script) => script.excludeMatches?.join() === instanceHostPattern);
+    if (isAllowed && isUpToDate) {
       return;
     }
     // Firefox rejects unregistering an id that is not registered.
     if (registeredIds.length > 0) {
       await browser.scripting.unregisterContentScripts({ ids: registeredIds });
     }
-    await browser.scripting.registerContentScripts(PASSKEY_CONTENT_SCRIPTS);
-    // Not awaited: a slow tab must hold neither the lock nor the caller (sign-in).
-    PasskeyContentScriptRegistrationService.injectIntoOpenTabs().catch(console.error);
+    if (isAllowed) {
+      await browser.scripting.registerContentScripts(
+        PASSKEY_CONTENT_SCRIPTS.map((script) => ({
+          ...script,
+          matches: PASSKEY_CONTENT_SCRIPT_MATCHES,
+          excludeMatches: [instanceHostPattern],
+          runAt: "document_start",
+        })),
+      );
+      // Not awaited: a slow tab must hold neither the lock nor the caller (sign-in, the settings fetches).
+      PasskeyContentScriptRegistrationService.injectIntoOpenTabs(instanceHostPattern).catch(console.error);
+    }
   }
 
   /**
-   * Inject the passkey scripts into the top frame of the tabs opened before they were registered. A tab that refuses
-   * them (restricted page, discarded tab) is skipped.
+   * The match pattern of the passbolt instance's host, which gets no passkey script: match patterns cannot tell ports
+   * apart, so it covers the whole host.
+   * @param {AccountEntity} account The user account.
+   * @returns {string}
+   * @private
+   */
+  static getInstanceHostPattern(account) {
+    const domain = new URL(account.domain);
+    return `${domain.protocol}//${domain.hostname}/*`;
+  }
+
+  /**
+   * Whether the organisation enables the passkey resource type, after the account storage.
+   * @param {AccountEntity} account The user account.
+   * @returns {Promise<boolean|null>} null when the resource types are not stored.
+   * @private
+   */
+  static async isAllowed(account) {
+    const resourceTypesDto = await new ResourceTypeLocalStorage(account).getData();
+    if (!resourceTypesDto) {
+      return null;
+    }
+    return new ResourceTypesCollection(resourceTypesDto).hasOneWithSlug(RESOURCE_TYPE_V5_PASSKEY_SLUG);
+  }
+
+  /**
+   * Inject the passkey scripts into the top frame of the tabs opened before they were registered, but those on the
+   * passbolt instance's host. A tab that refuses them (restricted page, discarded tab) is skipped.
+   * @param {string} instanceHostPattern The match pattern of the passbolt instance's host.
    * @returns {Promise<void>}
    * @private
    */
-  static async injectIntoOpenTabs() {
+  static async injectIntoOpenTabs(instanceHostPattern) {
     const tabs = await browser.tabs.query({ url: PASSKEY_CONTENT_SCRIPT_MATCHES });
-    const injections = tabs.flatMap((tab) =>
-      PASSKEY_CONTENT_SCRIPTS.map((script) =>
-        browser.scripting.executeScript({
-          target: { tabId: tab.id },
-          files: script.js,
-          world: script.world,
-          injectImmediately: true,
-        }),
-      ),
-    );
+    const instanceTabIds = (await browser.tabs.query({ url: instanceHostPattern })).map((tab) => tab.id);
+    const injections = tabs
+      .filter((tab) => !instanceTabIds.includes(tab.id))
+      .flatMap((tab) =>
+        PASSKEY_CONTENT_SCRIPTS.map((script) =>
+          browser.scripting.executeScript({
+            target: { tabId: tab.id },
+            files: script.js,
+            world: script.world,
+            injectImmediately: true,
+          }),
+        ),
+      );
     await Promise.allSettled(injections);
   }
 }

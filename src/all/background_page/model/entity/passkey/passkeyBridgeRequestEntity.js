@@ -54,6 +54,30 @@ class PasskeyBridgeRequestEntity extends EntityV2 {
       throw error;
     }
   }
+
+  /**
+   * Get the WebAuthn call the page made.
+   * @returns {string} "create" or "get"
+   */
+  get requestType() {
+    return this._props.requestType;
+  }
+
+  /**
+   * Get the mediation the page asked for, if any.
+   * @returns {string|undefined}
+   */
+  get mediation() {
+    return this._props.mediation;
+  }
+
+  /**
+   * Get the publicKey options of the page, not validated yet.
+   * @returns {object}
+   */
+  get publicKey() {
+    return this._props.publicKey;
+  }
 }
 
 export default PasskeyBridgeRequestEntity;

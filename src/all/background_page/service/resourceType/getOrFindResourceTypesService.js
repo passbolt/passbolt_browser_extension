@@ -16,6 +16,7 @@ import ResourceTypeService from "../api/resourceType/resourceTypeService";
 import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 import GetSessionTimestampsService from "../sessionTimestamps/getSessionTimestampsService";
+import PasskeyContentScriptRegistrationService from "../passkey/passkeyContentScriptRegistrationService";
 
 /**
  * The service aims to get resource types from the local storage if it is set, or retrieve them from the API and
@@ -28,6 +29,7 @@ class GetOrFindResourceTypesService {
    * @param {ApiClientOptions} apiClientOptions The api client options.
    */
   constructor(account, apiClientOptions) {
+    this.account = account;
     this.resourceTypeService = new ResourceTypeService(apiClientOptions);
     this.resourceTypeLocalStorage = new ResourceTypeLocalStorage(account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
@@ -57,6 +59,8 @@ class GetOrFindResourceTypesService {
     const resourceTypeDtos = await this.resourceTypeService.findAll();
     const resourceTypesCollection = new ResourceTypesCollection(resourceTypeDtos);
     await this.resourceTypeLocalStorage.setData(resourceTypesCollection);
+    // The passkey resource type may have been enabled or disabled.
+    await PasskeyContentScriptRegistrationService.reconcile(this.account);
     return resourceTypesCollection;
   }
 }

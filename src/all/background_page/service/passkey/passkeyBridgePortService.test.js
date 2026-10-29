@@ -12,7 +12,7 @@
  * @since         5.18.0
  */
 import PasskeyBridgePortService from "./passkeyBridgePortService";
-import { PASSKEY_STEP_ASIDE_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
+import { PASSKEY_REPLACED_ANSWER, PASSKEY_STEP_ASIDE_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
 import { defaultBridgeSender, mockBridgePort, senderInTab } from "../../event/passkeyBridgeEvents.test.data";
 
 describe("PasskeyBridgePortService", () => {
@@ -42,6 +42,29 @@ describe("PasskeyBridgePortService", () => {
       expect(PasskeyBridgePortService.open(refusedPort)).toBe(false);
       expect(refusedPort.disconnect).toHaveBeenCalledTimes(1);
       expect(openPort.disconnect).not.toHaveBeenCalled();
+    });
+
+    it("should tell the bridge of the port it replaces, then close that port", () => {
+      expect.assertions(3);
+      const previousPort = mockBridgePort();
+      PasskeyBridgePortService.open(previousPort);
+      PasskeyBridgePortService.open(mockBridgePort());
+      expect(previousPort.postMessage).toHaveBeenCalledWith({ success: true, result: { action: "replaced" } });
+      expect(previousPort.disconnect).toHaveBeenCalledTimes(1);
+      expect(PasskeyBridgePortService.isOpen(previousPort)).toBe(false);
+    });
+
+    it("should still replace the port when the bridge already disconnected it", () => {
+      expect.assertions(2);
+      const previousPort = mockBridgePort();
+      previousPort.postMessage.mockImplementation(() => {
+        throw new Error("Attempting to use a disconnected port object");
+      });
+      const newerPort = mockBridgePort();
+      PasskeyBridgePortService.open(previousPort);
+      PasskeyBridgePortService.open(newerPort);
+      expect(previousPort.disconnect).toHaveBeenCalledTimes(1);
+      expect(PasskeyBridgePortService.isOpen(newerPort)).toBe(true);
     });
 
     it("should still keep the newer port when the previous one throws on disconnect", () => {
@@ -123,7 +146,7 @@ describe("PasskeyBridgePortService", () => {
       PasskeyBridgePortService.replaceDocumentPort(port);
       PasskeyBridgePortService.replaceDocumentPort(mockBridgePort());
       PasskeyBridgePortService.postAnswer(port, PASSKEY_STEP_ASIDE_ANSWER);
-      expect(port.postMessage).not.toHaveBeenCalled();
+      expect(port.postMessage.mock.calls).toStrictEqual([[PASSKEY_REPLACED_ANSWER]]);
       expect(port.disconnect).toHaveBeenCalledTimes(1);
     });
   });

@@ -28,6 +28,7 @@ import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessi
 import GetSessionTimestampsService from "../sessionTimestamps/getSessionTimestampsService";
 import SessionTimestampsEntity from "passbolt-styleguide/src/shared/models/entity/sessionTimestamps/sessionTimestampsEntity";
 import { defaultSessionTimestampsDto } from "passbolt-styleguide/src/shared/models/entity/sessionTimestamps/sessionTimestampsEntity.test.data";
+import PasskeyContentScriptRegistrationService from "../passkey/passkeyContentScriptRegistrationService";
 
 const mockActiveSession = ({ last_logged_in, ...data } = {}) => {
   jest
@@ -76,6 +77,31 @@ describe("GetOrFindResourceTypesService", () => {
 
       expect(service.resourceTypeService.findAll).toHaveBeenCalledTimes(1);
       expect(result).toStrictEqual(expected);
+    });
+
+    it("reconciles the passkey content scripts once it stored the fetched resource types", async () => {
+      expect.assertions(2);
+      mockActiveSession();
+      jest.spyOn(service.resourceTypeService, "findAll").mockImplementation(() => resourceTypesCollectionDto());
+      let storedWhenReconciled;
+      jest.spyOn(PasskeyContentScriptRegistrationService, "reconcile").mockImplementation(async () => {
+        storedWhenReconciled = await storage.getData();
+      });
+
+      await service.getOrFindAll();
+
+      expect(PasskeyContentScriptRegistrationService.reconcile).toHaveBeenCalledWith(account);
+      expect(storedWhenReconciled).toEqual(resourceTypesCollectionDto());
+    });
+
+    it("does not reconcile the passkey content scripts when it returns the stored resource types", async () => {
+      expect.assertions(1);
+      await storage.setData(new ResourceTypesCollection(resourceTypesCollectionDto()));
+      jest.spyOn(PasskeyContentScriptRegistrationService, "reconcile");
+
+      await service.getOrFindAll();
+
+      expect(PasskeyContentScriptRegistrationService.reconcile).not.toHaveBeenCalled();
     });
 
     it("refreshes from the API when the online session logged in after the cache was written.", async () => {

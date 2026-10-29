@@ -59,10 +59,10 @@ class ExportResourcesService {
   }
 
   /**
-   * Retrieve the content to export.
+   * Retrieve the content to export. Passkeys are left out: the export formats do not support them.
    * @param {ExportResourcesFileEntity} exportResourcesFileEntity The export entity
    * @param {String} passphrase the user passphrase
-   * @returns {Promise<void>}
+   * @returns {Promise<number>} The number of passkeys left out.
    */
   async prepareExportContent(exportResourcesFileEntity, passphrase) {
     const progressGoals = exportResourcesFileEntity.resourcesIds.length + 2; // 1 (initialize & find secrets) + #secrets (to encrypt) + 1 (Complete operation)
@@ -74,6 +74,10 @@ class ExportResourcesService {
     const resourcesCollection = await this.findResourcesService.findAllForDecrypt(
       exportResourcesFileEntity.resourcesIds,
     );
+    const skippedPasskeysCount = await this.filterOutPasskeys(resourcesCollection);
+    if (skippedPasskeysCount > 0) {
+      this.progressService.updateGoals(progressGoals - skippedPasskeysCount);
+    }
     await this.decryptMetadataService.decryptAllFromForeignModels(resourcesCollection, passphrase);
 
     const exportResourcesCollection = ExternalResourcesCollection.constructFromResourcesCollection(
@@ -82,6 +86,22 @@ class ExportResourcesService {
     );
     exportResourcesFileEntity.exportFolders = exportFoldersCollection;
     exportResourcesFileEntity.exportResources = exportResourcesCollection;
+    return skippedPasskeysCount;
+  }
+
+  /**
+   * Remove the passkeys from a resources collection.
+   * @param {ResourcesCollection} resourcesCollection The resources to export
+   * @returns {Promise<number>} The number of passkeys removed.
+   * @private
+   */
+  async filterOutPasskeys(resourcesCollection) {
+    const resourceTypesCollection = await this.getOrfindResourceTypesService.getOrFindAll();
+    const resourcesCount = resourcesCollection.length;
+    resourcesCollection.filterByCallback(
+      (resource) => resourceTypesCollection.getFirstById(resource.resourceTypeId)?.canDiscloseSecret() !== false,
+    );
+    return resourcesCount - resourcesCollection.length;
   }
 
   /**
@@ -104,10 +124,9 @@ class ExportResourcesService {
         }),
       );
       const type = resourceTypesCollection.getFirst("id", exportResourceEntity.resourceTypeId);
-      const secretSchema = type?.definition?.secret;
       const plaintextSecret = await DecryptAndParseResourceSecretService.decryptAndParse(
         exportResourceEntity.secrets.items[0],
-        secretSchema,
+        type,
         privateKey,
       );
       exportResourceEntity.secretClear = plaintextSecret.password || plaintextSecret.pinCode || "";

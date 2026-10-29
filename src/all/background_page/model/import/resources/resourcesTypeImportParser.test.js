@@ -20,6 +20,7 @@ import {
   RESOURCE_TYPE_V5_DEFAULT_TOTP_SLUG,
   RESOURCE_TYPE_V5_TOTP_SLUG,
   RESOURCE_TYPE_V5_STANDALONE_PIN_CODE_SLUG,
+  RESOURCE_TYPE_V5_PASSKEY_SLUG,
 } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeSchemasDefinition";
 import ResourcesTypeImportParser from "./resourcesTypeImportParser";
 import {
@@ -41,6 +42,23 @@ import {
 } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
 
 describe("ResourcesTypeImportParser", () => {
+  describe("::getScores", () => {
+    it("should never score the passkey resource type", () => {
+      expect.assertions(1);
+      const externalResourceDto = defaultExternalResourceImportMinimalDto({
+        secret_clear: "Password",
+        rp_id: "example.com",
+        credential_id: "yuDS1TCepE-VXzAgRc2VJw",
+        private_key: "key",
+      });
+      const resourceTypesCollection = new ResourceTypesCollection(resourceTypesCollectionDto());
+
+      const scores = ResourcesTypeImportParser.getScores(externalResourceDto, resourceTypesCollection);
+
+      expect(scores.map((score) => score.slug)).not.toContain(RESOURCE_TYPE_V5_PASSKEY_SLUG);
+    });
+  });
+
   describe("External resource dto with password field", () => {
     const externalResourceDto = defaultExternalResourceImportMinimalDto({
       secret_clear: "Password",

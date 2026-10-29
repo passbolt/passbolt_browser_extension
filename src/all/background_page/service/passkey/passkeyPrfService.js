@@ -16,6 +16,7 @@ import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
 import Uint8ArrayConvert from "../../utils/format/uint8ArrayConvert";
 
 const PRF_SALT_PREFIX = new TextEncoder().encode("WebAuthn PRF");
+export const PRF_SECRET_LENGTH = 32;
 
 /**
  * The prf extension (WebAuthn 10.1.4), backed by one HMAC-SHA-256 secret per passkey, the CXF cred_with_uv. Its

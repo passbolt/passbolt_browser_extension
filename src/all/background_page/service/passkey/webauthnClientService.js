@@ -12,6 +12,7 @@
  * @since         5.18.0
  */
 import { getPublicSuffix, parse } from "tldts";
+import { isValidPasskeyRpId } from "passbolt-styleguide/src/shared/utils/passkeyRpIdUtils";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
 import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
@@ -82,8 +83,9 @@ class WebauthnClientService {
    * @param {string} origin The origin of the calling document.
    * @param {string} [requestedRpId] The relying party id the page asked for.
    * @returns {string}
-   * @throws {PasskeyStepAsideError} If the host is an IP address or ends with a dot, or the id is not allowed for the
-   *   origin. The browser may still accept the latter through related origins.
+   * @throws {PasskeyStepAsideError} If the host is an IP address or ends with a dot, the id is not allowed for the
+   *   origin (the browser may still accept it through related origins), or the id is not a domain name a passkey
+   *   resource can store.
    */
   static determineRpId(origin, requestedRpId) {
     const host = new URL(origin).hostname;
@@ -94,19 +96,22 @@ class WebauthnClientService {
     if (host.endsWith(".")) {
       throw new PasskeyStepAsideError("The origin host ends with a dot.");
     }
-    if (requestedRpId === undefined || requestedRpId === host) {
-      return host;
+    const rpId = requestedRpId ?? host;
+    if (rpId !== host) {
+      // The URL parser accepted the host: with tldts' stricter validation, a label edged with a hyphen would give no
+      // public suffix and pass the last check.
+      const isRegistrableSuffix =
+        host.endsWith(`.${rpId}`) &&
+        getPublicSuffix(rpId, PUBLIC_SUFFIX_OPTIONS) !== rpId &&
+        !`.${getPublicSuffix(host, { ...PUBLIC_SUFFIX_OPTIONS, validateHostname: false })}`.endsWith(`.${rpId}`);
+      if (!isRegistrableSuffix) {
+        throw new PasskeyStepAsideError("The relying party id is not a registrable domain suffix of the origin host.");
+      }
     }
-    // The URL parser accepted the host: with tldts' stricter validation, a label edged with a hyphen would give no
-    // public suffix and pass the last check.
-    const isRegistrableSuffix =
-      host.endsWith(`.${requestedRpId}`) &&
-      getPublicSuffix(requestedRpId, PUBLIC_SUFFIX_OPTIONS) !== requestedRpId &&
-      !`.${getPublicSuffix(host, { ...PUBLIC_SUFFIX_OPTIONS, validateHostname: false })}`.endsWith(`.${requestedRpId}`);
-    if (!isRegistrableSuffix) {
-      throw new PasskeyStepAsideError("The relying party id is not a registrable domain suffix of the origin host.");
+    if (!isValidPasskeyRpId(rpId)) {
+      throw new PasskeyStepAsideError("The relying party id is not a domain name a passkey resource can store.");
     }
-    return requestedRpId;
+    return rpId;
   }
 
   /**

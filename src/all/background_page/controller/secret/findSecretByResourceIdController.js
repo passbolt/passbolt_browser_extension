@@ -19,7 +19,7 @@ import GetDecryptedUserPrivateKeyService from "../../service/account/getDecrypte
 import ProgressService from "../../service/progress/progressService";
 import DecryptAndParseResourceSecretService from "../../service/secret/decryptAndParseResourceSecretService";
 import FindSecretService from "../../service/secret/findSecretService";
-import GetSecretSchemaResourceTypeService from "../../service/resourceType/getSecretSchemaResourceTypeService";
+import GetOrFindResourceTypesService from "../../service/resourceType/getOrFindResourceTypesService";
 
 class FindSecretByResourceIdController {
   /**
@@ -35,7 +35,7 @@ class FindSecretByResourceIdController {
     this.requestId = requestId;
     this.resourceModel = new ResourceModel(apiClientOptions, account);
     this.findSecretService = new FindSecretService(account, apiClientOptions);
-    this.getSecretSchemaResourceTypeService = new GetSecretSchemaResourceTypeService(account, apiClientOptions);
+    this.getOrFindResourceTypesService = new GetOrFindResourceTypesService(account, apiClientOptions);
     this.progressService = new ProgressService(this.worker, i18n.t("Decrypting ..."));
     this.getPassphraseService = new GetPassphraseService(account);
   }
@@ -67,9 +67,10 @@ class FindSecretByResourceIdController {
     const secret = await this.findSecretService.findByResourceId(resourceId);
     const decryptedPrivateKey = await GetDecryptedUserPrivateKeyService.getKey(passphrase);
     const resource = await resourcePromise;
-    const secretSchema = await this.getSecretSchemaResourceTypeService.getByResourceTypeId(resource.resourceTypeId);
+    const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
+    const resourceType = resourceTypes.getFirstById(resource.resourceTypeId);
 
-    return DecryptAndParseResourceSecretService.decryptAndParse(secret, secretSchema, decryptedPrivateKey);
+    return DecryptAndParseResourceSecretService.decryptAndParse(secret, resourceType, decryptedPrivateKey);
   }
 }
 

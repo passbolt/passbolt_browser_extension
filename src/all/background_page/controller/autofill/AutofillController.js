@@ -20,7 +20,7 @@ import DecryptAndParseResourceSecretService from "../../service/secret/decryptAn
 import InformMenuPagemod from "../../pagemod/informMenuPagemod";
 import QuickAccessPagemod from "../../pagemod/quickAccessPagemod";
 import FindSecretService from "../../service/secret/findSecretService";
-import GetSecretSchemaResourceTypeService from "../../service/resourceType/getSecretSchemaResourceTypeService";
+import GetOrFindResourceTypesService from "../../service/resourceType/getOrFindResourceTypesService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
 import FindSecretOPFSService from "../../service/secret/findSecretOPFSService";
 import ResourceLocalStorage from "../../service/local_storage/resourceLocalStorage";
@@ -38,7 +38,7 @@ class AutofillController {
     this.requestId = requestId;
     this.resourceModel = new ResourceModel(apiClientOptions, account);
     this.findSecretService = new FindSecretService(account, apiClientOptions);
-    this.getSecretSchemaResourceTypeService = new GetSecretSchemaResourceTypeService(account, apiClientOptions);
+    this.getOrFindResourceTypesService = new GetOrFindResourceTypesService(account, apiClientOptions);
     this.getPassphraseService = new GetPassphraseService(account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
     this.findSecretOPFSService = new FindSecretOPFSService(account, apiClientOptions);
@@ -80,13 +80,12 @@ class AutofillController {
         // Get the resource, decrypt the resources password and requests to fill the credentials
         resourceEntity = await this.resourceModel.getById(resourceId);
         const secret = await this.findSecretService.findByResourceId(resourceId);
-        const secretSchema = await this.getSecretSchemaResourceTypeService.getByResourceTypeId(
-          resourceEntity.resourceTypeId,
-        );
+        const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
+        const resourceType = resourceTypes.getFirstById(resourceEntity.resourceTypeId);
         const privateKey = await GetDecryptedUserPrivateKeyService.getKey(passphrase);
         plaintextSecretEntity = await DecryptAndParseResourceSecretService.decryptAndParse(
           secret,
-          secretSchema,
+          resourceType,
           privateKey,
         );
       } else {

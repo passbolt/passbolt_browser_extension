@@ -21,6 +21,10 @@ import {
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import PasskeyPrfService from "./passkeyPrfService";
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
+import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
+import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
+import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
+import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import WebauthnClientService from "./webauthnClientService";
 import { PASSBOLT_AAGUID } from "../../utils/webauthn/authenticatorDataBuilder";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
@@ -113,7 +117,8 @@ describe("PasskeyAuthenticatorService", () => {
      * @param {object} params
      * @param {boolean} params.userVerified Whether the user was verified.
      * @param {object} [params.extensions] The extensions the relying party asks for.
-     * @returns {Promise<object>} The relying party verification, the passbolt secret and the extension outputs.
+     * @returns {Promise<object>} The relying party verification, the passbolt secret and metadata and the extension
+     *   outputs.
      */
     const register = async ({ userVerified, extensions }) => {
       const optionsJson = await generateRegistrationOptions({
@@ -141,31 +146,40 @@ describe("PasskeyAuthenticatorService", () => {
         expectedRPID: RP_ID,
         requireUserVerification: userVerified,
       });
-      const secret = {
+      // The secret passbolt stores, built as the registration will build it.
+      const secret = SecretDataV5PasskeyEntity.createFromDefault({
         rp_id: rpId,
+        algorithm: COSE_ALGORITHM_ES256,
         credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
         user_handle: optionsJson.user.id,
+        username: optionsJson.user.name,
         private_key: Base64UrlConvert.toBase64Url(credential.privateKey),
         hmac_credentials: {
           algorithm: "hmac-sha256",
           cred_with_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithUv),
           cred_without_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithoutUv),
         },
-      };
-      return { verification, secret, clientExtensionResults };
+      });
+      const metadata = new ResourceMetadataEntity({
+        ...resourcePasskeyDto().metadata,
+        uris: [`https://${rpId}`],
+        credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
+      });
+      return { verification, secret, metadata, clientExtensionResults };
     };
 
     /**
      * Sign in to the relying party example.com with a passkey the way passbolt does, and verify it as the relying party.
      * @param {object} params
      * @param {object} params.registrationInfo The registration the relying party stored.
-     * @param {object} params.secret The passbolt secret of the passkey.
+     * @param {SecretDataV5PasskeyEntity} params.secret The passbolt secret of the passkey.
+     * @param {ResourceMetadataEntity} params.metadata The passbolt metadata of the passkey.
      * @param {boolean} params.userVerified Whether the user was verified.
      * @param {boolean} params.discoverable Whether the relying party lets the user pick the account (no allowCredentials).
      * @param {object} [params.extensions] The extensions the relying party asks for.
      * @returns {Promise<object>} The relying party verification, the response and the extension outputs.
      */
-    const authenticate = async ({ registrationInfo, secret, userVerified, discoverable, extensions }) => {
+    const authenticate = async ({ registrationInfo, secret, metadata, userVerified, discoverable, extensions }) => {
       const optionsJson = await generateAuthenticationOptions({
         rpID: RP_ID,
         allowCredentials: discoverable ? [] : [{ id: registrationInfo.credential.id }],
@@ -177,7 +191,7 @@ describe("PasskeyAuthenticatorService", () => {
       const { rpId, clientDataJson } = WebauthnClientService.prepareGet(ORIGIN, options);
       const { credentialId, userHandle, privateKey, prfKey } = await ValidatePasskeySecretService.validate(
         secret,
-        RP_ID,
+        metadata,
         rpId,
       );
       const assertion = await PasskeyAuthenticatorService.getAssertion({
@@ -235,11 +249,12 @@ describe("PasskeyAuthenticatorService", () => {
       ["as a discoverable credential, without user verification", { userVerified: false, discoverable: true }],
     ])("should sign in %s", async (_, { userVerified, discoverable }) => {
       expect.assertions(5);
-      const { verification: registration, secret } = await register({ userVerified });
+      const { verification: registration, secret, metadata } = await register({ userVerified });
 
       const { verification, response } = await authenticate({
         registrationInfo: registration.registrationInfo,
         secret,
+        metadata,
         userVerified,
         discoverable,
       });
@@ -248,7 +263,7 @@ describe("PasskeyAuthenticatorService", () => {
       expect(verification.authenticationInfo.newCounter).toStrictEqual(0);
       expect(verification.authenticationInfo.userVerified).toStrictEqual(userVerified);
       expect(verification.authenticationInfo.credentialBackedUp).toStrictEqual(true);
-      expect(response.response.userHandle).toStrictEqual(secret.user_handle);
+      expect(response.response.userHandle).toStrictEqual(secret.userHandle);
     });
 
     it("should give the same prf results at registration and at sign in", async () => {
@@ -257,6 +272,7 @@ describe("PasskeyAuthenticatorService", () => {
       const {
         verification: registration,
         secret,
+        metadata,
         clientExtensionResults: registrationResults,
       } = await register({
         userVerified: true,
@@ -266,9 +282,10 @@ describe("PasskeyAuthenticatorService", () => {
       const { clientExtensionResults: authenticationResults } = await authenticate({
         registrationInfo: registration.registrationInfo,
         secret,
+        metadata,
         userVerified: true,
         discoverable: false,
-        extensions: { prf: { evalByCredential: { [secret.credential_id]: prfInputs.eval } } },
+        extensions: { prf: { evalByCredential: { [secret.credentialId]: prfInputs.eval } } },
       });
 
       expect(registrationResults.prf.enabled).toStrictEqual(true);

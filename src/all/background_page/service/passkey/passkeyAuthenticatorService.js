@@ -16,12 +16,11 @@ import AuthenticatorDataBuilder from "../../utils/webauthn/authenticatorDataBuil
 import CborEncoder from "../../utils/format/cborEncoder";
 import CoseKey, { ES256_KEY_ALGORITHM } from "../../utils/webauthn/coseKey";
 import EcdsaSignatureFormat from "../../utils/format/ecdsaSignatureFormat";
+import { PRF_SECRET_LENGTH } from "./passkeyPrfService";
 
 const ES256_SIGN_ALGORITHM = { name: "ECDSA", hash: "SHA-256" };
 /** 16 random bytes, as WebAuthn requires at least (WebAuthn 4, credential id). */
 const CREDENTIAL_ID_LENGTH = 16;
-/** The length of each CXF hmac credential. */
-const HMAC_CREDENTIAL_LENGTH = 32;
 /** The longest user name and display name passbolt stores, in code points. */
 const USER_TEXT_MAX_LENGTH = 255;
 
@@ -61,8 +60,8 @@ class PasskeyAuthenticatorService {
       publicKey: new Uint8Array(await crypto.subtle.exportKey("spki", keyPair.publicKey)),
       // Both CXF secrets are generated; passbolt's prf only uses the one with user verification.
       hmacCredentials: {
-        credWithUv: crypto.getRandomValues(new Uint8Array(HMAC_CREDENTIAL_LENGTH)),
-        credWithoutUv: crypto.getRandomValues(new Uint8Array(HMAC_CREDENTIAL_LENGTH)),
+        credWithUv: crypto.getRandomValues(new Uint8Array(PRF_SECRET_LENGTH)),
+        credWithoutUv: crypto.getRandomValues(new Uint8Array(PRF_SECRET_LENGTH)),
       },
       authenticatorData,
       attestationObject,

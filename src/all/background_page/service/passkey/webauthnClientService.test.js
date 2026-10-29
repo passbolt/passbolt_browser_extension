@@ -108,6 +108,13 @@ describe("WebauthnClientService", () => {
       ["a registrable domain suffix of the host", "https://login.www.example.co.uk", "example.co.uk", "example.co.uk"],
       ["a host under a private public suffix", "https://foo.github.io", "foo.github.io", "foo.github.io"],
       ["localhost", "http://localhost:3000", undefined, "localhost"],
+      ["a host with an underscore in a sub domain", "https://my_app.example.com", undefined, "my_app.example.com"],
+      [
+        "a suffix of a host whose own label cannot be stored",
+        "https://-login.example.com",
+        "example.com",
+        "example.com",
+      ],
     ])("should accept %s", (_, origin, requestedRpId, expectedRpId) => {
       expect.assertions(1);
       expect(WebauthnClientService.determineRpId(origin, requestedRpId)).toStrictEqual(expectedRpId);
@@ -138,6 +145,8 @@ describe("WebauthnClientService", () => {
         "https://a-.evil.foo.kawasaki.jp",
         "kawasaki.jp",
       ],
+      ["a host with a label starting with a hyphen", "https://-login.example.com", undefined],
+      ["a host with a label longer than 63 characters", `https://${"a".repeat(64)}.example.com`, undefined],
     ])("should step aside from %s", (_, origin, requestedRpId) => {
       expect.assertions(1);
       expect(() => WebauthnClientService.determineRpId(origin, requestedRpId)).toThrow(PasskeyStepAsideError);

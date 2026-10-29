@@ -14,25 +14,38 @@
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
 import PasskeyPrfService from "./passkeyPrfService";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
-import PasskeyCredentialUnavailableError from "../../error/passkeyCredentialUnavailableError";
-import { defaultPasskeySecretDto } from "./validatePasskeySecretService.test.data";
+import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
+import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
+import { defaultSecretDataV5PasskeyDto } from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity.test.data";
+import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
+
+/**
+ * The metadata of the passkey of the default secret.
+ * @param {object} [data] The properties to override.
+ * @returns {ResourceMetadataEntity}
+ */
+const passkeyMetadata = (data = {}) => new ResourceMetadataEntity({ ...resourcePasskeyDto().metadata, ...data });
 
 describe("ValidatePasskeySecretService", () => {
   describe("ValidatePasskeySecretService::validate", () => {
     it("should return the credential id, the user handle and the keys, not extractable", async () => {
       expect.assertions(6);
-      const secret = defaultPasskeySecretDto();
+      const secretDto = defaultSecretDataV5PasskeyDto();
 
-      const result = await ValidatePasskeySecretService.validate(secret, "example.com", "example.com");
+      const result = await ValidatePasskeySecretService.validate(
+        new SecretDataV5PasskeyEntity(secretDto),
+        passkeyMetadata(),
+        "example.com",
+      );
 
-      expect(result.credentialId).toStrictEqual(Base64UrlConvert.fromBase64Url(secret.credential_id));
-      expect(result.userHandle).toStrictEqual(Base64UrlConvert.fromBase64Url(secret.user_handle));
+      expect(result.credentialId).toStrictEqual(Base64UrlConvert.fromBase64Url(secretDto.credential_id));
+      expect(result.userHandle).toStrictEqual(Base64UrlConvert.fromBase64Url(secretDto.user_handle));
       expect(result.privateKey.extractable).toStrictEqual(false);
       expect(result.privateKey.algorithm).toStrictEqual({ name: "ECDSA", namedCurve: "P-256" });
       expect(result.prfKey.extractable).toStrictEqual(false);
       // The prf key is cred_with_uv: same output as the imported secret.
       const expectedPrfKey = await PasskeyPrfService.importSecret(
-        Base64UrlConvert.fromBase64Url(secret.hmac_credentials.cred_with_uv),
+        Base64UrlConvert.fromBase64Url(secretDto.hmac_credentials.cred_with_uv),
       );
       const prf = { eval: { first: { $bytes: "AQ" } } };
       expect(await PasskeyPrfService.evaluateOnCreate(prf, result.prfKey)).toStrictEqual(
@@ -42,51 +55,88 @@ describe("ValidatePasskeySecretService", () => {
 
     it("should return no prf key for a passkey without hmac credentials", async () => {
       expect.assertions(1);
-      const secret = defaultPasskeySecretDto({ hmac_credentials: undefined });
-      const result = await ValidatePasskeySecretService.validate(secret, "example.com", "example.com");
+      const secretDto = defaultSecretDataV5PasskeyDto();
+      delete secretDto.hmac_credentials;
+      const secret = new SecretDataV5PasskeyEntity(secretDto);
+
+      const result = await ValidatePasskeySecretService.validate(secret, passkeyMetadata(), "example.com");
+
       expect(result.prfKey).toBeNull();
     });
 
     it.each([
-      ["the metadata belongs to another relying party", "other.com", "example.com"],
-      ["the request comes from another relying party", "example.com", "other.com"],
-    ])("should refuse a secret when %s", async (_, metadataRpId, requestRpId) => {
+      ["the metadata belongs to another relying party", { uris: ["https://other.com"] }, "example.com"],
+      ["the metadata uris are not those of a passkey", { uris: ["https://example.com/"] }, "example.com"],
+      ["the request comes from another relying party", {}, "other.com"],
+      ["the metadata belongs to another passkey", { credential_id: "AQIDBAUGBwgJCgsMDQ4PEA" }, "example.com"],
+      ["the metadata shows another username", { username: "betty@example.com" }, "example.com"],
+    ])("should refuse a secret when %s", async (_, metadataData, requestRpId) => {
       expect.assertions(1);
-      const promise = ValidatePasskeySecretService.validate(defaultPasskeySecretDto(), metadataRpId, requestRpId);
-      await expect(promise).rejects.toThrow("The passkey secret is not bound to this relying party.");
+      const secret = new SecretDataV5PasskeyEntity(defaultSecretDataV5PasskeyDto());
+      const promise = ValidatePasskeySecretService.validate(secret, passkeyMetadata(metadataData), requestRpId);
+      await expect(promise).rejects.toThrow("The passkey secret is not bound to the metadata and the request.");
     });
 
-    it("should refuse hmac credentials of another algorithm", async () => {
+    it("should accept an empty username in the secret and the metadata", async () => {
       expect.assertions(1);
-      const secret = defaultPasskeySecretDto({
-        hmac_credentials: { ...defaultPasskeySecretDto().hmac_credentials, algorithm: "hmac-sha512" },
-      });
-      const promise = ValidatePasskeySecretService.validate(secret, "example.com", "example.com");
-      await expect(promise).rejects.toThrow(PasskeyCredentialUnavailableError);
+      const secret = new SecretDataV5PasskeyEntity(defaultSecretDataV5PasskeyDto({ username: "" }));
+      const promise = ValidatePasskeySecretService.validate(secret, passkeyMetadata({ username: "" }), "example.com");
+      await expect(promise).resolves.toBeDefined();
+    });
+
+    it("should refuse an empty secret username when the metadata shows one", async () => {
+      expect.assertions(1);
+      const secret = new SecretDataV5PasskeyEntity(defaultSecretDataV5PasskeyDto({ username: "" }));
+      const promise = ValidatePasskeySecretService.validate(secret, passkeyMetadata(), "example.com");
+      await expect(promise).rejects.toThrow("The passkey secret is not bound to the metadata and the request.");
+    });
+
+    it("should refuse a secret when the metadata has no credential id", async () => {
+      expect.assertions(1);
+      const metadataDto = resourcePasskeyDto().metadata;
+      delete metadataDto.credential_id;
+      const secret = new SecretDataV5PasskeyEntity(defaultSecretDataV5PasskeyDto());
+      const promise = ValidatePasskeySecretService.validate(
+        secret,
+        new ResourceMetadataEntity(metadataDto),
+        "example.com",
+      );
+      await expect(promise).rejects.toThrow("The passkey secret is not bound to the metadata and the request.");
     });
 
     it("should refuse a private key that is not a P-256 key", async () => {
       expect.assertions(1);
       const keyPair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-384" }, true, ["sign"]);
       const pkcs8 = new Uint8Array(await crypto.subtle.exportKey("pkcs8", keyPair.privateKey));
-      const secret = defaultPasskeySecretDto({ private_key: Base64UrlConvert.toBase64Url(pkcs8) });
-      const promise = ValidatePasskeySecretService.validate(secret, "example.com", "example.com");
+      const secret = new SecretDataV5PasskeyEntity(
+        defaultSecretDataV5PasskeyDto({ private_key: Base64UrlConvert.toBase64Url(pkcs8) }),
+      );
+      const promise = ValidatePasskeySecretService.validate(secret, passkeyMetadata(), "example.com");
       await expect(promise).rejects.toThrow("The passkey key material cannot be used.");
     });
 
-    it.each([
-      ["a private key that is not PKCS#8", { private_key: "AQID" }],
-      ["a credential id that is not base64url", { credential_id: "yuDS1TCepE+VXzAgRc2VJw" }],
-      ["a user handle that is not base64url", { user_handle: "a" }],
-      ["a prf secret that is not base64url", { hmac_credentials: { algorithm: "hmac-sha256", cred_with_uv: "=" } }],
-    ])("should refuse %s", async (_, data) => {
+    it("should refuse a private key that is not PKCS#8", async () => {
+      expect.assertions(1);
+      const secret = new SecretDataV5PasskeyEntity(defaultSecretDataV5PasskeyDto({ private_key: "A".repeat(120) }));
+      const promise = ValidatePasskeySecretService.validate(secret, passkeyMetadata(), "example.com");
+      await expect(promise).rejects.toThrow("The passkey key material cannot be used.");
+    });
+
+    it("should refuse a secret that is not a passkey secret entity", async () => {
       expect.assertions(1);
       const promise = ValidatePasskeySecretService.validate(
-        defaultPasskeySecretDto(data),
-        "example.com",
+        defaultSecretDataV5PasskeyDto(),
+        passkeyMetadata(),
         "example.com",
       );
-      await expect(promise).rejects.toThrow(PasskeyCredentialUnavailableError);
+      await expect(promise).rejects.toThrow(TypeError);
+    });
+
+    it("should refuse metadata that is not a resource metadata entity", async () => {
+      expect.assertions(1);
+      const secret = new SecretDataV5PasskeyEntity(defaultSecretDataV5PasskeyDto());
+      const promise = ValidatePasskeySecretService.validate(secret, passkeyMetadata().toDto(), "example.com");
+      await expect(promise).rejects.toThrow(TypeError);
     });
   });
 });

@@ -39,3 +39,43 @@ export const defaultPasskeyCreateOptions = (data = {}) => ({
   },
   ...data,
 });
+
+/**
+ * A RegistrationResponseJSON as passbolt answers a create request.
+ * @param {object} data Fields to override.
+ * @returns {object}
+ */
+export const defaultRegistrationResponseJson = (data = {}) => ({
+  id: "AAECAwQFBgcICQoLDA0ODw",
+  rawId: "AAECAwQFBgcICQoLDA0ODw",
+  type: "public-key",
+  authenticatorAttachment: "platform",
+  response: {
+    clientDataJSON: "eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIn0",
+    authenticatorData: "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NdAAAAAA",
+    transports: ["internal", "hybrid"],
+    publicKey: "MFkwEwYHKoZIzj0CAQ",
+    publicKeyAlgorithm: -7,
+    attestationObject: "o2NmbXRkbm9uZQ",
+  },
+  clientExtensionResults: { credProps: { rk: true } },
+  ...data,
+});
+
+/**
+ * Give the test environment the WebAuthn interfaces of a browser, which jsdom lacks.
+ */
+export const defineWebauthnInterfaces = () => {
+  global.PublicKeyCredential = class PublicKeyCredential {};
+  global.AuthenticatorResponse = class AuthenticatorResponse {};
+  global.AuthenticatorAttestationResponse = class AuthenticatorAttestationResponse extends AuthenticatorResponse {};
+};
+
+/**
+ * Remove the WebAuthn interfaces defineWebauthnInterfaces gave.
+ */
+export const deleteWebauthnInterfaces = () => {
+  delete global.PublicKeyCredential;
+  delete global.AuthenticatorResponse;
+  delete global.AuthenticatorAttestationResponse;
+};

@@ -49,7 +49,18 @@ export const PASSKEY_ACTION = {
   RECEIVED: "received",
   STEP_ASIDE: "step-aside",
   REPLACED: "replaced",
+  TAKEN: "taken",
+  ANSWER: "answer",
 };
+
+/** The DOMException names passbolt's own errors carry, in the result of a `{success: false}` answer. */
+export const PASSKEY_ERROR_NAME = {
+  NOT_ALLOWED: "NotAllowedError",
+  INVALID_STATE: "InvalidStateError",
+};
+
+/** The type of the message the bridge posts on its port while passbolt waits for the user, so the service worker stays alive. */
+export const PASSKEY_KEEPALIVE_TYPE = "keepalive";
 
 /** The bridge's acknowledgement: a live bridge has the request, the hook can wait for the final answer. */
 export const PASSKEY_RECEIVED_ANSWER = Object.freeze({
@@ -65,6 +76,15 @@ export const PASSKEY_RECEIVED_ANSWER = Object.freeze({
 export const PASSKEY_REPLACED_ANSWER = Object.freeze({
   success: true,
   result: Object.freeze({ action: PASSKEY_ACTION.REPLACED }),
+});
+
+/**
+ * What the background tells the hook when passbolt shows the request to the user: from then on, the request ends with
+ * passbolt's own error when the hook gives up waiting, no longer with the browser.
+ */
+export const PASSKEY_TAKEN_ANSWER = Object.freeze({
+  success: true,
+  result: Object.freeze({ action: PASSKEY_ACTION.TAKEN }),
 });
 
 /** The answer that lets the browser handle the request itself. */

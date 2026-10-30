@@ -12,7 +12,11 @@
  * @since         5.18.0
  */
 import PasskeyBridgePortService from "./passkeyBridgePortService";
-import { PASSKEY_REPLACED_ANSWER, PASSKEY_STEP_ASIDE_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
+import {
+  PASSKEY_REPLACED_ANSWER,
+  PASSKEY_STEP_ASIDE_ANSWER,
+  PASSKEY_TAKEN_ANSWER,
+} from "../../../common/passkey/passkeyBridgeProtocol";
 import { defaultBridgeSender, mockBridgePort, senderInTab } from "../../event/passkeyBridgeEvents.test.data";
 
 describe("PasskeyBridgePortService", () => {
@@ -148,6 +152,35 @@ describe("PasskeyBridgePortService", () => {
       PasskeyBridgePortService.postAnswer(port, PASSKEY_STEP_ASIDE_ANSWER);
       expect(port.postMessage.mock.calls).toStrictEqual([[PASSKEY_REPLACED_ANSWER]]);
       expect(port.disconnect).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("PasskeyBridgePortService::notify", () => {
+    it("should post the message on the open port of the document and keep it open", () => {
+      expect.assertions(3);
+      const port = mockBridgePort();
+      PasskeyBridgePortService.replaceDocumentPort(port);
+      PasskeyBridgePortService.notify(port, PASSKEY_TAKEN_ANSWER);
+      expect(port.postMessage).toHaveBeenCalledWith({ success: true, result: { action: "taken" } });
+      expect(port.disconnect).not.toHaveBeenCalled();
+      expect(PasskeyBridgePortService.isOpen(port)).toBe(true);
+    });
+
+    it("should not throw when the message cannot be posted", () => {
+      expect.assertions(1);
+      const port = mockBridgePort();
+      port.postMessage.mockImplementation(() => {
+        throw new Error("Attempt to postMessage on disconnected port");
+      });
+      PasskeyBridgePortService.replaceDocumentPort(port);
+      expect(() => PasskeyBridgePortService.notify(port, PASSKEY_TAKEN_ANSWER)).not.toThrow();
+    });
+
+    it("should not post on a port that is not the open one of its document", () => {
+      expect.assertions(1);
+      const port = mockBridgePort();
+      PasskeyBridgePortService.notify(port, PASSKEY_TAKEN_ANSWER);
+      expect(port.postMessage).not.toHaveBeenCalled();
     });
   });
 

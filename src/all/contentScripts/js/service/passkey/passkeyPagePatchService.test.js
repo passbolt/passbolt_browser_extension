@@ -17,8 +17,15 @@ import {
   PASSKEY_RECEIVED_ANSWER,
   PASSKEY_REQUEST_TYPE,
   PASSKEY_STEP_ASIDE_ANSWER,
+  PASSKEY_TAKEN_ANSWER,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
-import { defaultPasskeyCreateOptions, defaultPasskeyGetOptions } from "./passkeyPagePatchService.test.data";
+import {
+  defaultPasskeyCreateOptions,
+  defaultPasskeyGetOptions,
+  defaultRegistrationResponseJson,
+  defineWebauthnInterfaces,
+  deleteWebauthnInterfaces,
+} from "./passkeyPagePatchService.test.data";
 
 describe("PasskeyPagePatchService", () => {
   let originalCreate, originalGet, bridgePorts;
@@ -333,4 +340,127 @@ describe("PasskeyPagePatchService", () => {
       expect(originalGet).not.toHaveBeenCalled();
     },
   );
+
+  describe("when passbolt answers a create request", () => {
+    let focusListeners;
+
+    beforeEach(() => {
+      defineWebauthnInterfaces();
+      global.document = { hasFocus: jest.fn().mockReturnValue(true) };
+      focusListeners = [];
+      window.addEventListener = jest.fn((type, listener) => type === "focus" && focusListeners.push(listener));
+      window.document = global.document;
+    });
+
+    afterEach(() => {
+      deleteWebauthnInterfaces();
+      delete global.document;
+      delete window.addEventListener;
+      delete window.document;
+    });
+
+    /**
+     * Start a create request the bridge received and passbolt showed to the user.
+     * @returns {Promise<{result: Promise<PublicKeyCredential>}>} The pending result of create().
+     */
+    const createTakenByPassbolt = async () => {
+      const result = navigator.credentials.create(defaultPasskeyCreateOptions());
+      answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+      answerAsTheBridge(PASSKEY_TAKEN_ANSWER);
+      await flushPortMessages();
+      return { result };
+    };
+
+    it("should resolve with the credential passbolt registered, without calling the browser", async () => {
+      expect.assertions(3);
+      const { result } = await createTakenByPassbolt();
+      answerAsTheBridge({
+        success: true,
+        result: { action: "answer", credential: defaultRegistrationResponseJson() },
+      });
+      const credential = await result;
+      expect(credential).toBeInstanceOf(PublicKeyCredential);
+      expect(credential.id).toStrictEqual(defaultRegistrationResponseJson().id);
+      expect(originalCreate).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["InvalidStateError", "InvalidStateError"],
+      ["NotAllowedError", "NotAllowedError"],
+      ["an unknown name", "NotAllowedError"],
+    ])("should reject with passbolt's error %s, without calling the browser", async (name, expectedName) => {
+      expect.assertions(2);
+      const { result } = await createTakenByPassbolt();
+      answerAsTheBridge({ success: false, result: { name } });
+      await expect(result).rejects.toMatchObject({ name: expectedName });
+      expect(originalCreate).not.toHaveBeenCalled();
+    });
+
+    it("should reject with NotAllowedError and cancel when the user does not answer in time", async () => {
+      expect.assertions(3);
+      const { result } = await createTakenByPassbolt();
+      const messageFromTheHook = nextMessageFromTheHook();
+      jest.advanceTimersByTime(300000);
+      await expect(result).rejects.toMatchObject({ name: "NotAllowedError" });
+      await expect(messageFromTheHook).resolves.toEqual({ type: PASSKEY_CANCEL_TYPE });
+      expect(originalCreate).not.toHaveBeenCalled();
+    });
+
+    it("should wait for the page to get the focus back before handing the call to the browser", async () => {
+      expect.assertions(2);
+      document.hasFocus.mockReturnValue(false);
+      const { result } = await createTakenByPassbolt();
+      answerAsTheBridge(PASSKEY_STEP_ASIDE_ANSWER);
+      await flushPortMessages();
+      expect(originalCreate).not.toHaveBeenCalled();
+      focusListeners.forEach((listener) => listener());
+      await result;
+      expect(originalCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("should reject with the abort reason, without calling the browser, when the page aborts while waiting for the focus", async () => {
+      expect.assertions(2);
+      document.hasFocus.mockReturnValue(false);
+      const controller = new AbortController();
+      const result = navigator.credentials.create(defaultPasskeyCreateOptions({ signal: controller.signal }));
+      answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+      answerAsTheBridge(PASSKEY_TAKEN_ANSWER);
+      answerAsTheBridge(PASSKEY_STEP_ASIDE_ANSWER);
+      await flushPortMessages();
+      controller.abort();
+      await expect(result).rejects.toBe(controller.signal.reason);
+      expect(originalCreate).not.toHaveBeenCalled();
+    });
+
+    it("should hand the call to the browser when the answer deadline passes without the focus", async () => {
+      expect.assertions(2);
+      document.hasFocus.mockReturnValue(false);
+      const { result } = await createTakenByPassbolt();
+      jest.advanceTimersByTime(1000);
+      answerAsTheBridge(PASSKEY_STEP_ASIDE_ANSWER);
+      await flushPortMessages();
+      jest.advanceTimersByTime(300000 - 1000 - 1);
+      await flushPortMessages();
+      expect(originalCreate).not.toHaveBeenCalled();
+      jest.advanceTimersByTime(1);
+      await result;
+      expect(originalCreate).toHaveBeenCalledTimes(1);
+    });
+
+    it("should hand the call to the browser at once when the page has the focus", async () => {
+      expect.assertions(1);
+      const { result } = await createTakenByPassbolt();
+      answerAsTheBridge(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(result).resolves.toBe("created");
+    });
+
+    it("should not wait for the focus when passbolt steps aside before showing the request", async () => {
+      expect.assertions(1);
+      document.hasFocus.mockReturnValue(false);
+      const result = navigator.credentials.create(defaultPasskeyCreateOptions());
+      answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+      answerAsTheBridge(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(result).resolves.toBe("created");
+    });
+  });
 });

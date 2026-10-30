@@ -17,11 +17,12 @@ import BuildApiClientOptionsService from "../../service/account/buildApiClientOp
 import GetActiveAccountService from "../../service/account/getActiveAccountService";
 import PasskeyBridgePortService from "../../service/passkey/passkeyBridgePortService";
 import PasskeyRequestPolicyService from "../../service/passkey/passkeyRequestPolicyService";
+import PendingPasskeyCreateService from "../../service/passkey/pendingPasskeyCreateService";
 import VerifyPasskeyRequestSenderService from "../../service/passkey/verifyPasskeyRequestSenderService";
 
 /**
- * The entry point of a passkey request in the background. The WebAuthn implementation starts here: for now passbolt
- * always steps aside and lets the browser answer.
+ * The entry point of a passkey request in the background: passbolt answers the create requests it may serve, and steps
+ * aside from the others.
  */
 class PasskeyRequestController {
   /**
@@ -73,18 +74,22 @@ class PasskeyRequestController {
     if (!PasskeyBridgePortService.isOpen(this.port)) {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
-    return this.answer(preparedRequest);
+    return this.answer(request, preparedRequest);
   }
 
   /**
-   * Answer a request passbolt may serve. For now passbolt always steps aside and lets the browser answer.
+   * Answer a request passbolt may serve: a create request waits for the user in QuickAccess; passbolt steps aside from
+   * get requests for now.
+   * @param {PasskeyBridgeRequestEntity} request The request of the page.
    * @param {{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
    *   The request as the policy prepared it.
    * @returns {Promise<{success: boolean, result: object}>} The answer for the hook.
    */
-  // eslint-disable-next-line no-unused-vars
-  async answer(preparedRequest) {
-    return PASSKEY_STEP_ASIDE_ANSWER;
+  async answer(request, preparedRequest) {
+    if (request.requestType !== "create") {
+      return PASSKEY_STEP_ASIDE_ANSWER;
+    }
+    return PendingPasskeyCreateService.waitForUser(this.port, preparedRequest);
   }
 }
 

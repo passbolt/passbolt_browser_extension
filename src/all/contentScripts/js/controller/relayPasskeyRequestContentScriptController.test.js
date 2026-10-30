@@ -58,8 +58,13 @@ describe("RelayPasskeyRequestContentScriptController", () => {
     it("should relay the request and return the answer", async () => {
       expect.assertions(2);
       const signal = new AbortController().signal;
-      const answer = await new RelayPasskeyRequestContentScriptController().exec(defaultPasskeyRequestDto(), signal);
-      expect(PasskeyBridgeContentScriptService.relay).toHaveBeenCalledWith(defaultPasskeyRequestDto(), signal);
+      const onTaken = jest.fn();
+      const answer = await new RelayPasskeyRequestContentScriptController().exec(
+        defaultPasskeyRequestDto(),
+        signal,
+        onTaken,
+      );
+      expect(PasskeyBridgeContentScriptService.relay).toHaveBeenCalledWith(defaultPasskeyRequestDto(), signal, onTaken);
       expect(answer).toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
     });
 
@@ -121,6 +126,20 @@ describe("RelayPasskeyRequestContentScriptController", () => {
       expect(hookPort.postMessage.mock.calls).toStrictEqual([
         [{ success: true, result: { action: "received" } }],
         [{ success: true, result: { action: "step-aside" } }],
+      ]);
+    });
+
+    it("should tell the hook when passbolt shows the request to the user, before the answer", async () => {
+      expect.assertions(1);
+      PasskeyBridgeContentScriptService.relay.mockImplementation(async (_, __, onTaken) => {
+        onTaken();
+        return PASSKEY_STEP_ASIDE_ANSWER;
+      });
+      await postAsTheHook();
+      expect(hookPort.postMessage.mock.calls).toStrictEqual([
+        [PASSKEY_RECEIVED_ANSWER],
+        [{ success: true, result: { action: "taken" } }],
+        [PASSKEY_STEP_ASIDE_ANSWER],
       ]);
     });
 

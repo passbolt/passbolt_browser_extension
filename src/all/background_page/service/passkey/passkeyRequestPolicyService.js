@@ -66,15 +66,15 @@ class PasskeyRequestPolicyService {
   }
 
   /**
-   * Assert the user is signed in, multi-factor authentication included.
+   * Assert the user is signed in online, multi-factor authentication included: saving a passkey needs the server.
    * @returns {Promise<void>}
-   * @throws {PasskeyStepAsideError} If the user is not signed in.
+   * @throws {PasskeyStepAsideError} If the user is not signed in, or signed in offline.
    * @private
    */
   async assertSignedIn() {
     const activeSession = await this.getOrFindActiveSessionService.getOrFind();
-    if (!activeSession.isAuthenticated || activeSession.isMfaRequired) {
-      throw new PasskeyStepAsideError("The user is not signed in.");
+    if (!activeSession.isAuthenticated || activeSession.isMfaRequired || activeSession.isSessionOffline) {
+      throw new PasskeyStepAsideError("The user is not signed in online.");
     }
   }
 

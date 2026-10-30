@@ -15,7 +15,9 @@ import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/
 import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import { RESOURCE_TYPE_V5_PASSKEY_SLUG } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeSchemasDefinition";
-import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
+import UserActiveSessionEntity, {
+  USER_ACTIVE_SESSION_OFFLINE,
+} from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
 import { defaultUserActiveSessionDto } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import PasskeyRequestPolicyService from "./passkeyRequestPolicyService";
 import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
@@ -139,6 +141,7 @@ describe("PasskeyRequestPolicyService", () => {
     it.each([
       ["signed out", { is_authenticated: false }],
       ["waiting for multi-factor authentication", { is_mfa_required: true }],
+      ["signed in offline", { type: USER_ACTIVE_SESSION_OFFLINE }],
     ])("should step aside when the user is %s", async (_, session) => {
       expect.assertions(2);
       GetOrFindActiveSessionService.prototype.getOrFind.mockImplementation(

@@ -25,15 +25,20 @@ const listen = function (port) {
   }
 
   /*
-   * Whenever the bridge sends its passkey request, only the first message of the port is answered.
+   * Whenever the bridge sends its passkey request, only the first message of the port is answered. The listener stays:
+   * the bridge's later keepalive messages keep the service worker alive while passbolt waits for the user.
    * @param message {object} The request, written by the page.
    */
-  const onRequest = async (message) => {
-    port.onMessage.removeListener(onRequest);
+  let hasRequest = false;
+  const onMessage = async (message) => {
+    if (hasRequest) {
+      return;
+    }
+    hasRequest = true;
     const controller = new PasskeyRequestController(port);
     await controller._exec(message);
   };
-  port.onMessage.addListener(onRequest);
+  port.onMessage.addListener(onMessage);
 };
 
 export const PasskeyBridgeEvents = { listen };

@@ -18,6 +18,7 @@ import {
   PASSKEY_REQUEST_TYPE,
   PASSKEY_REQUEST_TYPES,
   PASSKEY_STEP_ASIDE_ANSWER,
+  PASSKEY_TAKEN_ANSWER,
 } from "../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyStepAsideError from "../../../background_page/error/passkeyStepAsideError";
 import PasskeyBridgeContentScriptService from "../service/passkey/passkeyBridgeContentScriptService";
@@ -47,7 +48,7 @@ class RelayPasskeyRequestContentScriptController {
     hookPort.postMessage(PASSKEY_RECEIVED_ANSWER);
     let answer;
     try {
-      answer = await this.exec(event.data, cancelled.signal);
+      answer = await this.exec(event.data, cancelled.signal, () => hookPort.postMessage(PASSKEY_TAKEN_ANSWER));
     } catch {
       // The request is not well formed: not logged, it is written by the page.
       answer = PASSKEY_STEP_ASIDE_ANSWER;
@@ -61,16 +62,17 @@ class RelayPasskeyRequestContentScriptController {
    * Check the request, then relay it to the background.
    * @param {object} data The request the hook posted, still changeable by the page.
    * @param {AbortSignal} signal Aborted when the hook cancels the request.
+   * @param {Function} onTaken Called when passbolt shows the request to the user.
    * @returns {Promise<{success: boolean, result: object}|null>} The answer for the hook, null when it cancelled.
    * @throws {PasskeyStepAsideError} When the request is not well formed.
    */
-  async exec(data, signal) {
+  async exec(data, signal, onTaken) {
     // Every later check and read uses the copy, which the page cannot change. Throws when not plain data or too big.
     const request = PasskeyRequestSerializer.copy(data);
     if (!isWellFormedRequest(request)) {
       throw new PasskeyStepAsideError("The passkey request is not well formed.");
     }
-    return PasskeyBridgeContentScriptService.relay(request, signal);
+    return PasskeyBridgeContentScriptService.relay(request, signal, onTaken);
   }
 }
 

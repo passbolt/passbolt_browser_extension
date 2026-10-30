@@ -69,6 +69,22 @@ class PasskeyBridgePortService {
   }
 
   /**
+   * Tell the bridge how the request goes, keeping the port open for the final answer.
+   * @param {Port} port The runtime port the bridge opened.
+   * @param {{success: boolean, result: object}} message The message for the hook.
+   */
+  static notify(port, message) {
+    if (!PasskeyBridgePortService.isOpen(port)) {
+      return;
+    }
+    try {
+      port.postMessage(message);
+    } catch {
+      console.debug("Passkey message not sent: the passkey bridge port is already disconnected.");
+    }
+  }
+
+  /**
    * Make the port the open one of its document, closing the one it replaces. The replaced bridge is told so, and stays
    * silent towards the hook: a bridge that relays a newer request already ended its older relay itself.
    * @param {Port} port The port of an active document that just connected.

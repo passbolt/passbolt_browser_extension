@@ -58,7 +58,8 @@ class PasskeyAuthenticatorService {
       credentialId,
       privateKey: new Uint8Array(await crypto.subtle.exportKey("pkcs8", keyPair.privateKey)),
       publicKey: new Uint8Array(await crypto.subtle.exportKey("spki", keyPair.publicKey)),
-      // Both CXF secrets are generated; passbolt's prf only uses the one with user verification.
+      // Generated for every credential, whether or not the site requests prf; passbolt's prf only uses the secret with
+      // user verification, the other one completes the CXF shape.
       hmacCredentials: {
         credWithUv: crypto.getRandomValues(new Uint8Array(PRF_SECRET_LENGTH)),
         credWithoutUv: crypto.getRandomValues(new Uint8Array(PRF_SECRET_LENGTH)),
@@ -89,14 +90,25 @@ class PasskeyAuthenticatorService {
   }
 
   /**
-   * Truncate a user name or display name to what passbolt stores, on a code point boundary. WebAuthn lets the
-   * authenticator truncate them (WebAuthn 6.4.1).
+   * Truncate a user name or display name to what passbolt stores, on a grapheme cluster boundary, so no character
+   * loses its accents or emoji parts. WebAuthn lets the authenticator truncate them (WebAuthn 6.4.1.1).
    * @param {string} text The name.
    * @returns {string}
    */
   static truncateUserText(text) {
-    const codePoints = Array.from(text);
-    return codePoints.length > USER_TEXT_MAX_LENGTH ? codePoints.slice(0, USER_TEXT_MAX_LENGTH).join("") : text;
+    if (Array.from(text).length <= USER_TEXT_MAX_LENGTH) {
+      return text;
+    }
+    let truncated = "";
+    let codePointsCount = 0;
+    for (const { segment } of new Intl.Segmenter().segment(text)) {
+      codePointsCount += Array.from(segment).length;
+      if (codePointsCount > USER_TEXT_MAX_LENGTH) {
+        break;
+      }
+      truncated += segment;
+    }
+    return truncated;
   }
 }
 

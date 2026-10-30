@@ -14,10 +14,12 @@
 import {
   PASSKEY_ACTION,
   PASSKEY_CANCEL_TYPE,
+  PASSKEY_ERROR_NAME,
   PASSKEY_HOOK_GUARD_KEY,
   PASSKEY_PROTOCOL_VERSION,
   PASSKEY_REQUEST_TYPE,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
+import PasskeyPageCredentialService from "./passkeyPageCredentialService";
 
 /**
  * The hook waits 500 ms for the bridge to say it received the request, counted in slices: a long page task delays
@@ -76,11 +78,14 @@ class PasskeyPagePatchService {
   }
 
   /**
-   * Ask passbolt through the bridge. Resolves when passbolt steps aside, or when the bridge is silent (extension
-   * reloaded, bridge missing), so the page never waits for an answer that will not come.
+   * Ask passbolt through the bridge. Resolves without a credential when passbolt steps aside, or when the bridge is
+   * silent (extension reloaded, bridge missing), so the page never waits for an answer that will not come.
    * @param {string} requestType "create" or "get"
    * @param {CredentialCreationOptions|CredentialRequestOptions} options The options the page passed.
-   * @returns {Promise<void>} Rejects with the abort reason when the page aborts the request.
+   * @returns {Promise<{credential: object|null, taken: boolean, answerDeadline: number|null}>} The credential passbolt
+   *   answered in its JSON form, whether passbolt showed the request to the user, and when the wait for the answer
+   *   ends (epoch ms, null before the bridge received the request or for a conditional request). Rejects with the abort reason when the page aborts the
+   *   request, with passbolt's own DOMException when passbolt refuses it or the user does not answer in time.
    */
   static askPassbolt(requestType, options) {
     return new Promise((resolve, reject) => {
@@ -95,6 +100,8 @@ class PasskeyPagePatchService {
       // Aborting it removes the abort listener, which cannot throw even when the signal is not an AbortSignal.
       const listening = new AbortController();
       let timer = null;
+      let taken = false;
+      let answerDeadline = null;
 
       const finish = (settle) => {
         clearTimeout(timer);
@@ -102,27 +109,49 @@ class PasskeyPagePatchService {
         listening.abort();
         settle();
       };
+      const stepAside = () => resolve({ credential: null, taken, answerDeadline });
       // Tells the bridge to drop the request, so the background stops working on it.
       const cancel = (settle) => {
         port.postMessage({ type: PASSKEY_CANCEL_TYPE });
         finish(settle);
       };
       const onAbort = () => cancel(() => reject(signal.reason));
+      // Once passbolt showed the request, the page gets passbolt's error, as from any authenticator that timed out.
+      const onAnswerTimeout = () =>
+        cancel(
+          taken
+            ? () => reject(new DOMException("The operation timed out.", PASSKEY_ERROR_NAME.NOT_ALLOWED))
+            : stepAside,
+        );
       const waitForAck = (slicesLeft) => {
-        timer = setTimeout(() => (slicesLeft > 1 ? waitForAck(slicesLeft - 1) : cancel(resolve)), ACK_WAIT_SLICE_MS);
+        timer = setTimeout(() => (slicesLeft > 1 ? waitForAck(slicesLeft - 1) : cancel(stepAside)), ACK_WAIT_SLICE_MS);
       };
 
       port.onmessage = (event) => {
-        if (event.data?.result?.action === PASSKEY_ACTION.RECEIVED) {
+        const answer = event.data;
+        const action = answer?.result?.action;
+        if (action === PASSKEY_ACTION.RECEIVED) {
           clearTimeout(timer);
           // A conditional request waits for the user as long as the page keeps it.
           if (answerTimeout !== null) {
-            timer = setTimeout(() => cancel(resolve), answerTimeout);
+            answerDeadline = Date.now() + answerTimeout;
+            timer = setTimeout(onAnswerTimeout, answerTimeout);
           }
           return;
         }
-        // Passbolt only steps aside for now: any final answer hands the call back to the browser.
-        finish(resolve);
+        if (action === PASSKEY_ACTION.TAKEN) {
+          taken = true;
+          return;
+        }
+        if (answer?.success === false) {
+          finish(() => reject(PasskeyPagePatchService.toDomException(answer.result?.name)));
+          return;
+        }
+        if (action === PASSKEY_ACTION.ANSWER) {
+          finish(() => resolve({ credential: answer.result.credential, taken, answerDeadline }));
+          return;
+        }
+        finish(stepAside);
       };
       waitForAck(ACK_WAIT_SLICES);
       try {
@@ -137,7 +166,52 @@ class PasskeyPagePatchService {
         window.postMessage(request, window.location.origin, [channel.port2]);
       } catch {
         // The options cannot be cloned (DataCloneError), or the signal is not an AbortSignal: the browser decides.
-        finish(resolve);
+        finish(stepAside);
+      }
+    });
+  }
+
+  /**
+   * The DOMException of an error passbolt answered: InvalidStateError when the site excludes a passkey the user
+   * holds, NotAllowedError otherwise, as the page cannot tell the other failures apart (WebAuthn 6.3.2).
+   * @param {string} name The error name passbolt answered.
+   * @returns {DOMException}
+   */
+  static toDomException(name) {
+    if (name === PASSKEY_ERROR_NAME.INVALID_STATE) {
+      return new DOMException("The authenticator already holds a credential of this account.", name);
+    }
+    return new DOMException("The operation either timed out or was not allowed.", PASSKEY_ERROR_NAME.NOT_ALLOWED);
+  }
+
+  /**
+   * Wait until the tab has the focus again, at most until the answer deadline; the browser then decides. The browser
+   * refuses a WebAuthn call while passbolt's window holds the focus. The hook runs in the top document only, which has
+   * the focus wherever the focus sits in the tab.
+   * @param {AbortSignal} [signal] The page's signal of the request.
+   * @param {number|null} answerDeadline When the wait for the answer ends (epoch ms), null for no end.
+   * @returns {Promise<void>} Rejects with the abort reason when the page aborts the request meanwhile.
+   */
+  static waitForFocus(signal, answerDeadline) {
+    if (document.hasFocus()) {
+      return Promise.resolve();
+    }
+    return new Promise((resolve, reject) => {
+      // Aborting it removes the listeners.
+      const waiting = new AbortController();
+      let timer = null;
+      const finish = (settle) => {
+        clearTimeout(timer);
+        waiting.abort();
+        settle();
+      };
+      window.addEventListener("focus", () => finish(resolve), { once: true, signal: waiting.signal });
+      signal?.addEventListener("abort", () => finish(() => reject(signal.reason)), {
+        once: true,
+        signal: waiting.signal,
+      });
+      if (answerDeadline !== null) {
+        timer = setTimeout(() => finish(resolve), Math.max(answerDeadline - Date.now(), 0));
       }
     });
   }
@@ -192,7 +266,18 @@ class PasskeyPagePatchService {
       if (!PasskeyPagePatchService.isServedByPassbolt(requestType, options)) {
         return original.call(this, options);
       }
-      return PasskeyPagePatchService.askPassbolt(requestType, options).then(() => original.call(this, options));
+      return PasskeyPagePatchService.askPassbolt(requestType, options).then(
+        async ({ credential, taken, answerDeadline }) => {
+          if (credential) {
+            return PasskeyPageCredentialService.fromRegistrationJson(credential);
+          }
+          // The browser handles the request; its own dialog needs the focus passbolt's window may still hold.
+          if (taken) {
+            await PasskeyPagePatchService.waitForFocus(options.signal, answerDeadline);
+          }
+          return original.call(this, options);
+        },
+      );
     };
   }
 }

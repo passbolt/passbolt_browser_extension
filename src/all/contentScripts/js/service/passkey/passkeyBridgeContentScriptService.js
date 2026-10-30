@@ -14,11 +14,15 @@
 import {
   PASSKEY_ACTION,
   PASSKEY_BRIDGE_PORT_NAME,
+  PASSKEY_KEEPALIVE_TYPE,
   PASSKEY_STEP_ASIDE_ANSWER,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 
 /** The most requests a page can make per second. */
 const MAX_REQUESTS_PER_SECOND = 5;
+
+/** How often the bridge pings the background while passbolt waits for the user: Chrome stops an idle service worker after 30 seconds. */
+const KEEPALIVE_PERIOD = 25_000;
 
 /**
  * Relays the hook's passkey requests to the background over one runtime port per request. It uses chrome.* and no
@@ -29,7 +33,7 @@ class PasskeyBridgeContentScriptService {
     /**
      * The request being relayed: a newer request hands it to the browser, as the background keeps one open port per
      * document.
-     * @type {{backgroundPort: Port, resolve: Function}|null}
+     * @type {{backgroundPort: Port, resolve: Function, keepaliveIntervalId: number|null}|null}
      */
     this.pendingRelay = null;
     /**
@@ -43,11 +47,12 @@ class PasskeyBridgeContentScriptService {
    * Relay a request to the background and wait for its answer.
    * @param {object} request The copied, well formed request of the hook.
    * @param {AbortSignal} signal Aborted when the hook cancels the request.
+   * @param {Function} onTaken Called when passbolt shows the request to the user.
    * @returns {Promise<{success: boolean, result: object}|null>} The answer for the hook: step aside when the
    *   background disconnects, a newer request comes or the extension is gone; null when the hook cancelled or
    *   another bridge of the page relays the request.
    */
-  async relay(request, signal) {
+  async relay(request, signal, onTaken) {
     if (this.countsOneRequestTooMany()) {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
@@ -62,11 +67,17 @@ class PasskeyBridgeContentScriptService {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
     return new Promise((resolve) => {
-      const relay = { backgroundPort, resolve };
+      const relay = { backgroundPort, resolve, keepaliveIntervalId: null };
       this.pendingRelay = relay;
-      backgroundPort.onMessage.addListener((answer) =>
-        this.endRelay(relay, answer?.result?.action === PASSKEY_ACTION.REPLACED ? null : answer),
-      );
+      backgroundPort.onMessage.addListener((answer) => {
+        const action = answer?.result?.action;
+        if (action === PASSKEY_ACTION.TAKEN) {
+          this.keepAlive(relay);
+          onTaken();
+          return;
+        }
+        this.endRelay(relay, action === PASSKEY_ACTION.REPLACED ? null : answer);
+      });
       backgroundPort.onDisconnect.addListener(() => this.endRelay(relay, PASSKEY_STEP_ASIDE_ANSWER));
       signal.addEventListener("abort", () => this.endRelay(relay, null), { once: true });
       backgroundPort.postMessage({
@@ -90,6 +101,7 @@ class PasskeyBridgeContentScriptService {
       return;
     }
     this.pendingRelay = null;
+    clearInterval(relay.keepaliveIntervalId);
     relay.resolve(answer);
     // Firefox throws when the port is already disconnected, and there is nothing left to do.
     try {
@@ -97,6 +109,25 @@ class PasskeyBridgeContentScriptService {
     } catch {
       // Already disconnected.
     }
+  }
+
+  /**
+   * Ping the background until the relay ends, so the service worker stays alive while the user decides.
+   * @param {{backgroundPort: Port, keepaliveIntervalId: number|null}} relay The relay passbolt took.
+   * @private
+   */
+  keepAlive(relay) {
+    if (this.pendingRelay !== relay || relay.keepaliveIntervalId !== null) {
+      return;
+    }
+    relay.keepaliveIntervalId = setInterval(() => {
+      // Firefox throws when the port is already disconnected: its disconnect listener ends the relay.
+      try {
+        relay.backgroundPort.postMessage({ type: PASSKEY_KEEPALIVE_TYPE });
+      } catch {
+        // Already disconnected.
+      }
+    }, KEEPALIVE_PERIOD);
   }
 
   /**

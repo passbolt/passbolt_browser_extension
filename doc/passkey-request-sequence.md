@@ -37,14 +37,58 @@ else passkey request passbolt may serve
                 Ctrl->>+Policy: prepare(origin, request)
                 Note over Policy: not the instance origin, options entity + WebauthnClientService.prepareCreate/prepareGet,<br/>rpId not the instance host, signed in, v5-passkey enabled
                 Policy-->>-Ctrl: {options, rpId, clientDataJson} or throws (step aside)
-                Ctrl-->>-BridgeSvc: {success, result: {action: "step-aside"}}, then disconnect
+                alt get request
+                    Ctrl-->>BridgeSvc: {success, result: {action: "step-aside"}}, then disconnect
+                else create request: see the registration diagram below
+                    Ctrl-->>-BridgeSvc: the user's answer, then disconnect
+                end
                 BridgeSvc-->>-Bridge: answer, or null when "replaced" or cancelled
             end
             Bridge-->>Hook: answer (none when null)
         end
     end
-    Hook->>Browser: original(options) on step-aside, ack timeout or answer timeout
+    Hook->>Browser: original(options) on step-aside, ack timeout or answer timeout before "taken"
+    Note over Hook: after "taken": step-aside waits for the tab focus, at most until the answer deadline; answer timeout rejects NotAllowedError
     Note over Hook: page abort: reject with signal.reason, post cancel, never call the browser
 end
-Hook-->>-Page: the browser's result
+Hook-->>-Page: the browser's result, or passbolt's credential or DOMException
+```
+
+Registration, once the policy prepared a create request:
+
+```mermaid
+%%{init: {'theme':'neutral'}}%%
+sequenceDiagram
+
+participant BridgeSvc as PasskeyBridgeContentScriptService
+participant Ctrl as PasskeyRequestController
+participant Pending as PendingPasskeyCreateService
+participant QA as QuickAccess PasskeyCreatePage
+participant Create as CreatePasskeyController (QuickAccess worker)
+participant Svc as CreatePasskeyResourceService
+
+Ctrl->>+Pending: waitForUser(bridgePort, preparedRequest)
+Note over Pending: stores the request under a new requestId, in memory
+Pending->>QA: open feature=passkey-create&requestId (detached window, attached popup on Safari)
+Pending-->>BridgeSvc: {success, result: {action: "taken"}} (relayed to the hook)
+Note over BridgeSvc: pings the port every 25 s until the final answer
+QA->>Pending: passbolt.passkey.get-create-request(requestId)
+Pending-->>QA: {rp_id, name, user_name, user_display_name} (the names the passkey is saved with)
+alt QuickAccess closed or "Use another authenticator"
+    Pending-->>Ctrl: {success, result: {action: "step-aside"}}
+else bridge port closed (page abort, navigation, hook timeout)
+    Pending->>QA: passbolt.passkey.create-request-ended (QuickAccess closes)
+    Pending-->>Ctrl: {success, result: {action: "step-aside"}} (nobody left to answer)
+else Save (user presence)
+    QA->>+Create: passbolt.passkey.create(requestId)
+    Note over Create: passphrase: always prompted for UV required, else the stored one; UV = prompted (never for discouraged)
+    Create->>Svc: assertNotExcluded (metadata credential_id, no secret decrypted)
+    Create->>Create: VerifyOrTrustMetadataKeyService
+    Create->>Pending: get(requestId) again: the page may have ended the request meanwhile
+    Create->>Svc: create(preparedRequest, userVerified, passphrase)
+    Note over Svc: makeCredential, SecretDataV5PasskeyEntity, ResourceCreateService (root folder),<br/>then extension results and RegistrationResponseJSON
+    Create->>Pending: settle {success, result: {action: "answer", credential}}<br/>or {success: false, result: {name: InvalidStateError | NotAllowedError}}
+    Create-->>-QA: SUCCESS (window closes) or ERROR ("already saved", error message)
+    Pending-->>-Ctrl: the settled answer
+end
 ```

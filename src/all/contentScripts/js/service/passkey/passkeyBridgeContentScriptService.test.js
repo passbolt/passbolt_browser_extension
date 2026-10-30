@@ -24,8 +24,8 @@ describe("PasskeyBridgeContentScriptService", () => {
    * @param {AbortController} cancelled The controller of the signal.
    * @returns {Promise<object|null>}
    */
-  const relay = (request = defaultPasskeyRequestDto(), cancelled = new AbortController()) =>
-    PasskeyBridgeContentScriptService.relay(request, cancelled.signal);
+  const relay = (request = defaultPasskeyRequestDto(), cancelled = new AbortController(), onTaken = jest.fn()) =>
+    PasskeyBridgeContentScriptService.relay(request, cancelled.signal, onTaken);
 
   beforeEach(() => {
     jest.clearAllMocks();
@@ -54,6 +54,35 @@ describe("PasskeyBridgeContentScriptService", () => {
       const answer = { success: true, result: { action: "step-aside" } };
       backgroundPorts[0].emitMessage(answer);
       await expect(promise).resolves.toBe(answer);
+    });
+
+    it("should tell the caller when passbolt takes the request, and keep waiting for the answer", async () => {
+      expect.assertions(3);
+      const onTaken = jest.fn();
+      const promise = relay(defaultPasskeyRequestDto(), new AbortController(), onTaken);
+      backgroundPorts[0].emitMessage({ success: true, result: { action: "taken" } });
+      expect(onTaken).toHaveBeenCalledTimes(1);
+      expect(backgroundPorts[0].disconnect).not.toHaveBeenCalled();
+      const answer = { success: false, result: { name: "NotAllowedError" } };
+      backgroundPorts[0].emitMessage(answer);
+      await expect(promise).resolves.toBe(answer);
+    });
+
+    it("should ping the background every 25 seconds once passbolt took the request, until it answers", async () => {
+      expect.assertions(3);
+      const promise = relay();
+      jest.advanceTimersByTime(25_000);
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(1);
+      backgroundPorts[0].emitMessage({ success: true, result: { action: "taken" } });
+      jest.advanceTimersByTime(50_000);
+      expect(backgroundPorts[0].postMessage.mock.calls.slice(1)).toStrictEqual([
+        [{ type: "keepalive" }],
+        [{ type: "keepalive" }],
+      ]);
+      backgroundPorts[0].emitMessage(PASSKEY_STEP_ASIDE_ANSWER);
+      await promise;
+      jest.advanceTimersByTime(50_000);
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(3);
     });
 
     it("should only send the fields of a passkey request", () => {

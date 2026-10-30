@@ -43,7 +43,10 @@ describe("PasskeyAuthenticatorService", () => {
   describe("PasskeyAuthenticatorService::makeCredential", () => {
     it("should create an ES256 credential with its key material and a none attestation", async () => {
       expect.assertions(8);
-      const credential = await PasskeyAuthenticatorService.makeCredential({ rpId: RP_ID, userVerified: true });
+      const credential = await PasskeyAuthenticatorService.makeCredential({
+        rpId: RP_ID,
+        userVerified: true,
+      });
 
       expect(credential.credentialId).toHaveLength(16);
       // PKCS#8 with the public key, as WebCrypto exports a P-256 key.
@@ -64,7 +67,10 @@ describe("PasskeyAuthenticatorService", () => {
 
     it("should not set the user verified flag when the user was not verified", async () => {
       expect.assertions(1);
-      const credential = await PasskeyAuthenticatorService.makeCredential({ rpId: RP_ID, userVerified: false });
+      const credential = await PasskeyAuthenticatorService.makeCredential({
+        rpId: RP_ID,
+        userVerified: false,
+      });
       expect(credential.authenticatorData[32]).toStrictEqual(0x59);
     });
   });
@@ -108,6 +114,13 @@ describe("PasskeyAuthenticatorService", () => {
       expect.assertions(1);
       const text = `a${"\u{1F511}".repeat(255)}`;
       expect(PasskeyAuthenticatorService.truncateUserText(text)).toStrictEqual(`a${"\u{1F511}".repeat(254)}`);
+    });
+
+    it("should not split a grapheme cluster made of several code points", () => {
+      expect.assertions(1);
+      // "e" followed by a combining acute accent: two code points, one grapheme cluster.
+      const text = `${"a".repeat(254)}e\u0301`;
+      expect(PasskeyAuthenticatorService.truncateUserText(text)).toStrictEqual("a".repeat(254));
     });
   });
 
@@ -291,6 +304,29 @@ describe("PasskeyAuthenticatorService", () => {
       expect(registrationResults.prf.enabled).toStrictEqual(true);
       expect(registrationResults.prf.results.first).not.toStrictEqual(registrationResults.prf.results.second);
       expect(authenticationResults.prf.results).toStrictEqual(registrationResults.prf.results);
+    });
+
+    it("should give prf results at sign in for a passkey registered without prf", async () => {
+      expect.assertions(3);
+      const {
+        verification: registration,
+        secret,
+        metadata,
+        clientExtensionResults: registrationResults,
+      } = await register({ userVerified: true });
+
+      const { clientExtensionResults: authenticationResults } = await authenticate({
+        registrationInfo: registration.registrationInfo,
+        secret,
+        metadata,
+        userVerified: true,
+        discoverable: false,
+        extensions: { prf: { eval: { first: "Zmlyc3Q" } } },
+      });
+
+      expect(registrationResults.prf).toBeUndefined();
+      expect(authenticationResults.prf.results.first).toHaveLength(43);
+      expect(authenticationResults.prf.results.second).toBeUndefined();
     });
   });
 });

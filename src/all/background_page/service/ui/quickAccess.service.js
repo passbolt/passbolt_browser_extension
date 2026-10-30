@@ -16,12 +16,17 @@ import WorkersSessionStorage from "../sessionStorage/workersSessionStorage";
 import WorkerEntity from "../../model/entity/worker/workerEntity";
 import BrowserService from "../browser/browserService";
 import { QUICKACCESS_POPUP_URL } from "../toolbar/toolbarService";
+import PortManager from "../../sdk/port/portManager";
 
 /** The default quickaccesss window height */
 const QUICKACCESS_WINDOW_HEIGHT = 400;
 
 /** The default quickaccesss window width */
 const QUICKACCESS_WINDOW_WIDTH = 380;
+
+/** How long the attached QuickAccess popup has to connect its port, and how often it is checked, in milliseconds. */
+const QUICKACCESS_PORT_TIMEOUT = 5000;
+const QUICKACCESS_PORT_POLLING_PERIOD = 100;
 
 /**
  * Open the quick access in a detached mode
@@ -130,6 +135,23 @@ async function openInAttachedMode(queryParameters = []) {
  * @param {array<{name: string, value: string}>} queryParameters The query parameters to attach to the quick access popup url
  * @returns {Promise<windows.Window|string>} The quickaccess window in detached mode, the worker id in attached mode.
  */
+/**
+ * Wait for the port of the attached QuickAccess popup to connect.
+ * @param {string} portId The worker id QuickAccess was opened with.
+ * @returns {Promise<Port>}
+ * @throws {Error} If the port does not connect in time.
+ */
+async function waitForPort(portId) {
+  const startTime = Date.now();
+  while (Date.now() - startTime < QUICKACCESS_PORT_TIMEOUT) {
+    if (PortManager.isPortExist(portId)) {
+      return PortManager.getPortById(portId);
+    }
+    await new Promise((resolve) => setTimeout(resolve, QUICKACCESS_PORT_POLLING_PERIOD));
+  }
+  throw new Error("The QuickAccess port did not connect in time.");
+}
+
 async function open(queryParameters = []) {
   if (isAttachedModeAvailable()) {
     return openInAttachedMode(queryParameters);
@@ -142,4 +164,5 @@ export const QuickAccessService = {
   openInAttachedMode,
   isAttachedModeAvailable,
   open,
+  waitForPort,
 };

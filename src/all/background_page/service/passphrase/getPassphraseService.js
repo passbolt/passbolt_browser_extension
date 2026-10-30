@@ -12,7 +12,6 @@ import { QuickAccessService } from "../ui/quickAccess.service";
 import UserAbortsOperationError from "../../error/userAbortsOperationError";
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
 import WorkerService from "../worker/workerService";
-import PortManager from "../../sdk/port/portManager";
 import UserRememberMeLatestChoiceLocalStorage from "../local_storage/userRememberMeLatestChoiceLocalStorage";
 import UserRememberMeLatestChoiceEntity from "../../model/entity/rememberMe/userRememberMeLatestChoiceEntity";
 import { assertPassphrase } from "../../utils/assertions";
@@ -130,7 +129,7 @@ export default class GetPassphraseService {
    * @returns {Promise<{passphrase: string, rememberMe: string}>}
    */
   async listenToAttachedQuickaccessPassphraseRequestResponse(requestId, workerId) {
-    const port = await this.waitForPort(workerId);
+    const port = await QuickAccessService.waitForPort(workerId);
     return await this.listenForPassphraseInQuickaccess(port, requestId);
   }
 
@@ -161,23 +160,6 @@ export default class GetPassphraseService {
         }
       });
     });
-  }
-
-  /**
-   * Wait for a port to be available in the PortManager.
-   * @param {string} portId The port identifier to wait for
-   * @param {number} timeout The maximum time to wait in milliseconds
-   * @returns {Promise<Port>}
-   */
-  async waitForPort(portId, timeout = 5000) {
-    const startTime = Date.now();
-    while (Date.now() - startTime < timeout) {
-      if (PortManager.isPortExist(portId)) {
-        return PortManager.getPortById(portId);
-      }
-      await new Promise((resolve) => setTimeout(resolve, 100));
-    }
-    throw new Error("The QuickAccess port did not connect in time.");
   }
 
   /**

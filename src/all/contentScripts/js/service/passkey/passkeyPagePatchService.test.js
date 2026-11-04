@@ -257,15 +257,6 @@ describe("PasskeyPagePatchService", () => {
     await expect(result).resolves.toBe("got");
   });
 
-  it("should wait for the answer of a conditional request as long as the page keeps it", async () => {
-    expect.assertions(1);
-    navigator.credentials.get(defaultPasskeyGetOptions({ mediation: "conditional" }));
-    answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
-    await flushPortMessages();
-    jest.advanceTimersByTime(24 * 60 * 60 * 1000);
-    expect(originalGet).not.toHaveBeenCalled();
-  });
-
   it("should call the browser only once when the bridge received the request then stepped aside", async () => {
     expect.assertions(2);
     const result = navigator.credentials.get(defaultPasskeyGetOptions());
@@ -341,6 +332,178 @@ describe("PasskeyPagePatchService", () => {
       expect(originalGet).not.toHaveBeenCalled();
     },
   );
+
+  describe("when the page makes a conditional get", () => {
+    let browserGet;
+
+    beforeEach(() => {
+      defineWebauthnInterfaces();
+      // The browser's conditional get waits for the user, and rejects with the abort reason when its signal aborts.
+      originalGet.mockImplementation(
+        (options) =>
+          new Promise((resolve, reject) => {
+            browserGet = { resolve, reject, options };
+            options.signal.addEventListener("abort", () => reject(options.signal.reason));
+          }),
+      );
+    });
+
+    afterEach(() => {
+      deleteWebauthnInterfaces();
+    });
+
+    /**
+     * Start a conditional get the bridge received.
+     * @param {object} [data] Fields of the options to override.
+     * @returns {Promise<{result: Promise<PublicKeyCredential>, options: object}>}
+     */
+    const conditionalGetReceived = async (data = {}) => {
+      const options = defaultPasskeyGetOptions({ mediation: "conditional", ...data });
+      const result = navigator.credentials.get(options);
+      answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+      await flushPortMessages();
+      return { result, options };
+    };
+
+    const passboltAnswer = {
+      success: true,
+      result: { action: "answer", credential: defaultAuthenticationResponseJson() },
+    };
+
+    it("should run the browser's request alongside passbolt's, with a signal of its own", async () => {
+      expect.assertions(5);
+      const { options } = await conditionalGetReceived({ signal: new AbortController().signal });
+      expect(window.postMessage).toHaveBeenCalledTimes(1);
+      expect(originalGet.mock.contexts[0]).toBe(navigator.credentials);
+      expect(browserGet.options).toStrictEqual({
+        mediation: "conditional",
+        publicKey: options.publicKey,
+        signal: expect.any(AbortSignal),
+      });
+      expect(browserGet.options.signal).not.toBe(options.signal);
+      expect(browserGet.options.signal.aborted).toBe(false);
+    });
+
+    it("should wait for the user as long as the page keeps the request", async () => {
+      expect.assertions(1);
+      const { result } = await conditionalGetReceived();
+      jest.advanceTimersByTime(24 * 60 * 60 * 1000);
+      const stillPending = new Promise((resolve) => setImmediate(() => resolve("pending")));
+      await expect(Promise.race([result, stillPending])).resolves.toBe("pending");
+    });
+
+    it("should resolve with passbolt's assertion and abort the browser's request when the user picks a passbolt passkey", async () => {
+      expect.assertions(3);
+      const { result } = await conditionalGetReceived();
+      answerAsTheBridge(passboltAnswer);
+      const credential = await result;
+      expect(credential.response).toBeInstanceOf(AuthenticatorAssertionResponse);
+      expect(credential.id).toStrictEqual(defaultAuthenticationResponseJson().id);
+      expect(browserGet.options.signal.aborted).toBe(true);
+    });
+
+    it("should ignore the browser's rejection for the abort once passbolt answered", async () => {
+      expect.assertions(1);
+      // Safari rejects an aborted request with NotAllowedError instead of the abort reason.
+      originalGet.mockImplementation(
+        (options) =>
+          new Promise((resolve, reject) => {
+            options.signal.addEventListener("abort", () => reject(new DOMException("Not allowed.", "NotAllowedError")));
+          }),
+      );
+      const { result } = await conditionalGetReceived();
+      answerAsTheBridge(passboltAnswer);
+      await expect(result).resolves.toBeInstanceOf(PublicKeyCredential);
+    });
+
+    it("should resolve with the browser's credential and cancel passbolt's request when the user picks from the browser's autofill", async () => {
+      expect.assertions(2);
+      const { result } = await conditionalGetReceived();
+      const messageFromTheHook = nextMessageFromTheHook();
+      browserGet.resolve("got");
+      await expect(result).resolves.toBe("got");
+      await expect(messageFromTheHook).resolves.toEqual({ type: PASSKEY_CANCEL_TYPE });
+    });
+
+    it("should keep waiting for passbolt when the browser's request rejects while passbolt holds the request", async () => {
+      expect.assertions(1);
+      const { result } = await conditionalGetReceived();
+      browserGet.reject(new DOMException("Not allowed.", "NotAllowedError"));
+      await flushPortMessages();
+      answerAsTheBridge(passboltAnswer);
+      await expect(result).resolves.toBeInstanceOf(PublicKeyCredential);
+    });
+
+    it("should reject with the browser's error once passbolt steps aside after the browser's request rejected", async () => {
+      expect.assertions(1);
+      const { result } = await conditionalGetReceived();
+      const error = new DOMException("Not allowed.", "NotAllowedError");
+      browserGet.reject(error);
+      await flushPortMessages();
+      answerAsTheBridge(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(result).rejects.toBe(error);
+    });
+
+    it.each([
+      ["resolve", "resolves", "got"],
+      ["reject", "rejects", new DOMException("Not allowed.", "NotAllowedError")],
+    ])("should %s as the browser's request when passbolt steps aside first", async (settle, expectation, outcome) => {
+      expect.assertions(2);
+      const { result } = await conditionalGetReceived();
+      answerAsTheBridge(PASSKEY_STEP_ASIDE_ANSWER);
+      await flushPortMessages();
+      expect(browserGet.options.signal.aborted).toBe(false);
+      browserGet[settle](outcome);
+      await expect(result)[expectation].toBe(outcome);
+    });
+
+    it("should leave the request to the browser when the bridge does not say it received it", async () => {
+      expect.assertions(2);
+      const result = navigator.credentials.get(defaultPasskeyGetOptions({ mediation: "conditional" }));
+      jest.advanceTimersByTime(500);
+      await flushPortMessages();
+      expect(browserGet.options.signal.aborted).toBe(false);
+      browserGet.resolve("got");
+      await expect(result).resolves.toBe("got");
+    });
+
+    it("should reject with passbolt's error and abort the browser's request when the sign-in fails after the pick", async () => {
+      expect.assertions(2);
+      const { result } = await conditionalGetReceived();
+      answerAsTheBridge({ success: false, result: { name: "NotAllowedError" } });
+      await expect(result).rejects.toMatchObject({ name: "NotAllowedError" });
+      expect(browserGet.options.signal.aborted).toBe(true);
+    });
+
+    it("should reject with the abort reason and end both requests when the page aborts", async () => {
+      expect.assertions(3);
+      const controller = new AbortController();
+      const { result } = await conditionalGetReceived({ signal: controller.signal });
+      const messageFromTheHook = nextMessageFromTheHook();
+      controller.abort(new DOMException("The page gave up.", "AbortError"));
+      await expect(result).rejects.toBe(controller.signal.reason);
+      await expect(messageFromTheHook).resolves.toEqual({ type: PASSKEY_CANCEL_TYPE });
+      expect(browserGet.options.signal.aborted).toBe(true);
+    });
+
+    it("should reject with the abort reason when the signal is already aborted", async () => {
+      expect.assertions(1);
+      const controller = new AbortController();
+      controller.abort(new DOMException("The page gave up.", "AbortError"));
+      const result = navigator.credentials.get(
+        defaultPasskeyGetOptions({ mediation: "conditional", signal: controller.signal }),
+      );
+      await expect(result).rejects.toBe(controller.signal.reason);
+    });
+
+    it("should hand the page's options to the browser alone when the signal is not an AbortSignal", async () => {
+      expect.assertions(2);
+      originalGet.mockResolvedValue("got");
+      const options = defaultPasskeyGetOptions({ mediation: "conditional", signal: {} });
+      await expect(navigator.credentials.get(options)).resolves.toBe("got");
+      expect(window.postMessage).not.toHaveBeenCalled();
+    });
+  });
 
   describe("when passbolt answers a create request", () => {
     let focusListeners;

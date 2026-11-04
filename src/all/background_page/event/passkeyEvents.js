@@ -14,6 +14,7 @@
 import CreatePasskeyController from "../controller/passkey/createPasskeyController";
 import AuthenticateWithPasskeyController from "../controller/passkey/authenticateWithPasskeyController";
 import GetPendingPasskeyRequestController from "../controller/passkey/getPendingPasskeyRequestController";
+import GetTabPendingPasskeyRequestsController from "../controller/passkey/getTabPendingPasskeyRequestsController";
 
 /**
  * Listens to the passkey events of QuickAccess.
@@ -35,6 +36,18 @@ const listen = function (worker, apiClientOptions, account) {
   });
 
   /*
+   * Get the conditional passkey requests the pages of the tab QuickAccess was opened for hold.
+   *
+   * @listens passbolt.passkey.get-tab-pending-requests
+   * @param requestId {uuid} The request identifier
+   * @param tabId {number|string} The id of the tab QuickAccess was opened for, the active tab when not given
+   */
+  worker.port.on("passbolt.passkey.get-tab-pending-requests", async (requestId, tabId) => {
+    const controller = new GetTabPendingPasskeyRequestsController(worker, requestId);
+    await controller._exec(tabId);
+  });
+
+  /*
    * Save a passkey for the pending create request, the user chose to.
    *
    * @listens passbolt.passkey.create
@@ -47,7 +60,8 @@ const listen = function (worker, apiClientOptions, account) {
   });
 
   /*
-   * Answer the pending get request with the passkey the user picked.
+   * Answer the pending get request with the passkey the user picked: the one QuickAccess was opened with, or a
+   * conditional request of the page.
    *
    * @listens passbolt.passkey.authenticate
    * @param requestId {uuid} The request identifier

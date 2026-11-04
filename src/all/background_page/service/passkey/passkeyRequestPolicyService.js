@@ -55,7 +55,7 @@ class PasskeyRequestPolicyService {
       : new PasskeyCredentialRequestOptionsEntity(request.publicKey);
     const { rpId, clientDataJson } = isCreate
       ? WebauthnClientService.prepareCreate(origin, options)
-      : WebauthnClientService.prepareGet(origin, options);
+      : WebauthnClientService.prepareGet(origin, options, request.mediation);
     // A subdomain page may claim the instance host, whose passkeys the API accepts for passbolt sign-in.
     if (rpId === new URL(this.account.domain).hostname) {
       throw new PasskeyStepAsideError("The relying party is the passbolt instance.");

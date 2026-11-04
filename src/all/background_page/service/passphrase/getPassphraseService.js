@@ -68,11 +68,7 @@ export default class GetPassphraseService {
   }
 
   /**
-   * Request the user passphrase from the Quick Access in detached mode.
-   * This method intentionally uses openInDetachedMode directly (not open()) because it depends on the
-   * returned window object to find the QuickAccess tab/port and set up the passphrase response listener.
-   * On Safari, the passphrase is requested differently via the attached popup,
-   * see listenToAttachedQuickaccessPassphraseRequestResponse().
+   * Get the user passphrase from the storage, or request it from the Quick Access in detached mode.
    * @returns {Promise<string>}
    */
   async requestPassphraseFromQuickAccess() {
@@ -80,7 +76,18 @@ export default class GetPassphraseService {
     if (storedPassphrase) {
       return storedPassphrase;
     }
+    return this.promptPassphraseInQuickAccess();
+  }
 
+  /**
+   * Prompt the user passphrase in the Quick Access in detached mode, even when it is remembered.
+   * This method intentionally uses openInDetachedMode directly (not open()) because it depends on the
+   * returned window object to find the QuickAccess tab/port and set up the passphrase response listener.
+   * On Safari, the passphrase is requested differently via the attached popup,
+   * see listenToAttachedQuickaccessPassphraseRequestResponse().
+   * @returns {Promise<string>}
+   */
+  async promptPassphraseInQuickAccess() {
     const requestId = uuidv4();
     const queryParameters = [
       { name: "feature", value: "request-passphrase" },

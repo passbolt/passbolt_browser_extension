@@ -138,6 +138,20 @@ describe("PasskeyRequestPolicyService", () => {
       await expect(policyOf().prepare(origin, getRequest({ rpId: "bank.com" }))).rejects.toThrow(PasskeyStepAsideError);
     });
 
+    it("should step aside on a conditional get with a prf evalByCredential input", async () => {
+      expect.assertions(1);
+      const request = new PasskeyBridgeRequestEntity(
+        defaultPasskeyRequestDto({
+          requestType: "get",
+          mediation: "conditional",
+          publicKey: defaultPasskeyCredentialRequestOptionsDto({
+            extensions: { prf: { evalByCredential: { AAECAwQFBgcICQoLDA0ODw: { first: { $bytes: "AQ" } } } } },
+          }),
+        }),
+      );
+      await expect(policyOf().prepare(origin, request)).rejects.toThrow(PasskeyStepAsideError);
+    });
+
     it.each([
       ["signed out", { is_authenticated: false }],
       ["waiting for multi-factor authentication", { is_mfa_required: true }],

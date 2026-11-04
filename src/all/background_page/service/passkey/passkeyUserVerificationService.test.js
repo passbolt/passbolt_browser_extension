@@ -13,6 +13,7 @@
  */
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import InformMenuPagemod from "../../pagemod/informMenuPagemod";
 import GetPassphraseService from "../passphrase/getPassphraseService";
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
 import PasskeyUserVerificationService from "./passkeyUserVerificationService";
@@ -45,6 +46,21 @@ describe("PasskeyUserVerificationService", () => {
         });
       },
     );
+
+    it("should prompt in the detached QuickAccess for a pick in the in-form menu, even with a remembered passphrase when the site requires verification", async () => {
+      expect.assertions(3);
+      jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
+      jest
+        .spyOn(GetPassphraseService.prototype, "promptPassphraseInQuickAccess")
+        .mockResolvedValue("entered passphrase");
+      const informMenuWorker = { name: InformMenuPagemod.appName, port: { emit: jest.fn() } };
+      await expect(service.getPassphrase(informMenuWorker, "required")).resolves.toStrictEqual({
+        passphrase: "entered passphrase",
+        userVerified: true,
+      });
+      expect(GetPassphraseService.prototype.promptPassphraseInQuickAccess).toHaveBeenCalledTimes(1);
+      expect(GetPassphraseService.prototype.requestPassphrase).not.toHaveBeenCalled();
+    });
 
     it("should prompt in the given worker", async () => {
       expect.assertions(1);

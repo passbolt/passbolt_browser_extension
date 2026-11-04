@@ -51,6 +51,7 @@ describe("PasskeyRequestController", () => {
     jest.spyOn(GetActiveAccountService, "get").mockResolvedValue(new AccountEntity(defaultAccountDto()));
     jest.spyOn(PasskeyRequestPolicyService.prototype, "prepare").mockResolvedValue(preparedRequest);
     jest.spyOn(PasskeyRequestController.prototype, "answer");
+    jest.spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId").mockResolvedValue(new ResourcesCollection([]));
   });
 
   /**
@@ -65,15 +66,7 @@ describe("PasskeyRequestController", () => {
   };
 
   describe("PasskeyRequestController::exec", () => {
-    it("should step aside from a conditional get request, so the browser answers it", async () => {
-      expect.assertions(2);
-      jest.spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId");
-      const answer = await new PasskeyRequestController(openPort()).exec(defaultPasskeyRequestDto());
-      expect(GetOrFindPasskeysService.prototype.getOrFindByRpId).not.toHaveBeenCalled();
-      expect(answer).toStrictEqual({ success: true, result: { action: "step-aside" } });
-    });
-
-    describe("on a modal get request", () => {
+    describe("on a get request", () => {
       const getRequestDto = (mediation = "optional") => defaultPasskeyRequestDto({ mediation });
       let preparedGetRequest;
 
@@ -119,6 +112,7 @@ describe("PasskeyRequestController", () => {
 
       it("should step aside without prompting for the passphrase when the resources are not cached", async () => {
         expect.assertions(3);
+        GetOrFindPasskeysService.prototype.getOrFindByRpId.mockRestore();
         jest
           .spyOn(GetOrFindResourcesService.prototype, "getOrFindAll")
           .mockRejectedValue(new UserPassphraseRequiredError());
@@ -144,6 +138,39 @@ describe("PasskeyRequestController", () => {
           expect(PasskeyAuthenticatorService.getAssertion).not.toHaveBeenCalled();
         },
       );
+
+      it("should hold a conditional get, without opening QuickAccess, until the user picks one of the passkeys the site accepts", async () => {
+        expect.assertions(4);
+        const passkeys = new ResourcesCollection([resourcePasskeyDto()]);
+        jest.spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId").mockResolvedValue(passkeys);
+        const userAnswer = { success: true, result: { action: "answer", credential: { id: "credential-id" } } };
+        jest.spyOn(PendingPasskeyRequestService, "hold").mockResolvedValue(userAnswer);
+        jest.spyOn(PendingPasskeyRequestService, "waitForUser");
+        const port = openPort();
+        const answer = await new PasskeyRequestController(port).exec(getRequestDto("conditional"));
+        expect(GetOrFindPasskeysService.prototype.getOrFindByRpId).toHaveBeenCalledWith(
+          "example.com",
+          preparedGetRequest.options.allowCredentialIds,
+        );
+        expect(PendingPasskeyRequestService.hold).toHaveBeenCalledWith(port, {
+          requestType: "get",
+          preparedRequest: preparedGetRequest,
+          passkeys,
+        });
+        expect(PendingPasskeyRequestService.waitForUser).not.toHaveBeenCalled();
+        expect(answer).toBe(userAnswer);
+      });
+
+      it("should step aside from a conditional get when the user holds no passkey the site accepts", async () => {
+        expect.assertions(2);
+        jest
+          .spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId")
+          .mockResolvedValue(new ResourcesCollection([]));
+        jest.spyOn(PendingPasskeyRequestService, "hold");
+        const answer = await new PasskeyRequestController(openPort()).exec(getRequestDto("conditional"));
+        expect(PendingPasskeyRequestService.hold).not.toHaveBeenCalled();
+        expect(answer).toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      });
     });
 
     it("should answer a create request with what the user decides in QuickAccess", async () => {

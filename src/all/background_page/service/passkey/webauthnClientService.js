@@ -60,12 +60,15 @@ class WebauthnClientService {
    * Check a get() request and get its relying party id and client data.
    * @param {string} origin The origin of the calling document, verified from the port sender.
    * @param {PasskeyCredentialRequestOptionsEntity} options The options of the page.
+   * @param {string} [mediation] The mediation the page asked for.
    * @returns {{rpId: string, clientDataJson: Uint8Array}}
    * @throws {PasskeyStepAsideError} If passbolt cannot serve the request.
    */
-  static prepareGet(origin, options) {
+  static prepareGet(origin, options, mediation) {
     const rpId = WebauthnClientService.determineRpId(origin, options.rpId);
-    PasskeyPrfService.assertGetInputs(options.prf, options.allowCredentialIds);
+    // A conditional get keeps allowCredentials as a filter of the passkeys offered, but empties it before extensions.
+    const extensionAllowCredentialIds = mediation === "conditional" ? [] : options.allowCredentialIds;
+    PasskeyPrfService.assertGetInputs(options.prf, extensionAllowCredentialIds);
     // Passbolt passkeys have no large blob to write; support is not valid on get (WebAuthn 10.1.5). A read is answered
     // without a blob.
     if (options.largeBlob?.support !== undefined || options.largeBlob?.write !== undefined) {

@@ -212,6 +212,30 @@ describe("GetPassphraseService", () => {
     });
   });
 
+  describe("GetPassphraseService::promptPassphraseInQuickAccess", () => {
+    it("should prompt in the quickaccess in detached mode even when the passphrase is remembered", async () => {
+      expect.assertions(1);
+      const quickAccessWorker = getTestWorker();
+      let requestId = null;
+      jest.spyOn(KeepSessionAliveService, "start").mockImplementation(async () => {});
+      PassphraseStorageService.get.mockImplementation(async () => "remembered passphrase");
+      jest.spyOn(WorkerService, "waitExists").mockImplementation(() => {});
+      jest.spyOn(WorkersSessionStorage, "getWorkersByNameAndTabId").mockImplementation(async () => [quickAccessWorker]);
+      jest.spyOn(PortManager, "isPortExist").mockImplementation(async () => true);
+      jest.spyOn(PortManager, "getPortById").mockImplementation(async () => quickAccessWorker.port);
+      QuickAccessService.openInDetachedMode.mockImplementation((popupParameters) => {
+        requestId = popupParameters[1].value;
+        return { tabs: [{ id: uuid() }] };
+      });
+
+      const receivedPassphrasePromise = new GetPassphraseService(account).promptPassphraseInQuickAccess();
+      await waitFor()();
+      quickAccessWorker.port.emitListener[requestId]("SUCCESS", passphraseRequestResponse);
+
+      await expect(receivedPassphrasePromise).resolves.toStrictEqual(expectedPassphrase);
+    });
+  });
+
   describe("GetPassphraseService::rememberPassphrase", () => {
     it("should call the storage service to remember the session", async () => {
       expect.assertions(4);

@@ -30,6 +30,9 @@ import {
   offlineUserActiveSessionDto,
 } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
+import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
+import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
 import ResourceLocalStorage from "../../service/local_storage/resourceLocalStorage";
@@ -79,6 +82,19 @@ describe("InformCallToActionController", () => {
       expect(GetOrFindResourcesService.prototype.getOrFindSuggested).toHaveBeenCalledTimes(1);
       expect(GetOrFindResourcesService.prototype.getOrFindSuggested).toHaveBeenCalledWith(worker.tab.url, "username");
       expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length);
+    });
+
+    it("Should count the passkeys of the conditional request the page holds on a username field", async () => {
+      expect.assertions(2);
+      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValueOnce({
+        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+        pendingRequest: { passkeys: new ResourcesCollection([resourcePasskeyDto(), resourcePasskeyDto()]) },
+      });
+
+      await controller.getSuggestedResourcesCount(requestId, "username");
+
+      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "username");
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length + 2);
     });
 
     it("Should emit SUCCESS with the count of suggested resources if no field type is provided", async () => {

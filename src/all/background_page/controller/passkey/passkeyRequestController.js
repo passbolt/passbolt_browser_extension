@@ -80,8 +80,9 @@ class PasskeyRequestController {
 
   /**
    * Answer a request passbolt may serve: a create request waits for the user in QuickAccess, so does a get request
-   * when the user holds a passkey the site accepts. Any mediation other than conditional waits for the user, so
-   * nothing is signed without their consent. Passbolt steps aside from conditional get requests for now.
+   * when the user holds a passkey the site accepts. A conditional get is held until the user picks one of these
+   * passkeys in the in-form menu or in QuickAccess; any other mediation opens QuickAccess. Either way nothing is
+   * signed without the user's consent.
    * @param {PasskeyBridgeRequestEntity} request The request of the page.
    * @param {{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
    *   The request as the policy prepared it.
@@ -92,9 +93,6 @@ class PasskeyRequestController {
   async answer(request, preparedRequest, account, apiClientOptions) {
     if (request.requestType === "create") {
       return PendingPasskeyRequestService.waitForUser(this.port, { requestType: "create", preparedRequest });
-    }
-    if (request.mediation === "conditional") {
-      return PASSKEY_STEP_ASIDE_ANSWER;
     }
     /*
      * No passphrase is asked for: a cold cache is filled with the remembered passphrase, or throws without one, and
@@ -107,7 +105,10 @@ class PasskeyRequestController {
     if (passkeys.length === 0) {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
-    return PendingPasskeyRequestService.waitForUser(this.port, { requestType: "get", preparedRequest, passkeys });
+    const pendingRequest = { requestType: "get", preparedRequest, passkeys };
+    return request.mediation === "conditional"
+      ? PendingPasskeyRequestService.hold(this.port, pendingRequest)
+      : PendingPasskeyRequestService.waitForUser(this.port, pendingRequest);
   }
 }
 

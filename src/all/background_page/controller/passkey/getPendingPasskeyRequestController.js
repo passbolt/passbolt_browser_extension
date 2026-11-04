@@ -53,17 +53,11 @@ class GetPendingPasskeyRequestController {
    */
   async exec(pendingRequestId) {
     assertUuid(pendingRequestId);
-    const { requestType, preparedRequest, passkeys } = PendingPasskeyRequestService.get(pendingRequestId);
+    const pendingRequest = PendingPasskeyRequestService.get(pendingRequestId);
+    const { requestType, preparedRequest } = pendingRequest;
     const { options, rpId } = preparedRequest;
     if (requestType === "get") {
-      return {
-        rp_id: rpId,
-        passkeys: passkeys.items.map((resource) => ({
-          id: resource.id,
-          name: resource.metadata.name,
-          username: resource.metadata.username,
-        })),
-      };
+      return { rp_id: rpId, passkeys: PendingPasskeyRequestService.getPasskeyChoices(pendingRequest) };
     }
     const names = CreatePasskeyResourceService.getNames(options, rpId);
     return {

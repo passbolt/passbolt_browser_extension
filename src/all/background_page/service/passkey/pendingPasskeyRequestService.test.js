@@ -12,7 +12,9 @@
  * @since         5.18.0
  */
 import { mockRuntimePort } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
-import { mockBridgePort } from "../../event/passkeyBridgeEvents.test.data";
+import { defaultBridgeSender, mockBridgePort } from "../../event/passkeyBridgeEvents.test.data";
+import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
+import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import PortManager from "../../sdk/port/portManager";
 import { QuickAccessService } from "../ui/quickAccess.service";
 import WorkerService from "../worker/workerService";
@@ -27,10 +29,11 @@ describe("PendingPasskeyRequestService", () => {
 
   /**
    * A bridge port the background tracks as the open one of its document.
+   * @param {object} [sender] The sender of the port.
    * @returns {object}
    */
-  const openBridgePort = () => {
-    const port = mockBridgePort();
+  const openBridgePort = (sender = defaultBridgeSender()) => {
+    const port = mockBridgePort(sender);
     PasskeyBridgePortService.replaceDocumentPort(port);
     return port;
   };
@@ -55,6 +58,7 @@ describe("PendingPasskeyRequestService", () => {
     jest.spyOn(QuickAccessService, "openInDetachedMode").mockResolvedValue({ tabs: [{ id: 7 }] });
     jest.spyOn(WorkerService, "waitExists").mockResolvedValue();
     jest.spyOn(WorkerService, "get").mockResolvedValue({ port: quickAccessPort });
+    jest.spyOn(WorkerService, "emitOnConnectedWorkersInTab").mockResolvedValue();
   });
 
   describe("::waitForUser", () => {
@@ -163,6 +167,143 @@ describe("PendingPasskeyRequestService", () => {
       await expect(PendingPasskeyRequestService.waitForUser(bridgePort, pendingRequest)).rejects.toBe(error);
       expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
       expect(bridgePort.postMessage).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("::hold", () => {
+    const conditionalRequest = { requestType: "get", preparedRequest, passkeys: [] };
+
+    /**
+     * Wait until the request is held.
+     * @returns {Promise<string>} The id the request is held under.
+     */
+    const waitForHold = async () => {
+      while (PendingPasskeyRequestService.pendingByRequestId.size === 0) {
+        await Promise.resolve();
+      }
+      return [...PendingPasskeyRequestService.pendingByRequestId.keys()][0];
+    };
+
+    it("should hold the request without showing anything, then answer what the user picked", async () => {
+      expect.assertions(4);
+      const bridgePort = openBridgePort();
+      const answer = PendingPasskeyRequestService.hold(bridgePort, conditionalRequest);
+      const requestId = await waitForHold();
+      expect(PendingPasskeyRequestService.get(requestId)).toBe(conditionalRequest);
+      expect(QuickAccessService.openInDetachedMode).not.toHaveBeenCalled();
+      PendingPasskeyRequestService.settle(requestId, userAnswer);
+      await expect(answer).resolves.toBe(userAnswer);
+      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+    });
+
+    it("should step aside and forget the request when the bridge disconnects", async () => {
+      expect.assertions(2);
+      const bridgePort = openBridgePort();
+      const answer = PendingPasskeyRequestService.hold(bridgePort, conditionalRequest);
+      await waitForHold();
+      bridgePort.emitDisconnect();
+      await expect(answer).resolves.toStrictEqual({ success: true, result: { action: "step-aside" } });
+      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+    });
+
+    it("should tell the in-form call-to-actions and menu of the tab when the request of its top document comes and goes", async () => {
+      expect.assertions(2);
+      const bridgePort = openBridgePort();
+      const answer = PendingPasskeyRequestService.hold(bridgePort, conditionalRequest);
+      await waitForHold();
+      const inFormWorkers = ["InFormCallToAction", "InFormMenu"];
+      expect(WorkerService.emitOnConnectedWorkersInTab).toHaveBeenCalledWith(
+        "passbolt.passkey.conditional-request-changed",
+        inFormWorkers,
+        42,
+      );
+      bridgePort.emitDisconnect();
+      await answer;
+      expect(WorkerService.emitOnConnectedWorkersInTab).toHaveBeenCalledTimes(2);
+    });
+
+    it("should step aside without holding the request when the bridge disconnected before", async () => {
+      expect.assertions(2);
+      const bridgePort = openBridgePort();
+      PasskeyBridgePortService.forgetPort(bridgePort);
+      const answer = await PendingPasskeyRequestService.hold(bridgePort, conditionalRequest);
+      expect(answer).toStrictEqual({ success: true, result: { action: "step-aside" } });
+      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+    });
+  });
+
+  describe("::findHeldInTab", () => {
+    const conditionalRequest = { requestType: "get", preparedRequest, passkeys: [] };
+
+    /**
+     * Wait until the given number of requests wait.
+     * @param {number} count The number of requests.
+     * @returns {Promise<void>}
+     */
+    const waitForRequests = async (count) => {
+      while (PendingPasskeyRequestService.pendingByRequestId.size < count) {
+        await Promise.resolve();
+      }
+    };
+
+    it("should find the conditional request held for the top document of the tab only", async () => {
+      expect.assertions(1);
+      PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
+      PendingPasskeyRequestService.hold(
+        openBridgePort(defaultBridgeSender({ tab: { id: 43, url: "https://webauthn.io/" } })),
+        conditionalRequest,
+      );
+      await waitForRequests(2);
+      expect(PendingPasskeyRequestService.findHeldInTab(42)).toStrictEqual([
+        { requestId: expect.any(String), pendingRequest: conditionalRequest },
+      ]);
+    });
+
+    it("should not find a request shown in QuickAccess, or one whose port another port replaced", async () => {
+      expect.assertions(1);
+      PendingPasskeyRequestService.waitForUser(
+        openBridgePort(defaultBridgeSender({ documentId: "document-1" })),
+        pendingRequest,
+      );
+      await waitForQuickAccess();
+      PendingPasskeyRequestService.hold(
+        openBridgePort(defaultBridgeSender({ documentId: "document-2" })),
+        conditionalRequest,
+      );
+      await waitForRequests(2);
+      openBridgePort(defaultBridgeSender({ documentId: "document-2" }));
+      expect(PendingPasskeyRequestService.findHeldInTab(42)).toStrictEqual([]);
+    });
+  });
+
+  describe("::findHeldForField", () => {
+    it("should find the conditional request held for the top document of the tab, on a username field only", async () => {
+      expect.assertions(4);
+      const conditionalRequest = { requestType: "get", preparedRequest, passkeys: [] };
+      expect(PendingPasskeyRequestService.findHeldForField(42, "username")).toBeNull();
+      PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
+      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
+        await Promise.resolve();
+      }
+      expect(PendingPasskeyRequestService.findHeldForField(42, "username")).toStrictEqual({
+        requestId: expect.any(String),
+        pendingRequest: conditionalRequest,
+      });
+      expect(PendingPasskeyRequestService.findHeldForField(42, "password")).toBeNull();
+      expect(PendingPasskeyRequestService.findHeldForField(42, "otp")).toBeNull();
+    });
+  });
+
+  describe("::getPasskeyChoices", () => {
+    it("should give the passkeys of the request without their secret", () => {
+      expect.assertions(1);
+      const passkey = resourcePasskeyDto();
+      const choices = PendingPasskeyRequestService.getPasskeyChoices({
+        passkeys: new ResourcesCollection([passkey]),
+      });
+      expect(choices).toStrictEqual([
+        { id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username },
+      ]);
     });
   });
 

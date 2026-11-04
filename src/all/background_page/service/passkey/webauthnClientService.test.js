@@ -99,6 +99,15 @@ describe("WebauthnClientService", () => {
       expect.assertions(1);
       expect(WebauthnClientService.prepareGet(ORIGIN, requestOptions(data)).rpId).toStrictEqual("example.com");
     });
+
+    it("should step aside from a prf evalByCredential input of a conditional get, even for an allowed credential", () => {
+      expect.assertions(2);
+      const options = requestOptions({
+        extensions: { prf: { evalByCredential: { AAECAwQFBgcICQoLDA0ODw: { first: { $bytes: "AQ" } } } } },
+      });
+      expect(WebauthnClientService.prepareGet(ORIGIN, options, "optional").rpId).toStrictEqual("example.com");
+      expect(() => WebauthnClientService.prepareGet(ORIGIN, options, "conditional")).toThrow(PasskeyStepAsideError);
+    });
   });
 
   describe("WebauthnClientService::determineRpId", () => {

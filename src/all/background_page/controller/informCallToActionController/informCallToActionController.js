@@ -18,6 +18,7 @@ import GetOrFindResourcesService from "../../service/resource/getOrFindResources
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import OpenTrustedDomainTabService from "../../service/ui/openTrustedDomainTabService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 
 /**
  * Controller related to the in-form call-to-action
@@ -60,7 +61,9 @@ class InformCallToActionController {
     try {
       const getOrFindResourcesService = await this._getOrFindResourcesService();
       const suggestedResources = await getOrFindResourcesService.getOrFindSuggested(this.worker.tab.url, fieldType);
-      this.worker.port.emit(requestId, "SUCCESS", suggestedResources.length);
+      const heldPasskeyRequest = PendingPasskeyRequestService.findHeldForField(this.worker.tab.id, fieldType);
+      const suggestedPasskeysCount = heldPasskeyRequest?.pendingRequest.passkeys.length ?? 0;
+      this.worker.port.emit(requestId, "SUCCESS", suggestedResources.length + suggestedPasskeysCount);
     } catch (error) {
       console.error(error);
       this.worker.port.emit(requestId, "ERROR", error);

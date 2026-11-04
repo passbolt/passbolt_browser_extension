@@ -215,6 +215,21 @@ describe("AuthenticateWithPasskeyController", () => {
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
 
+    it("should sign nothing when the page ends the request while the user enters the passphrase", async () => {
+      expect.assertions(2);
+      mockPendingRequest({ userVerification: "required" });
+      GetPassphraseService.prototype.requestPassphrase.mockImplementation(async () => {
+        PendingPasskeyRequestService.get.mockImplementation(() => {
+          throw new Error("The passkey request is no longer pending.");
+        });
+        return "passphrase";
+      });
+      await expect(createController().exec(pendingRequestId, passkey.id)).rejects.toThrow(
+        "The passkey request is no longer pending.",
+      );
+      expect(DecryptPasskeySecretService.prototype.findAndDecrypt).not.toHaveBeenCalled();
+    });
+
     it("should do nothing when the request is no longer pending", async () => {
       expect.assertions(2);
       await expect(createController().exec(pendingRequestId, passkeyDto().id)).rejects.toThrow(

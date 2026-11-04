@@ -248,6 +248,66 @@ class PasskeyPagePatchService {
   }
 
   /**
+   * Run a conditional get with passbolt and the browser side by side: the user picks a passkey from passbolt's in-form
+   * menu or from the browser's autofill, and the first answer ends the other request. While passbolt holds the request,
+   * a rejection of the browser's request waits: it settles the page's request only once passbolt steps aside.
+   * @param {Function} original The browser's own get.
+   * @param {CredentialsContainer} credentials The container the page called get on.
+   * @param {CredentialRequestOptions} options The options the page passed.
+   * @returns {Promise<PublicKeyCredential>}
+   */
+  static getConditionally(original, credentials, options) {
+    const signal = options.signal;
+    // Aborted when the page's request settles, so the request that did not answer ends.
+    const ending = new AbortController();
+    try {
+      signal?.addEventListener("abort", () => ending.abort(signal.reason), { signal: ending.signal });
+    } catch {
+      // The signal is not an AbortSignal: the browser decides.
+      return original.call(credentials, options);
+    }
+    if (signal?.aborted) {
+      ending.abort(signal.reason);
+    }
+    const linkedOptions = { mediation: options.mediation, publicKey: options.publicKey, signal: ending.signal };
+    return new Promise((resolve, reject) => {
+      let isPassboltPending = true;
+      let settleAsBrowser = null;
+      const finish = (settle) => {
+        ending.abort();
+        settle();
+      };
+      const runBrowserRequest = async () => {
+        try {
+          const credential = await original.call(credentials, linkedOptions);
+          finish(() => resolve(credential));
+        } catch (error) {
+          settleAsBrowser = () => reject(error);
+          // Once passbolt answered, the rejection for the abort (Safari: NotAllowedError) changes nothing.
+          if (!isPassboltPending) {
+            finish(settleAsBrowser);
+          }
+        }
+      };
+      const runPassboltRequest = async () => {
+        try {
+          const { credential } = await PasskeyPagePatchService.askPassbolt("get", linkedOptions);
+          isPassboltPending = false;
+          if (credential) {
+            finish(() => resolve(PasskeyPageCredentialService.fromAuthenticationJson(credential)));
+          } else if (settleAsBrowser) {
+            finish(settleAsBrowser);
+          }
+        } catch (error) {
+          finish(() => reject(error));
+        }
+      };
+      runBrowserRequest();
+      runPassboltRequest();
+    });
+  }
+
+  /**
    * Wrap the browser's create or get: passkey calls go to passbolt first, the others straight to the browser.
    * @param {Function} original The browser's own create or get.
    * @param {string} requestType "create" or "get"
@@ -265,6 +325,9 @@ class PasskeyPagePatchService {
       }
       if (!PasskeyPagePatchService.isServedByPassbolt(requestType, options)) {
         return original.call(this, options);
+      }
+      if (options.mediation === "conditional") {
+        return PasskeyPagePatchService.getConditionally(original, this, options);
       }
       return PasskeyPagePatchService.askPassbolt(requestType, options).then(
         async ({ credential, taken, answerDeadline }) => {

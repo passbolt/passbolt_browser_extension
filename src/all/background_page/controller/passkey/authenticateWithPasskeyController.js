@@ -21,11 +21,11 @@ import ValidatePasskeySecretService from "../../service/passkey/validatePasskeyS
 import WebauthnClientService from "../../service/passkey/webauthnClientService";
 
 /**
- * Sign the site in with the passkey the user picked in QuickAccess, and answer the site.
+ * Sign the site in with the passkey the user picked in QuickAccess or the in-form menu, and answer the site.
  */
 class AuthenticateWithPasskeyController {
   /**
-   * @param {Worker} worker The QuickAccess worker.
+   * @param {Worker} worker The QuickAccess or in-form menu worker.
    * @param {string} requestId uuid
    * @param {ApiClientOptions} apiClientOptions The api client options.
    * @param {AccountEntity} account The user account.
@@ -39,7 +39,7 @@ class AuthenticateWithPasskeyController {
 
   /**
    * Controller executor.
-   * @param {string} pendingRequestId The request id QuickAccess was opened with.
+   * @param {string} pendingRequestId The id of the pending request the user picks for.
    * @param {string} resourceId The id of the passkey resource the user picked.
    * @returns {Promise<void>}
    */
@@ -55,8 +55,8 @@ class AuthenticateWithPasskeyController {
 
   /**
    * Sign in with the picked passkey and answer the site: the authentication response, NotAllowedError when the sign-in
-   * fails. When the user cancels the passphrase prompt, the request keeps waiting for another choice in QuickAccess.
-   * @param {string} pendingRequestId The request id QuickAccess was opened with.
+   * fails. When the user cancels the passphrase prompt, the request keeps waiting for another choice.
+   * @param {string} pendingRequestId The id of the pending request the user picks for.
    * @param {string} resourceId The id of the passkey resource the user picked.
    * @returns {Promise<void>}
    * @throws {Error} If the request is no longer pending, the passkey is not one it offered, or the passkey could not
@@ -71,7 +71,7 @@ class AuthenticateWithPasskeyController {
       throw new Error("The passkey is not one the request offered.");
     }
     try {
-      const credential = await this.authenticate(preparedRequest, passkey);
+      const credential = await this.authenticate(pendingRequestId, preparedRequest, passkey);
       PendingPasskeyRequestService.settle(pendingRequestId, {
         success: true,
         result: { action: PASSKEY_ACTION.ANSWER, credential },
@@ -90,19 +90,23 @@ class AuthenticateWithPasskeyController {
   }
 
   /**
-   * Build the assertion. The user's pick in QuickAccess is the user presence the authenticator data reports, so nothing
+   * Build the assertion. The user's pick is the user presence the authenticator data reports, so nothing
    * here runs before it. The secret is checked against the metadata the user picked from before anything is signed.
+   * @param {string} pendingRequestId The id of the pending request the user picks for.
    * @param {{options: PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
    *   The prepared request.
    * @param {ResourceEntity} passkey The passkey resource the user picked.
    * @returns {Promise<object>} The AuthenticationResponseJSON.
+   * @throws {Error} If the page ended the request while the user entered the passphrase.
    * @private
    */
-  async authenticate({ options, rpId, clientDataJson }, passkey) {
+  async authenticate(pendingRequestId, { options, rpId, clientDataJson }, passkey) {
     const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
       this.worker,
       options.userVerification,
     );
+    // The page may have ended the request while the user entered the passphrase: nothing is signed for it.
+    PendingPasskeyRequestService.get(pendingRequestId);
     const secret = await this.decryptPasskeySecretService.findAndDecrypt(passkey.id, passphrase);
     const { credentialId, userHandle, privateKey, prfKey } = await ValidatePasskeySecretService.validate(
       secret,

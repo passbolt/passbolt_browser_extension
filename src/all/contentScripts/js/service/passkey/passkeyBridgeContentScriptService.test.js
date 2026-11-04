@@ -16,7 +16,7 @@ import { PASSKEY_BRIDGE_PORT_NAME, PASSKEY_STEP_ASIDE_ANSWER } from "../../../..
 import { defaultPasskeyRequestDto, mockRuntimePort } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 
 describe("PasskeyBridgeContentScriptService", () => {
-  let backgroundPorts;
+  let backgroundPorts, pageWindow;
 
   /**
    * Relay a request as the controller does, with a signal the test can abort.
@@ -27,12 +27,31 @@ describe("PasskeyBridgeContentScriptService", () => {
   const relay = (request = defaultPasskeyRequestDto(), cancelled = new AbortController(), onTaken = jest.fn()) =>
     PasskeyBridgeContentScriptService.relay(request, cancelled.signal, onTaken);
 
+  /**
+   * Show or hide the page, as the browser does when the user switches tabs or windows.
+   * @param {string} visibilityState "visible" or "hidden".
+   */
+  const setPageVisibility = (visibilityState) => {
+    document.visibilityState = visibilityState;
+    document.dispatchEvent(new Event("visibilitychange"));
+  };
+
+  /**
+   * Show the page again from the back/forward cache.
+   */
+  const showPageFromBackForwardCache = () =>
+    pageWindow.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+
   beforeEach(() => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     PasskeyBridgeContentScriptService.pendingRelay = null;
     PasskeyBridgeContentScriptService.latestRequestTimes = [];
     backgroundPorts = [];
+    global.document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    pageWindow = new EventTarget();
+    window.addEventListener = pageWindow.addEventListener.bind(pageWindow);
+    window.removeEventListener = pageWindow.removeEventListener.bind(pageWindow);
     jest.spyOn(chrome.runtime, "connect").mockImplementation(() => {
       const backgroundPort = mockRuntimePort();
       backgroundPorts.push(backgroundPort);
@@ -43,6 +62,9 @@ describe("PasskeyBridgeContentScriptService", () => {
   afterEach(() => {
     jest.useRealTimers();
     jest.restoreAllMocks();
+    delete global.document;
+    delete window.addEventListener;
+    delete window.removeEventListener;
   });
 
   describe("PasskeyBridgeContentScriptService::relay", () => {
@@ -70,10 +92,24 @@ describe("PasskeyBridgeContentScriptService", () => {
 
     it("should ping the background every 25 seconds once passbolt took the request, until it answers", async () => {
       expect.assertions(3);
-      const promise = relay();
+      const promise = relay(defaultPasskeyRequestDto({ mediation: "optional" }));
       jest.advanceTimersByTime(25_000);
       expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(1);
       backgroundPorts[0].emitMessage({ success: true, result: { action: "taken" } });
+      jest.advanceTimersByTime(50_000);
+      expect(backgroundPorts[0].postMessage.mock.calls.slice(1)).toStrictEqual([
+        [{ type: "keepalive" }],
+        [{ type: "keepalive" }],
+      ]);
+      backgroundPorts[0].emitMessage(PASSKEY_STEP_ASIDE_ANSWER);
+      await promise;
+      jest.advanceTimersByTime(50_000);
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(3);
+    });
+
+    it("should ping the background every 25 seconds from the start of a conditional request, until it ends", async () => {
+      expect.assertions(2);
+      const promise = relay(defaultPasskeyRequestDto({ mediation: "conditional" }));
       jest.advanceTimersByTime(50_000);
       expect(backgroundPorts[0].postMessage.mock.calls.slice(1)).toStrictEqual([
         [{ type: "keepalive" }],
@@ -158,9 +194,9 @@ describe("PasskeyBridgeContentScriptService", () => {
       expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
     });
 
-    it("should step aside when the background disconnects before answering", async () => {
+    it("should step aside when the background disconnects from a modal request before answering", async () => {
       expect.assertions(1);
-      const promise = relay();
+      const promise = relay(defaultPasskeyRequestDto({ mediation: "optional" }));
       backgroundPorts[0].emitDisconnect();
       await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
     });
@@ -173,6 +209,117 @@ describe("PasskeyBridgeContentScriptService", () => {
       backgroundPorts[0].emitDisconnect();
       await expect(promise).resolves.toBe(answer);
       expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("should send a conditional request again at once when the background disconnects without answering while the page is visible", async () => {
+      expect.assertions(3);
+      const promise = relay();
+      backgroundPorts[0].emitDisconnect();
+      expect(backgroundPorts[1].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
+      const answer = { success: true, result: { action: "answer" } };
+      backgroundPorts[1].emitMessage(answer);
+      await expect(promise).resolves.toBe(answer);
+      expect(backgroundPorts[0].disconnect).not.toHaveBeenCalled();
+    });
+
+    it("should send a conditional request again once the page is visible when the background disconnects while it is hidden", () => {
+      expect.assertions(2);
+      relay();
+      setPageVisibility("hidden");
+      backgroundPorts[0].emitDisconnect();
+      expect(backgroundPorts).toHaveLength(1);
+      setPageVisibility("visible");
+      expect(backgroundPorts[1].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
+    });
+
+    it("should send a conditional request again on a new port when the page comes back from the back/forward cache", () => {
+      expect.assertions(4);
+      relay();
+      setPageVisibility("hidden");
+      document.visibilityState = "visible";
+      showPageFromBackForwardCache();
+      expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
+      expect(backgroundPorts[1].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
+      // The cached page is told late that its earlier port closed.
+      backgroundPorts[0].emitDisconnect();
+      setPageVisibility("visible");
+      expect(backgroundPorts).toHaveLength(2);
+      expect(backgroundPorts[1].disconnect).not.toHaveBeenCalled();
+    });
+
+    it("should send a conditional request again once the page is visible when it comes back hidden from the back/forward cache", () => {
+      expect.assertions(2);
+      relay();
+      setPageVisibility("hidden");
+      showPageFromBackForwardCache();
+      expect(backgroundPorts).toHaveLength(1);
+      setPageVisibility("visible");
+      expect(backgroundPorts[1].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
+    });
+
+    it("should not send a conditional request again after the background answered it", async () => {
+      expect.assertions(2);
+      const promise = relay();
+      backgroundPorts[0].emitMessage(PASSKEY_STEP_ASIDE_ANSWER);
+      backgroundPorts[0].emitDisconnect();
+      setPageVisibility("hidden");
+      setPageVisibility("visible");
+      await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      expect(backgroundPorts).toHaveLength(1);
+    });
+
+    it("should step aside when the extension is gone as a conditional request is sent again", async () => {
+      expect.assertions(1);
+      const promise = relay();
+      chrome.runtime.connect.mockImplementation(() => {
+        throw new Error("Extension context invalidated.");
+      });
+      backgroundPorts[0].emitDisconnect();
+      await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+    });
+
+    it("should step aside when sending a conditional request again is one request too many for the last second", async () => {
+      expect.assertions(2);
+      for (let i = 0; i < 4; i++) {
+        relay(defaultPasskeyRequestDto({ mediation: "optional" }));
+      }
+      const promise = relay();
+      backgroundPorts[4].emitDisconnect();
+      await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      expect(backgroundPorts).toHaveLength(5);
+    });
+
+    it("should pause the keepalive of a conditional request while the page is hidden, and ping at once when it is visible again", () => {
+      expect.assertions(3);
+      relay();
+      setPageVisibility("hidden");
+      jest.advanceTimersByTime(100_000);
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(1);
+      setPageVisibility("visible");
+      expect(backgroundPorts[0].postMessage).toHaveBeenLastCalledWith({ type: "keepalive" });
+      jest.advanceTimersByTime(25_000);
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(3);
+    });
+
+    it("should not ping for a conditional request made while the page is hidden until the page is visible", () => {
+      expect.assertions(2);
+      document.visibilityState = "hidden";
+      relay();
+      jest.advanceTimersByTime(100_000);
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(1);
+      setPageVisibility("visible");
+      expect(backgroundPorts[0].postMessage).toHaveBeenLastCalledWith({ type: "keepalive" });
+    });
+
+    it("should stop watching the page visibility when the conditional request ends", async () => {
+      expect.assertions(1);
+      const cancelled = new AbortController();
+      relay(defaultPasskeyRequestDto(), cancelled);
+      cancelled.abort();
+      setPageVisibility("hidden");
+      setPageVisibility("visible");
+      showPageFromBackForwardCache();
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -12,7 +12,8 @@
  * @since         5.18.0
  */
 import CreatePasskeyController from "../controller/passkey/createPasskeyController";
-import GetPasskeyCreateRequestController from "../controller/passkey/getPasskeyCreateRequestController";
+import AuthenticateWithPasskeyController from "../controller/passkey/authenticateWithPasskeyController";
+import GetPendingPasskeyRequestController from "../controller/passkey/getPendingPasskeyRequestController";
 
 /**
  * Listens to the passkey events of QuickAccess.
@@ -22,14 +23,14 @@ import GetPasskeyCreateRequestController from "../controller/passkey/getPasskeyC
  */
 const listen = function (worker, apiClientOptions, account) {
   /*
-   * Get the create request QuickAccess was opened with.
+   * Get the request QuickAccess was opened with.
    *
-   * @listens passbolt.passkey.get-create-request
+   * @listens passbolt.passkey.get-pending-request
    * @param requestId {uuid} The request identifier
-   * @param pendingRequestId {uuid} The id of the pending create request
+   * @param pendingRequestId {uuid} The id of the pending request
    */
-  worker.port.on("passbolt.passkey.get-create-request", async (requestId, pendingRequestId) => {
-    const controller = new GetPasskeyCreateRequestController(worker, requestId);
+  worker.port.on("passbolt.passkey.get-pending-request", async (requestId, pendingRequestId) => {
+    const controller = new GetPendingPasskeyRequestController(worker, requestId);
     await controller._exec(pendingRequestId);
   });
 
@@ -43,6 +44,19 @@ const listen = function (worker, apiClientOptions, account) {
   worker.port.on("passbolt.passkey.create", async (requestId, pendingRequestId) => {
     const controller = new CreatePasskeyController(worker, requestId, apiClientOptions, account);
     await controller._exec(pendingRequestId);
+  });
+
+  /*
+   * Answer the pending get request with the passkey the user picked.
+   *
+   * @listens passbolt.passkey.authenticate
+   * @param requestId {uuid} The request identifier
+   * @param pendingRequestId {uuid} The id of the pending get request
+   * @param resourceId {uuid} The id of the passkey resource the user picked
+   */
+  worker.port.on("passbolt.passkey.authenticate", async (requestId, pendingRequestId, resourceId) => {
+    const controller = new AuthenticateWithPasskeyController(worker, requestId, apiClientOptions, account);
+    await controller._exec(pendingRequestId, resourceId);
   });
 };
 

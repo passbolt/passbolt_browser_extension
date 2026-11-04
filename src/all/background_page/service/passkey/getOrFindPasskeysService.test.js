@@ -76,6 +76,35 @@ describe("GetOrFindPasskeysService", () => {
       expect(passkeys.items[0].id).toStrictEqual(passkey.id);
     });
 
+    it("should keep only the passkeys whose credential id the site lists", async () => {
+      expect.assertions(2);
+      const listed = passkeyDto({ credential_id: "AAECAwQFBgcICQoLDA0ODw" });
+      mockResources([listed, passkeyDto()]);
+      const credentialIds = [Uint8Array.from({ length: 16 }, (_, index) => index), new Uint8Array([255])];
+      const passkeys = await new GetOrFindPasskeysService(account, apiClientOptions).getOrFindByRpId(
+        "example.com",
+        credentialIds,
+      );
+      expect(passkeys).toHaveLength(1);
+      expect(passkeys.items[0].id).toStrictEqual(listed.id);
+    });
+
+    it("should find no passkey when the site lists none of the user's", async () => {
+      expect.assertions(1);
+      mockResources([passkeyDto()]);
+      const passkeys = await new GetOrFindPasskeysService(account, apiClientOptions).getOrFindByRpId("example.com", [
+        new Uint8Array([1, 2, 3]),
+      ]);
+      expect(passkeys).toHaveLength(0);
+    });
+
+    it("should decrypt the metadata with the given passphrase when the resources are not cached", async () => {
+      expect.assertions(1);
+      mockResources([]);
+      await new GetOrFindPasskeysService(account, apiClientOptions).getOrFindByRpId("example.com", [], "passphrase");
+      expect(GetOrFindResourcesService.prototype.getOrFindAll).toHaveBeenCalledWith("passphrase");
+    });
+
     it.each([
       ["a website with a path", passkeyDto({ uris: ["https://example.com/login"] })],
       ["a website of a parent domain", passkeyDto({ uris: ["https://com"] })],

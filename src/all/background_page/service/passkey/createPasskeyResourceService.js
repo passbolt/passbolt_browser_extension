@@ -65,12 +65,15 @@ class CreatePasskeyResourceService {
    * @throws {PasskeyCredentialExcludedError} If the user already holds one of the excluded credentials.
    */
   async assertNotExcluded({ options, rpId }, passphrase) {
-    const excludeCredentialIds = options.excludeCredentialIds.map((id) => Base64UrlConvert.toBase64Url(id));
-    if (excludeCredentialIds.length === 0) {
+    if (options.excludeCredentialIds.length === 0) {
       return;
     }
-    const passkeys = await this.getOrFindPasskeysService.getOrFindByRpId(rpId, passphrase);
-    if (passkeys.items.some((passkey) => excludeCredentialIds.includes(passkey.metadata.credentialId))) {
+    const passkeys = await this.getOrFindPasskeysService.getOrFindByRpId(
+      rpId,
+      options.excludeCredentialIds,
+      passphrase,
+    );
+    if (passkeys.length > 0) {
       throw new PasskeyCredentialExcludedError();
     }
   }

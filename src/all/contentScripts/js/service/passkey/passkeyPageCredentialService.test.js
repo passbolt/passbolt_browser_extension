@@ -13,6 +13,7 @@
  */
 import PasskeyPageCredentialService from "./passkeyPageCredentialService";
 import {
+  defaultAuthenticationResponseJson,
   defaultRegistrationResponseJson,
   defineWebauthnInterfaces,
   deleteWebauthnInterfaces,
@@ -99,6 +100,37 @@ describe("PasskeyPageCredentialService", () => {
       credential.response.getTransports = () => [];
       expect(credential.toJSON).toBe(toJSON);
       expect(credential.response.getTransports()).toStrictEqual([]);
+    });
+  });
+
+  describe("PasskeyPageCredentialService::fromAuthenticationJson", () => {
+    it("should build a credential the page recognises as a PublicKeyCredential", () => {
+      expect.assertions(3);
+      const credential = PasskeyPageCredentialService.fromAuthenticationJson(defaultAuthenticationResponseJson());
+      expect(credential).toBeInstanceOf(PublicKeyCredential);
+      expect(credential.response).toBeInstanceOf(AuthenticatorAssertionResponse);
+      expect(credential.response).toBeInstanceOf(AuthenticatorResponse);
+    });
+
+    it("should give the credential's and the assertion's values, bytes as ArrayBuffers", () => {
+      expect.assertions(6);
+      const credential = PasskeyPageCredentialService.fromAuthenticationJson(defaultAuthenticationResponseJson());
+      expect(credential.id).toStrictEqual("AAECAwQFBgcICQoLDA0ODw");
+      expect(bytesOf(credential.rawId)).toStrictEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]);
+      expect(new TextDecoder().decode(credential.response.clientDataJSON)).toStrictEqual('{"type":"webauthn.get"}');
+      expect(credential.response.authenticatorData).toBeInstanceOf(ArrayBuffer);
+      expect(credential.response.signature).toBeInstanceOf(ArrayBuffer);
+      expect(bytesOf(credential.response.userHandle)).toStrictEqual([1, 2, 3]);
+    });
+
+    it("should give the prf results as ArrayBuffers and a copy of the assertion as JSON", () => {
+      expect.assertions(2);
+      const authentication = defaultAuthenticationResponseJson({
+        clientExtensionResults: { prf: { results: { first: "AAEC" } } },
+      });
+      const credential = PasskeyPageCredentialService.fromAuthenticationJson(authentication);
+      expect(bytesOf(credential.getClientExtensionResults().prf.results.first)).toStrictEqual([0, 1, 2]);
+      expect(credential.toJSON()).toStrictEqual(authentication);
     });
   });
 });

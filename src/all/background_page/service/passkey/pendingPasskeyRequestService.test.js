@@ -17,10 +17,11 @@ import PortManager from "../../sdk/port/portManager";
 import { QuickAccessService } from "../ui/quickAccess.service";
 import WorkerService from "../worker/workerService";
 import PasskeyBridgePortService from "./passkeyBridgePortService";
-import PendingPasskeyCreateService from "./pendingPasskeyCreateService";
+import PendingPasskeyRequestService from "./pendingPasskeyRequestService";
 
-describe("PendingPasskeyCreateService", () => {
+describe("PendingPasskeyRequestService", () => {
   const preparedRequest = { options: {}, rpId: "example.com", clientDataJson: new Uint8Array() };
+  const pendingRequest = { requestType: "create", preparedRequest };
   const userAnswer = { success: true, result: { action: "answer", credential: { id: "credential-id" } } };
   let quickAccessPort;
 
@@ -42,13 +43,13 @@ describe("PendingPasskeyCreateService", () => {
     while (quickAccessPort._port.onDisconnect.addListener.mock.calls.length === 0) {
       await Promise.resolve();
     }
-    return [...PendingPasskeyCreateService.pendingByRequestId.keys()][0];
+    return [...PendingPasskeyRequestService.pendingByRequestId.keys()][0];
   };
 
   beforeEach(() => {
     jest.restoreAllMocks();
     PasskeyBridgePortService.openPortsByDocument = new Map();
-    PendingPasskeyCreateService.pendingByRequestId = new Map();
+    PendingPasskeyRequestService.pendingByRequestId = new Map();
     quickAccessPort = { _port: mockRuntimePort(), emit: jest.fn() };
     jest.spyOn(QuickAccessService, "isAttachedModeAvailable").mockReturnValue(false);
     jest.spyOn(QuickAccessService, "openInDetachedMode").mockResolvedValue({ tabs: [{ id: 7 }] });
@@ -60,7 +61,7 @@ describe("PendingPasskeyCreateService", () => {
     it("should show the request in QuickAccess, tell the hook passbolt took it, then answer what the user decided", async () => {
       expect.assertions(5);
       const bridgePort = openBridgePort();
-      const answer = PendingPasskeyCreateService.waitForUser(bridgePort, preparedRequest);
+      const answer = PendingPasskeyRequestService.waitForUser(bridgePort, pendingRequest);
       const requestId = await waitForQuickAccess();
       expect(QuickAccessService.openInDetachedMode).toHaveBeenCalledWith([
         { name: "feature", value: "passkey-create" },
@@ -68,14 +69,24 @@ describe("PendingPasskeyCreateService", () => {
       ]);
       expect(WorkerService.get).toHaveBeenCalledWith("QuickAccess", 7);
       expect(bridgePort.postMessage).toHaveBeenCalledWith({ success: true, result: { action: "taken" } });
-      PendingPasskeyCreateService.settle(requestId, userAnswer);
+      PendingPasskeyRequestService.settle(requestId, userAnswer);
       await expect(answer).resolves.toBe(userAnswer);
-      expect(PendingPasskeyCreateService.pendingByRequestId.size).toBe(0);
+      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+    });
+
+    it("should open QuickAccess on the feature of the request type", async () => {
+      expect.assertions(1);
+      PendingPasskeyRequestService.waitForUser(openBridgePort(), { requestType: "get", preparedRequest, passkeys: [] });
+      const requestId = await waitForQuickAccess();
+      expect(QuickAccessService.openInDetachedMode).toHaveBeenCalledWith([
+        { name: "feature", value: "passkey-get" },
+        { name: "requestId", value: requestId },
+      ]);
     });
 
     it("should step aside when the user closes QuickAccess", async () => {
       expect.assertions(1);
-      const answer = PendingPasskeyCreateService.waitForUser(openBridgePort(), preparedRequest);
+      const answer = PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
       await waitForQuickAccess();
       quickAccessPort._port.emitDisconnect();
       await expect(answer).resolves.toStrictEqual({ success: true, result: { action: "step-aside" } });
@@ -84,19 +95,19 @@ describe("PendingPasskeyCreateService", () => {
     it("should forget the request and close QuickAccess when the bridge disconnects", async () => {
       expect.assertions(3);
       const bridgePort = openBridgePort();
-      const answer = PendingPasskeyCreateService.waitForUser(bridgePort, preparedRequest);
+      const answer = PendingPasskeyRequestService.waitForUser(bridgePort, pendingRequest);
       const requestId = await waitForQuickAccess();
       bridgePort.emitDisconnect();
       await expect(answer).resolves.toStrictEqual({ success: true, result: { action: "step-aside" } });
-      expect(() => PendingPasskeyCreateService.get(requestId)).toThrow("The passkey request is no longer pending.");
-      expect(quickAccessPort.emit).toHaveBeenCalledWith("passbolt.passkey.create-request-ended");
+      expect(() => PendingPasskeyRequestService.get(requestId)).toThrow("The passkey request is no longer pending.");
+      expect(quickAccessPort.emit).toHaveBeenCalledWith("passbolt.passkey.request-ended");
     });
 
     it("should not close QuickAccess when the user's own decision ends the request", async () => {
       expect.assertions(1);
-      const answer = PendingPasskeyCreateService.waitForUser(openBridgePort(), preparedRequest);
+      const answer = PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
       const requestId = await waitForQuickAccess();
-      PendingPasskeyCreateService.settle(requestId, userAnswer);
+      PendingPasskeyRequestService.settle(requestId, userAnswer);
       await answer;
       expect(quickAccessPort.emit).not.toHaveBeenCalled();
     });
@@ -107,7 +118,7 @@ describe("PendingPasskeyCreateService", () => {
         throw new Error("Attempting to use a disconnected port object");
       });
       const bridgePort = openBridgePort();
-      const answer = PendingPasskeyCreateService.waitForUser(bridgePort, preparedRequest);
+      const answer = PendingPasskeyRequestService.waitForUser(bridgePort, pendingRequest);
       await waitForQuickAccess();
       bridgePort.emitDisconnect();
       await expect(answer).resolves.toStrictEqual({ success: true, result: { action: "step-aside" } });
@@ -115,9 +126,9 @@ describe("PendingPasskeyCreateService", () => {
 
     it("should keep the first answer", async () => {
       expect.assertions(1);
-      const answer = PendingPasskeyCreateService.waitForUser(openBridgePort(), preparedRequest);
+      const answer = PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
       const requestId = await waitForQuickAccess();
-      PendingPasskeyCreateService.settle(requestId, userAnswer);
+      PendingPasskeyRequestService.settle(requestId, userAnswer);
       quickAccessPort._port.emitDisconnect();
       await expect(answer).resolves.toBe(userAnswer);
     });
@@ -128,11 +139,20 @@ describe("PendingPasskeyCreateService", () => {
       jest.spyOn(QuickAccessService, "open").mockResolvedValue("worker-id");
       jest.spyOn(PortManager, "isPortExist").mockReturnValue(true);
       jest.spyOn(PortManager, "getPortById").mockReturnValue(quickAccessPort);
-      const answer = PendingPasskeyCreateService.waitForUser(openBridgePort(), preparedRequest);
+      const answer = PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
       const requestId = await waitForQuickAccess();
       expect(PortManager.getPortById).toHaveBeenCalledWith("worker-id");
-      PendingPasskeyCreateService.settle(requestId, userAnswer);
+      PendingPasskeyRequestService.settle(requestId, userAnswer);
       await expect(answer).resolves.toBe(userAnswer);
+    });
+
+    it("should step aside without opening QuickAccess when the bridge disconnected before", async () => {
+      expect.assertions(2);
+      const bridgePort = openBridgePort();
+      PasskeyBridgePortService.forgetPort(bridgePort);
+      const answer = await PendingPasskeyRequestService.waitForUser(bridgePort, pendingRequest);
+      expect(answer).toStrictEqual({ success: true, result: { action: "step-aside" } });
+      expect(QuickAccessService.openInDetachedMode).not.toHaveBeenCalled();
     });
 
     it("should forget the request when QuickAccess does not connect", async () => {
@@ -140,31 +160,31 @@ describe("PendingPasskeyCreateService", () => {
       const error = new Error("Could not find worker QuickAccess for tab 7.");
       WorkerService.waitExists.mockRejectedValue(error);
       const bridgePort = openBridgePort();
-      await expect(PendingPasskeyCreateService.waitForUser(bridgePort, preparedRequest)).rejects.toBe(error);
-      expect(PendingPasskeyCreateService.pendingByRequestId.size).toBe(0);
+      await expect(PendingPasskeyRequestService.waitForUser(bridgePort, pendingRequest)).rejects.toBe(error);
+      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
       expect(bridgePort.postMessage).not.toHaveBeenCalled();
     });
   });
 
   describe("::get", () => {
-    it("should give the prepared request waiting under the id", async () => {
+    it("should give the request waiting under the id", async () => {
       expect.assertions(1);
-      PendingPasskeyCreateService.waitForUser(openBridgePort(), preparedRequest);
+      PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
       const requestId = await waitForQuickAccess();
-      expect(PendingPasskeyCreateService.get(requestId)).toBe(preparedRequest);
+      expect(PendingPasskeyRequestService.get(requestId)).toBe(pendingRequest);
     });
 
     it("should refuse a request whose bridge port another port of its document replaced", async () => {
       expect.assertions(1);
-      PendingPasskeyCreateService.waitForUser(openBridgePort(), preparedRequest);
+      PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
       const requestId = await waitForQuickAccess();
       openBridgePort();
-      expect(() => PendingPasskeyCreateService.get(requestId)).toThrow("The passkey request is no longer pending.");
+      expect(() => PendingPasskeyRequestService.get(requestId)).toThrow("The passkey request is no longer pending.");
     });
 
     it("should refuse an id no request waits under", () => {
       expect.assertions(1);
-      expect(() => PendingPasskeyCreateService.get("d57c10f5-639d-5160-9c81-8a0c6c4ec856")).toThrow(
+      expect(() => PendingPasskeyRequestService.get("d57c10f5-639d-5160-9c81-8a0c6c4ec856")).toThrow(
         "The passkey request is no longer pending.",
       );
     });

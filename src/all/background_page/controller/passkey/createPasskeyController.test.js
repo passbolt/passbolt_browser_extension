@@ -21,7 +21,7 @@ import UserAbortsOperationError from "../../error/userAbortsOperationError";
 import VerifyOrTrustMetadataKeyService from "../../service/metadata/verifyOrTrustMetadataKeyService";
 import CreatePasskeyResourceService from "../../service/passkey/createPasskeyResourceService";
 import PasskeyAuthenticatorService from "../../service/passkey/passkeyAuthenticatorService";
-import PendingPasskeyCreateService from "../../service/passkey/pendingPasskeyCreateService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
 import CreatePasskeyController from "./createPasskeyController";
@@ -43,7 +43,7 @@ describe("CreatePasskeyController", () => {
       defaultPasskeyCredentialCreationOptionsDto({ authenticatorSelection: { userVerification } }),
     );
     const preparedRequest = { options, rpId: "example.com", clientDataJson: new Uint8Array() };
-    jest.spyOn(PendingPasskeyCreateService, "get").mockReturnValue(preparedRequest);
+    jest.spyOn(PendingPasskeyRequestService, "get").mockReturnValue({ requestType: "create", preparedRequest });
     return preparedRequest;
   };
 
@@ -57,7 +57,7 @@ describe("CreatePasskeyController", () => {
     jest.restoreAllMocks();
     jest.spyOn(console, "error").mockImplementation(() => {});
     worker = { port: { emit: jest.fn() } };
-    jest.spyOn(PendingPasskeyCreateService, "settle").mockImplementation(() => {});
+    jest.spyOn(PendingPasskeyRequestService, "settle").mockImplementation(() => {});
     jest.spyOn(CreatePasskeyResourceService.prototype, "assertNotExcluded").mockResolvedValue();
     jest.spyOn(CreatePasskeyResourceService.prototype, "create").mockResolvedValue(registration);
     jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
@@ -78,7 +78,7 @@ describe("CreatePasskeyController", () => {
       expect(VerifyOrTrustMetadataKeyService.prototype.verifyTrustedOrTrustNewMetadataKey).toHaveBeenCalledWith(
         "stored passphrase",
       );
-      expect(PendingPasskeyCreateService.settle).toHaveBeenCalledWith(pendingRequestId, {
+      expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
         success: true,
         result: { action: "answer", credential: registration },
       });
@@ -120,7 +120,7 @@ describe("CreatePasskeyController", () => {
         "stored passphrase",
       );
       expect(CreatePasskeyResourceService.prototype.create).not.toHaveBeenCalled();
-      expect(PendingPasskeyCreateService.settle).toHaveBeenCalledWith(pendingRequestId, {
+      expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
         success: false,
         result: { name: "InvalidStateError" },
       });
@@ -141,9 +141,11 @@ describe("CreatePasskeyController", () => {
       expect.assertions(2);
       const preparedRequest = mockPendingRequest();
       const error = new Error("The passkey request is no longer pending.");
-      PendingPasskeyCreateService.get.mockReturnValueOnce(preparedRequest).mockImplementationOnce(() => {
-        throw error;
-      });
+      PendingPasskeyRequestService.get
+        .mockReturnValueOnce({ requestType: "create", preparedRequest })
+        .mockImplementationOnce(() => {
+          throw error;
+        });
       await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
       expect(CreatePasskeyResourceService.prototype.create).not.toHaveBeenCalled();
     });
@@ -156,7 +158,7 @@ describe("CreatePasskeyController", () => {
       jest.spyOn(PasskeyAuthenticatorService, "makeCredential");
       await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
       expect(PasskeyAuthenticatorService.makeCredential).not.toHaveBeenCalled();
-      expect(PendingPasskeyCreateService.settle).toHaveBeenCalledWith(pendingRequestId, {
+      expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
         success: false,
         result: { name: "NotAllowedError" },
       });
@@ -168,7 +170,7 @@ describe("CreatePasskeyController", () => {
       const error = new Error("Could not save.");
       CreatePasskeyResourceService.prototype.create.mockRejectedValue(error);
       await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
-      expect(PendingPasskeyCreateService.settle).toHaveBeenCalledWith(pendingRequestId, {
+      expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
         success: false,
         result: { name: "NotAllowedError" },
       });
@@ -177,13 +179,13 @@ describe("CreatePasskeyController", () => {
     it("should do nothing when the request is no longer pending", async () => {
       expect.assertions(3);
       jest.restoreAllMocks();
-      jest.spyOn(PendingPasskeyCreateService, "settle");
+      jest.spyOn(PendingPasskeyRequestService, "settle");
       jest.spyOn(CreatePasskeyResourceService.prototype, "assertNotExcluded");
       await expect(createController().exec(pendingRequestId)).rejects.toThrow(
         "The passkey request is no longer pending.",
       );
       expect(CreatePasskeyResourceService.prototype.assertNotExcluded).not.toHaveBeenCalled();
-      expect(PendingPasskeyCreateService.settle).not.toHaveBeenCalled();
+      expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
 
     it("should refuse a request id that is not a uuid", async () => {

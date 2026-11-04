@@ -18,24 +18,28 @@ import WorkerService from "../worker/workerService";
 import PasskeyBridgePortService from "./passkeyBridgePortService";
 
 /**
- * Holds the create requests passbolt shows in QuickAccess until the user decides. A request lives here only while the
- * bridge port that brought it is open: the bridge keeps the service worker alive meanwhile.
+ * Holds the requests passbolt shows in QuickAccess until the user decides. A request lives here only while the bridge
+ * port that brought it is open: the bridge keeps the service worker alive meanwhile.
  */
-class PendingPasskeyCreateService {
+class PendingPasskeyRequestService {
   /**
-   * The create requests waiting for the user, by the request id QuickAccess was opened with.
-   * @type {Map<string, {bridgePort: Port, preparedRequest: object, settle: Function}>}
+   * The requests waiting for the user, by the request id QuickAccess was opened with.
+   * @type {Map<string, {bridgePort: Port, pendingRequest: object, settle: Function}>}
    */
   static pendingByRequestId = new Map();
 
   /**
    * Show the request in QuickAccess and wait for the user. Closing QuickAccess hands the request to the browser.
    * @param {Port} bridgePort The runtime port the bridge opened.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
-   *   The request as the policy prepared it.
+   * @param {{requestType: string, preparedRequest: object, passkeys?: ResourcesCollection}} pendingRequest The request
+   *   type ("create" or "get"), the request as the policy prepared it, and for a get the passkeys the user can pick.
    * @returns {Promise<{success: boolean, result: object}>} The answer for the hook.
    */
-  static async waitForUser(bridgePort, preparedRequest) {
+  static async waitForUser(bridgePort, pendingRequest) {
+    // The page may have ended the request while it was prepared: its port would never report the disconnection.
+    if (!PasskeyBridgePortService.isOpen(bridgePort)) {
+      return PASSKEY_STEP_ASIDE_ANSWER;
+    }
     const requestId = uuidv4();
     let settle;
     const answer = new Promise((resolve) => {
@@ -43,57 +47,58 @@ class PendingPasskeyCreateService {
     });
     let quickAccessPort = null;
     let isEndedByPage = false;
-    PendingPasskeyCreateService.pendingByRequestId.set(requestId, { bridgePort, preparedRequest, settle });
+    PendingPasskeyRequestService.pendingByRequestId.set(requestId, { bridgePort, pendingRequest, settle });
     bridgePort.onDisconnect.addListener(() => {
       isEndedByPage = true;
       settle(PASSKEY_STEP_ASIDE_ANSWER);
     });
     try {
-      quickAccessPort = await PendingPasskeyCreateService.openQuickAccess(requestId);
+      quickAccessPort = await PendingPasskeyRequestService.openQuickAccess(pendingRequest.requestType, requestId);
       quickAccessPort._port.onDisconnect.addListener(() => settle(PASSKEY_STEP_ASIDE_ANSWER));
       PasskeyBridgePortService.notify(bridgePort, PASSKEY_TAKEN_ANSWER);
       return await answer;
     } finally {
-      PendingPasskeyCreateService.pendingByRequestId.delete(requestId);
+      PendingPasskeyRequestService.pendingByRequestId.delete(requestId);
       if (isEndedByPage && quickAccessPort) {
-        PendingPasskeyCreateService.closeQuickAccess(quickAccessPort);
+        PendingPasskeyRequestService.closeQuickAccess(quickAccessPort);
       }
     }
   }
 
   /**
-   * Get a create request waiting for the user.
+   * Get a request waiting for the user.
    * @param {string} requestId The request id QuickAccess was opened with.
-   * @returns {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array}}
+   * @returns {{requestType: string, preparedRequest: object, passkeys?: ResourcesCollection}}
    * @throws {Error} If no request waits under this id, or its bridge port is no longer the open one of its document:
    *   the page or the user ended it.
    */
   static get(requestId) {
-    const pending = PendingPasskeyCreateService.pendingByRequestId.get(requestId);
+    const pending = PendingPasskeyRequestService.pendingByRequestId.get(requestId);
     if (!pending || !PasskeyBridgePortService.isOpen(pending.bridgePort)) {
       throw new Error("The passkey request is no longer pending.");
     }
-    return pending.preparedRequest;
+    return pending.pendingRequest;
   }
 
   /**
-   * Give the answer of a create request waiting for the user. The first answer wins.
+   * Give the answer of a request waiting for the user. The first answer wins.
    * @param {string} requestId The request id QuickAccess was opened with.
    * @param {{success: boolean, result: object}} answer The answer for the hook.
    */
   static settle(requestId, answer) {
-    PendingPasskeyCreateService.pendingByRequestId.get(requestId)?.settle(answer);
+    PendingPasskeyRequestService.pendingByRequestId.get(requestId)?.settle(answer);
   }
 
   /**
    * Open QuickAccess on the request and wait for its port: the detached window, or the attached popup on Safari.
+   * @param {string} requestType "create" or "get".
    * @param {string} requestId The request id.
    * @returns {Promise<Port>} The QuickAccess port.
    * @private
    */
-  static async openQuickAccess(requestId) {
+  static async openQuickAccess(requestType, requestId) {
     const queryParameters = [
-      { name: "feature", value: "passkey-create" },
+      { name: "feature", value: `passkey-${requestType}` },
       { name: "requestId", value: requestId },
     ];
     if (QuickAccessService.isAttachedModeAvailable()) {
@@ -108,18 +113,18 @@ class PendingPasskeyCreateService {
   }
 
   /**
-   * Tell QuickAccess the page ended the request, so it closes: its Save could no longer answer the page.
+   * Tell QuickAccess the page ended the request, so it closes: the user's choice could no longer answer the page.
    * @param {Port} quickAccessPort The QuickAccess port.
    * @private
    */
   static closeQuickAccess(quickAccessPort) {
     // Throws when QuickAccess is already closed.
     try {
-      quickAccessPort.emit("passbolt.passkey.create-request-ended");
+      quickAccessPort.emit("passbolt.passkey.request-ended");
     } catch {
       // Already closed.
     }
   }
 }
 
-export default PendingPasskeyCreateService;
+export default PendingPasskeyRequestService;

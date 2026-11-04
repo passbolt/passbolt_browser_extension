@@ -63,12 +63,33 @@ export const defaultRegistrationResponseJson = (data = {}) => ({
 });
 
 /**
+ * The AuthenticationResponseJSON passbolt answers a get request with.
+ * @param {object} data The data to override.
+ * @returns {object}
+ */
+export const defaultAuthenticationResponseJson = (data = {}) => ({
+  id: "AAECAwQFBgcICQoLDA0ODw",
+  rawId: "AAECAwQFBgcICQoLDA0ODw",
+  type: "public-key",
+  authenticatorAttachment: "platform",
+  response: {
+    clientDataJSON: "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0In0",
+    authenticatorData: "SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MdAAAAAA",
+    signature: "MEUCIQ",
+    userHandle: "AQID",
+  },
+  clientExtensionResults: {},
+  ...data,
+});
+
+/**
  * Give the test environment the WebAuthn interfaces of a browser, which jsdom lacks.
  */
 export const defineWebauthnInterfaces = () => {
   global.PublicKeyCredential = class PublicKeyCredential {};
   global.AuthenticatorResponse = class AuthenticatorResponse {};
   global.AuthenticatorAttestationResponse = class AuthenticatorAttestationResponse extends AuthenticatorResponse {};
+  global.AuthenticatorAssertionResponse = class AuthenticatorAssertionResponse extends AuthenticatorResponse {};
 };
 
 /**
@@ -78,4 +99,5 @@ export const deleteWebauthnInterfaces = () => {
   delete global.PublicKeyCredential;
   delete global.AuthenticatorResponse;
   delete global.AuthenticatorAttestationResponse;
+  delete global.AuthenticatorAssertionResponse;
 };

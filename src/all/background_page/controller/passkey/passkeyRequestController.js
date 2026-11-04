@@ -15,14 +15,15 @@ import { PASSKEY_MAX_REQUEST_SIZE, PASSKEY_STEP_ASIDE_ANSWER } from "../../../co
 import PasskeyBridgeRequestEntity from "../../model/entity/passkey/passkeyBridgeRequestEntity";
 import BuildApiClientOptionsService from "../../service/account/buildApiClientOptionsService";
 import GetActiveAccountService from "../../service/account/getActiveAccountService";
+import GetOrFindPasskeysService from "../../service/passkey/getOrFindPasskeysService";
 import PasskeyBridgePortService from "../../service/passkey/passkeyBridgePortService";
 import PasskeyRequestPolicyService from "../../service/passkey/passkeyRequestPolicyService";
-import PendingPasskeyCreateService from "../../service/passkey/pendingPasskeyCreateService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import VerifyPasskeyRequestSenderService from "../../service/passkey/verifyPasskeyRequestSenderService";
 
 /**
- * The entry point of a passkey request in the background: passbolt answers the create requests it may serve, and steps
- * aside from the others.
+ * The entry point of a passkey request in the background: passbolt answers the requests it may serve, and steps aside
+ * from the others.
  */
 class PasskeyRequestController {
   /**
@@ -74,22 +75,39 @@ class PasskeyRequestController {
     if (!PasskeyBridgePortService.isOpen(this.port)) {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
-    return this.answer(request, preparedRequest);
+    return this.answer(request, preparedRequest, account, apiClientOptions);
   }
 
   /**
-   * Answer a request passbolt may serve: a create request waits for the user in QuickAccess; passbolt steps aside from
-   * get requests for now.
+   * Answer a request passbolt may serve: a create request waits for the user in QuickAccess, so does a get request
+   * when the user holds a passkey the site accepts. Any mediation other than conditional waits for the user, so
+   * nothing is signed without their consent. Passbolt steps aside from conditional get requests for now.
    * @param {PasskeyBridgeRequestEntity} request The request of the page.
    * @param {{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
    *   The request as the policy prepared it.
+   * @param {AccountEntity} account The user account.
+   * @param {ApiClientOptions} apiClientOptions The api client options.
    * @returns {Promise<{success: boolean, result: object}>} The answer for the hook.
    */
-  async answer(request, preparedRequest) {
-    if (request.requestType !== "create") {
+  async answer(request, preparedRequest, account, apiClientOptions) {
+    if (request.requestType === "create") {
+      return PendingPasskeyRequestService.waitForUser(this.port, { requestType: "create", preparedRequest });
+    }
+    if (request.mediation === "conditional") {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
-    return PendingPasskeyCreateService.waitForUser(this.port, preparedRequest);
+    /*
+     * No passphrase is asked for: a cold cache is filled with the remembered passphrase, or throws without one, and
+     * passbolt then steps aside before showing anything.
+     */
+    const passkeys = await new GetOrFindPasskeysService(account, apiClientOptions).getOrFindByRpId(
+      preparedRequest.rpId,
+      preparedRequest.options.allowCredentialIds,
+    );
+    if (passkeys.length === 0) {
+      return PASSKEY_STEP_ASIDE_ANSWER;
+    }
+    return PendingPasskeyRequestService.waitForUser(this.port, { requestType: "get", preparedRequest, passkeys });
   }
 }
 

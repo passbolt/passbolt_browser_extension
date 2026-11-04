@@ -17,10 +17,9 @@ import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExclude
 import i18n from "../../sdk/i18n";
 import VerifyOrTrustMetadataKeyService from "../../service/metadata/verifyOrTrustMetadataKeyService";
 import CreatePasskeyResourceService from "../../service/passkey/createPasskeyResourceService";
-import PendingPasskeyCreateService from "../../service/passkey/pendingPasskeyCreateService";
-import GetPassphraseService from "../../service/passphrase/getPassphraseService";
+import PasskeyUserVerificationService from "../../service/passkey/passkeyUserVerificationService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import ProgressService from "../../service/progress/progressService";
-import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
 
 /**
  * Register a passkey for the site once the user chose to save it in QuickAccess, and answer the site.
@@ -35,7 +34,7 @@ class CreatePasskeyController {
   constructor(worker, requestId, apiClientOptions, account) {
     this.worker = worker;
     this.requestId = requestId;
-    this.getPassphraseService = new GetPassphraseService(account);
+    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account);
     this.verifyOrTrustMetadataKeyService = new VerifyOrTrustMetadataKeyService(worker, account, apiClientOptions);
     const progressService = new ProgressService(worker, i18n.t("Creating resource"));
     this.createPasskeyResourceService = new CreatePasskeyResourceService(account, apiClientOptions, progressService);
@@ -65,10 +64,10 @@ class CreatePasskeyController {
    */
   async exec(pendingRequestId) {
     assertUuid(pendingRequestId);
-    const preparedRequest = PendingPasskeyCreateService.get(pendingRequestId);
+    const { preparedRequest } = PendingPasskeyRequestService.get(pendingRequestId);
     try {
       const credential = await this.createPasskey(pendingRequestId, preparedRequest);
-      PendingPasskeyCreateService.settle(pendingRequestId, {
+      PendingPasskeyRequestService.settle(pendingRequestId, {
         success: true,
         result: { action: PASSKEY_ACTION.ANSWER, credential },
       });
@@ -77,7 +76,7 @@ class CreatePasskeyController {
         error instanceof PasskeyCredentialExcludedError
           ? PASSKEY_ERROR_NAME.INVALID_STATE
           : PASSKEY_ERROR_NAME.NOT_ALLOWED;
-      PendingPasskeyCreateService.settle(pendingRequestId, { success: false, result: { name } });
+      PendingPasskeyRequestService.settle(pendingRequestId, { success: false, result: { name } });
       throw error;
     }
   }
@@ -92,28 +91,15 @@ class CreatePasskeyController {
    * @private
    */
   async createPasskey(pendingRequestId, preparedRequest) {
-    const { passphrase, userVerified } = await this.getPassphrase(preparedRequest.options.userVerification);
+    const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
+      this.worker,
+      preparedRequest.options.userVerification,
+    );
     await this.createPasskeyResourceService.assertNotExcluded(preparedRequest, passphrase);
     await this.verifyOrTrustMetadataKeyService.verifyTrustedOrTrustNewMetadataKey(passphrase);
     // The page may have ended the request while the user answered the dialogs: nothing is saved then.
-    PendingPasskeyCreateService.get(pendingRequestId);
+    PendingPasskeyRequestService.get(pendingRequestId);
     return this.createPasskeyResourceService.create(preparedRequest, userVerified, passphrase);
-  }
-
-  /**
-   * Get the passphrase. The user is verified only when they enter it in this ceremony: a site requiring verification
-   * always gets the prompt, and a site discouraging it is never told the user verified.
-   * @param {string} userVerification "required", "preferred" or "discouraged".
-   * @returns {Promise<{passphrase: string, userVerified: boolean}>}
-   * @private
-   */
-  async getPassphrase(userVerification) {
-    const storedPassphrase = userVerification === "required" ? null : await PassphraseStorageService.get();
-    if (storedPassphrase) {
-      return { passphrase: storedPassphrase, userVerified: false };
-    }
-    const passphrase = await this.getPassphraseService.requestPassphrase(this.worker);
-    return { passphrase, userVerified: userVerification !== "discouraged" };
   }
 }
 

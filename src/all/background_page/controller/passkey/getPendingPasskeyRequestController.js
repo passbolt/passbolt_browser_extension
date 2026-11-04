@@ -12,13 +12,13 @@
  * @since         5.18.0
  */
 import CreatePasskeyResourceService from "../../service/passkey/createPasskeyResourceService";
-import PendingPasskeyCreateService from "../../service/passkey/pendingPasskeyCreateService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 
 /**
- * Give QuickAccess what it shows of a create request waiting for the user.
+ * Give QuickAccess what it shows of a request waiting for the user.
  */
-class GetPasskeyCreateRequestController {
+class GetPendingPasskeyRequestController {
   /**
    * @param {Worker} worker The QuickAccess worker.
    * @param {string} requestId uuid
@@ -44,14 +44,27 @@ class GetPasskeyCreateRequestController {
   }
 
   /**
-   * Get the site and account of the request, with the names the passkey will be saved with. The names are written by
-   * the site: QuickAccess shows them as plain text, after the rp id passbolt verified.
+   * Get the site of the request, after the rp id passbolt verified. A create request comes with the account and the
+   * names the passkey will be saved with, written by the site: QuickAccess shows them as plain text. A get request comes
+   * with the passkeys the user can pick, without their secret.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
-   * @returns {Promise<{rp_id: string, name: string, user_name: string, user_display_name: string}>}
+   * @returns {Promise<{rp_id: string, name: string, user_name: string, user_display_name: string}|{rp_id: string,
+   *   passkeys: Array<{id: string, name: string, username: string}>}>}
    */
   async exec(pendingRequestId) {
     assertUuid(pendingRequestId);
-    const { options, rpId } = PendingPasskeyCreateService.get(pendingRequestId);
+    const { requestType, preparedRequest, passkeys } = PendingPasskeyRequestService.get(pendingRequestId);
+    const { options, rpId } = preparedRequest;
+    if (requestType === "get") {
+      return {
+        rp_id: rpId,
+        passkeys: passkeys.items.map((resource) => ({
+          id: resource.id,
+          name: resource.metadata.name,
+          username: resource.metadata.username,
+        })),
+      };
+    }
     const names = CreatePasskeyResourceService.getNames(options, rpId);
     return {
       rp_id: rpId,
@@ -62,4 +75,4 @@ class GetPasskeyCreateRequestController {
   }
 }
 
-export default GetPasskeyCreateRequestController;
+export default GetPendingPasskeyRequestController;

@@ -14,8 +14,8 @@
 import Base64UrlConvert from "../../../../common/format/base64UrlConvert";
 
 /**
- * Turns the registration passbolt answers, in its JSON form, into the PublicKeyCredential the page expects from
- * create(). Runs in the page MAIN world, next to the passkey hook. The objects carry the browser's own prototypes, so
+ * Turns the registration or assertion passbolt answers, in its JSON form, into the PublicKeyCredential the page expects
+ * from create() or get(). Runs in the page MAIN world, next to the passkey hook. The objects carry the browser's own prototypes, so
  * instanceof holds; their values are own properties, since the prototype getters only work on the browser's objects.
  */
 class PasskeyPageCredentialService {
@@ -37,20 +37,46 @@ class PasskeyPageCredentialService {
       getPublicKeyAlgorithm: () => registration.response.publicKeyAlgorithm,
     });
 
-    const credential = Object.create(PublicKeyCredential.prototype);
-    defineAttributes(credential, {
-      id: registration.id,
-      rawId: toArrayBuffer(registration.rawId),
-      type: registration.type,
-      authenticatorAttachment: registration.authenticatorAttachment,
-      response: response,
-    });
-    defineMethods(credential, {
-      getClientExtensionResults: () => toClientExtensionResults(registration.clientExtensionResults),
-      toJSON: () => structuredClone(registration),
-    });
-    return credential;
+    return createCredential(registration, response);
   }
+
+  /**
+   * Build the credential get() resolves with.
+   * @param {object} authentication The AuthenticationResponseJSON passbolt answered.
+   * @returns {PublicKeyCredential}
+   */
+  static fromAuthenticationJson(authentication) {
+    const response = Object.create(AuthenticatorAssertionResponse.prototype);
+    defineAttributes(response, {
+      clientDataJSON: toArrayBuffer(authentication.response.clientDataJSON),
+      authenticatorData: toArrayBuffer(authentication.response.authenticatorData),
+      signature: toArrayBuffer(authentication.response.signature),
+      userHandle: toArrayBuffer(authentication.response.userHandle),
+    });
+    return createCredential(authentication, response);
+  }
+}
+
+/**
+ * Build a credential around its response.
+ * @param {object} credentialJson The RegistrationResponseJSON or AuthenticationResponseJSON passbolt answered.
+ * @param {AuthenticatorResponse} response The response object built from it.
+ * @returns {PublicKeyCredential}
+ */
+function createCredential(credentialJson, response) {
+  const credential = Object.create(PublicKeyCredential.prototype);
+  defineAttributes(credential, {
+    id: credentialJson.id,
+    rawId: toArrayBuffer(credentialJson.rawId),
+    type: credentialJson.type,
+    authenticatorAttachment: credentialJson.authenticatorAttachment,
+    response: response,
+  });
+  defineMethods(credential, {
+    getClientExtensionResults: () => toClientExtensionResults(credentialJson.clientExtensionResults),
+    toJSON: () => structuredClone(credentialJson),
+  });
+  return credential;
 }
 
 /**

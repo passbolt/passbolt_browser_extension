@@ -22,6 +22,7 @@ import {
 import {
   defaultPasskeyCreateOptions,
   defaultPasskeyGetOptions,
+  defaultAuthenticationResponseJson,
   defaultRegistrationResponseJson,
   defineWebauthnInterfaces,
   deleteWebauthnInterfaces,
@@ -382,6 +383,22 @@ describe("PasskeyPagePatchService", () => {
       expect(credential).toBeInstanceOf(PublicKeyCredential);
       expect(credential.id).toStrictEqual(defaultRegistrationResponseJson().id);
       expect(originalCreate).not.toHaveBeenCalled();
+    });
+
+    it("should resolve a get with the assertion passbolt signed, without calling the browser", async () => {
+      expect.assertions(3);
+      const result = navigator.credentials.get(defaultPasskeyGetOptions({ mediation: "optional" }));
+      answerAsTheBridge(PASSKEY_RECEIVED_ANSWER);
+      answerAsTheBridge(PASSKEY_TAKEN_ANSWER);
+      await flushPortMessages();
+      answerAsTheBridge({
+        success: true,
+        result: { action: "answer", credential: defaultAuthenticationResponseJson() },
+      });
+      const credential = await result;
+      expect(credential.response).toBeInstanceOf(AuthenticatorAssertionResponse);
+      expect(credential.id).toStrictEqual(defaultAuthenticationResponseJson().id);
+      expect(originalGet).not.toHaveBeenCalled();
     });
 
     it.each([

@@ -25,6 +25,7 @@ import ResourceEntity from "../../model/entity/resource/resourceEntity";
 import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
 import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExcludedError";
 import ResourceCreateService from "../resource/create/resourceCreateService";
+import GetOrFindResourcesService from "../resource/getOrFindResourcesService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
 import CreatePasskeyResourceService from "./createPasskeyResourceService";
 import GetOrFindPasskeysService from "./getOrFindPasskeysService";
@@ -69,7 +70,7 @@ describe("CreatePasskeyResourceService", () => {
       const passkey = resourcePasskeyDto();
       passkey.metadata.credential_id = credentialId;
       jest
-        .spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId")
+        .spyOn(GetOrFindResourcesService.prototype, "getOrFindAll")
         .mockResolvedValue(new ResourcesCollection([passkey]));
     };
 
@@ -80,7 +81,7 @@ describe("CreatePasskeyResourceService", () => {
       await expect(createService().assertNotExcluded(preparedCreateRequest(), "passphrase")).rejects.toThrow(
         PasskeyCredentialExcludedError,
       );
-      expect(GetOrFindPasskeysService.prototype.getOrFindByRpId).toHaveBeenCalledWith("example.com", "passphrase");
+      expect(GetOrFindResourcesService.prototype.getOrFindAll).toHaveBeenCalledWith("passphrase");
     });
 
     it("should accept when no passkey of the user is excluded", async () => {

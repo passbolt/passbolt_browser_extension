@@ -269,7 +269,9 @@ class PasskeyPagePatchService {
       return PasskeyPagePatchService.askPassbolt(requestType, options).then(
         async ({ credential, taken, answerDeadline }) => {
           if (credential) {
-            return PasskeyPageCredentialService.fromRegistrationJson(credential);
+            return requestType === "create"
+              ? PasskeyPageCredentialService.fromRegistrationJson(credential)
+              : PasskeyPageCredentialService.fromAuthenticationJson(credential);
           }
           // The browser handles the request; its own dialog needs the focus passbolt's window may still hold.
           if (taken) {

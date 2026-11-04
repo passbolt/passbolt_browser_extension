@@ -25,8 +25,15 @@ import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import PasskeyRequestPolicyService from "../../service/passkey/passkeyRequestPolicyService";
 import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
-import PendingPasskeyCreateService from "../../service/passkey/pendingPasskeyCreateService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import PasskeyAuthenticatorService from "../../service/passkey/passkeyAuthenticatorService";
+import GetOrFindPasskeysService from "../../service/passkey/getOrFindPasskeysService";
+import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
+import PasskeyCredentialRequestOptionsEntity from "../../model/entity/passkey/passkeyCredentialRequestOptionsEntity";
+import { defaultPasskeyCredentialRequestOptionsDto } from "../../model/entity/passkey/passkeyCredentialRequestOptionsEntity.test.data";
+import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
+import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 import {
   defaultBridgeRequestClaimingOrigin,
   defaultBridgeSender,
@@ -58,21 +65,99 @@ describe("PasskeyRequestController", () => {
   };
 
   describe("PasskeyRequestController::exec", () => {
-    it("should step aside from a get request, so the browser answers it", async () => {
-      expect.assertions(1);
+    it("should step aside from a conditional get request, so the browser answers it", async () => {
+      expect.assertions(2);
+      jest.spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId");
       const answer = await new PasskeyRequestController(openPort()).exec(defaultPasskeyRequestDto());
+      expect(GetOrFindPasskeysService.prototype.getOrFindByRpId).not.toHaveBeenCalled();
       expect(answer).toStrictEqual({ success: true, result: { action: "step-aside" } });
+    });
+
+    describe("on a modal get request", () => {
+      const getRequestDto = (mediation = "optional") => defaultPasskeyRequestDto({ mediation });
+      let preparedGetRequest;
+
+      beforeEach(() => {
+        preparedGetRequest = {
+          options: new PasskeyCredentialRequestOptionsEntity(defaultPasskeyCredentialRequestOptionsDto()),
+          rpId: "example.com",
+          clientDataJson: new Uint8Array(),
+        };
+        PasskeyRequestPolicyService.prototype.prepare.mockResolvedValue(preparedGetRequest);
+      });
+
+      it("should answer with what the user decides in QuickAccess among the passkeys the site accepts", async () => {
+        expect.assertions(3);
+        const passkeys = new ResourcesCollection([resourcePasskeyDto()]);
+        jest.spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId").mockResolvedValue(passkeys);
+        const userAnswer = { success: true, result: { action: "answer", credential: { id: "credential-id" } } };
+        jest.spyOn(PendingPasskeyRequestService, "waitForUser").mockResolvedValue(userAnswer);
+        const port = openPort();
+        const answer = await new PasskeyRequestController(port).exec(getRequestDto());
+        expect(GetOrFindPasskeysService.prototype.getOrFindByRpId).toHaveBeenCalledWith(
+          "example.com",
+          preparedGetRequest.options.allowCredentialIds,
+        );
+        expect(PendingPasskeyRequestService.waitForUser).toHaveBeenCalledWith(port, {
+          requestType: "get",
+          preparedRequest: preparedGetRequest,
+          passkeys,
+        });
+        expect(answer).toBe(userAnswer);
+      });
+
+      it("should step aside without showing anything when the user holds no passkey the site accepts", async () => {
+        expect.assertions(2);
+        jest
+          .spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId")
+          .mockResolvedValue(new ResourcesCollection([]));
+        jest.spyOn(PendingPasskeyRequestService, "waitForUser");
+        const answer = await new PasskeyRequestController(openPort()).exec(getRequestDto());
+        expect(PendingPasskeyRequestService.waitForUser).not.toHaveBeenCalled();
+        expect(answer).toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      });
+
+      it("should step aside without prompting for the passphrase when the resources are not cached", async () => {
+        expect.assertions(3);
+        jest
+          .spyOn(GetOrFindResourcesService.prototype, "getOrFindAll")
+          .mockRejectedValue(new UserPassphraseRequiredError());
+        jest.spyOn(PendingPasskeyRequestService, "waitForUser");
+        const port = openPort();
+        await new PasskeyRequestController(port)._exec(getRequestDto());
+        expect(GetOrFindResourcesService.prototype.getOrFindAll).toHaveBeenCalledWith(null);
+        expect(PendingPasskeyRequestService.waitForUser).not.toHaveBeenCalled();
+        expect(port.postMessage).toHaveBeenCalledWith(PASSKEY_STEP_ASIDE_ANSWER);
+      });
+
+      it.each(["silent", "optional", "required", undefined])(
+        "should wait for the user's consent in QuickAccess on a %s get, never sign before",
+        async (mediation) => {
+          expect.assertions(2);
+          jest
+            .spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId")
+            .mockResolvedValue(new ResourcesCollection([resourcePasskeyDto()]));
+          jest.spyOn(PendingPasskeyRequestService, "waitForUser").mockResolvedValue(PASSKEY_STEP_ASIDE_ANSWER);
+          jest.spyOn(PasskeyAuthenticatorService, "getAssertion");
+          await new PasskeyRequestController(openPort()).exec(getRequestDto(mediation));
+          expect(PendingPasskeyRequestService.waitForUser).toHaveBeenCalledTimes(1);
+          expect(PasskeyAuthenticatorService.getAssertion).not.toHaveBeenCalled();
+        },
+      );
     });
 
     it("should answer a create request with what the user decides in QuickAccess", async () => {
       expect.assertions(2);
       const userAnswer = { success: false, result: { name: "NotAllowedError" } };
-      jest.spyOn(PendingPasskeyCreateService, "waitForUser").mockResolvedValue(userAnswer);
+      jest.spyOn(PendingPasskeyRequestService, "waitForUser").mockResolvedValue(userAnswer);
       const port = openPort();
       const answer = await new PasskeyRequestController(port).exec(
         defaultPasskeyRequestDto({ requestType: "create", mediation: undefined }),
       );
-      expect(PendingPasskeyCreateService.waitForUser).toHaveBeenCalledWith(port, preparedRequest);
+      expect(PendingPasskeyRequestService.waitForUser).toHaveBeenCalledWith(port, {
+        requestType: "create",
+        preparedRequest,
+      });
       expect(answer).toBe(userAnswer);
     });
 
@@ -80,12 +165,12 @@ describe("PasskeyRequestController", () => {
       "should wait for the user's consent in QuickAccess on a %s create a page forged",
       async (mediation) => {
         expect.assertions(2);
-        jest.spyOn(PendingPasskeyCreateService, "waitForUser").mockResolvedValue(PASSKEY_STEP_ASIDE_ANSWER);
+        jest.spyOn(PendingPasskeyRequestService, "waitForUser").mockResolvedValue(PASSKEY_STEP_ASIDE_ANSWER);
         jest.spyOn(PasskeyAuthenticatorService, "makeCredential");
         await new PasskeyRequestController(openPort()).exec(
           defaultPasskeyRequestDto({ requestType: "create", mediation: mediation }),
         );
-        expect(PendingPasskeyCreateService.waitForUser).toHaveBeenCalledTimes(1);
+        expect(PendingPasskeyRequestService.waitForUser).toHaveBeenCalledTimes(1);
         expect(PasskeyAuthenticatorService.makeCredential).not.toHaveBeenCalled();
       },
     );
@@ -100,6 +185,8 @@ describe("PasskeyRequestController", () => {
       expect(PasskeyRequestController.prototype.answer).toHaveBeenCalledWith(
         new PasskeyBridgeRequestEntity(defaultPasskeyRequestDto()),
         preparedRequest,
+        new AccountEntity(defaultAccountDto()),
+        expect.anything(),
       );
     });
 

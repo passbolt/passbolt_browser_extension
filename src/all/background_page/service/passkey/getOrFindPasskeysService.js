@@ -13,6 +13,7 @@
  */
 import { RESOURCE_TYPE_V5_PASSKEY_SLUG } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeSchemasDefinition";
 import { parseRpIdFromUris } from "passbolt-styleguide/src/shared/utils/passkeyRpIdUtils";
+import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import GetOrFindResourcesService from "../resource/getOrFindResourcesService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
 
@@ -33,13 +34,16 @@ class GetOrFindPasskeysService {
 
   /**
    * Get or find the passkeys of a relying party: passkey resources with decrypted metadata, a credential id, and a
-   * website that parses to exactly this rp id. A passkey missing any of these is never offered.
+   * website that parses to exactly this rp id. A passkey missing any of these is never offered. A non-empty list of
+   * credential ids keeps only the passkeys it lists, compared as base64url strings.
    * @param {string} rpId The rp id of the request.
+   * @param {Array<Uint8Array>} [credentialIds = []] The credential ids the site lists, none to keep every passkey.
    * @param {string|null} [passphrase = null] The passphrase to decrypt the metadata when the resources are not cached
    *   yet. Marked as optional as it might be available in the passphrase session storage.
    * @returns {Promise<ResourcesCollection>}
    */
-  async getOrFindByRpId(rpId, passphrase = null) {
+  async getOrFindByRpId(rpId, credentialIds = [], passphrase = null) {
+    const listedCredentialIds = credentialIds.map((id) => Base64UrlConvert.toBase64Url(id));
     const resources = await this.getOrFindResourcesService.getOrFindAll(passphrase);
     const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
     resourceTypes.filterByPropertyValueIn("slug", [RESOURCE_TYPE_V5_PASSKEY_SLUG]);
@@ -48,7 +52,8 @@ class GetOrFindPasskeysService {
       (resource) =>
         resource.isMetadataDecrypted() &&
         Boolean(resource.metadata.credentialId) &&
-        parseRpIdFromUris(resource.metadata.uris) === rpId,
+        parseRpIdFromUris(resource.metadata.uris) === rpId &&
+        (listedCredentialIds.length === 0 || listedCredentialIds.includes(resource.metadata.credentialId)),
     );
     return resources;
   }

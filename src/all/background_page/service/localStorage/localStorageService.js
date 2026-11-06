@@ -22,7 +22,6 @@ import PostponeUserSettingInvitationService from "../invitation/postponeUserSett
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
 import SsoKitTemporaryStorageService from "../session_storage/ssoKitTemporaryStorageService";
 import WebauthnSetupCeremonySessionStorageService from "../sessionStorage/webauthnSetupCeremonySessionStorageService";
-import GetLegacyAccountService from "../account/getLegacyAccountService";
 import RbacsLocalStorage from "../local_storage/rbacLocalStorage";
 import User from "../../model/user";
 import PasswordPoliciesLocalStorage from "../local_storage/passwordPoliciesLocalStorage";
@@ -41,6 +40,7 @@ import CanUseOfflineStorageService from "../offline/canUseOfflineStorageService"
 import OfflineRetentionDataFlushService from "../offline/offlineRetentionDataFlushService";
 import BuildApiClientOptionsService from "../account/buildApiClientOptionsService";
 import SessionTimestampsLocalStorage from "../local_storage/sessionTimestampsLocalStorage";
+import GetActiveAccountService from "../account/getActiveAccountService";
 
 /**
  * Flush storage data when:
@@ -81,7 +81,7 @@ class LocalStorageService {
       return;
     }
 
-    const account = GetLegacyAccountService.get();
+    const account = await GetActiveAccountService.get();
 
     /*
      * Resolve the offline capability before flushing anything, so the decision can never depend on the

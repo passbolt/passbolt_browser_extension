@@ -13,7 +13,7 @@
  */
 
 import LocalStorageService from "./localStorageService";
-import GetLegacyAccountService from "../account/getLegacyAccountService";
+import GetActiveAccountService from "../account/getActiveAccountService";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import RbacLocalStorage, { RBACS_LOCAL_STORAGE_KEY } from "../local_storage/rbacLocalStorage";
@@ -54,7 +54,7 @@ describe("LocalStorageService", () => {
       jest.spyOn(browser.storage.local, "remove");
       jest.spyOn(browser.storage.session, "remove");
       jest.spyOn(browser.alarms, "clear");
-      jest.spyOn(GetLegacyAccountService, "get");
+      jest.spyOn(GetActiveAccountService, "get");
       jest.spyOn(UserMeLocalStorage.prototype, "flush");
       jest.spyOn(PostponeUserSettingInvitationService, "reset");
       jest.spyOn(MetadataTypesSettingsLocalStorage.prototype, "flush");
@@ -82,7 +82,7 @@ describe("LocalStorageService", () => {
       expect(browser.alarms.clear).toHaveBeenCalledWith("SessionKeepAlive");
       expect(browser.storage.session.remove).toHaveBeenCalledWith("temp_server_part_sso_kit");
       expect(browser.storage.session.remove).toHaveBeenCalledWith("webauthn-setup-ceremony");
-      expect(GetLegacyAccountService.get).not.toHaveBeenCalled();
+      expect(GetActiveAccountService.get).not.toHaveBeenCalled();
       expect(UserMeLocalStorage.prototype.flush).not.toHaveBeenCalled();
       expect(MetadataTypesSettingsLocalStorage.prototype.flush).not.toHaveBeenCalled();
       expect(MetadataKeysSessionStorage.prototype.flush).not.toHaveBeenCalled();
@@ -104,7 +104,7 @@ describe("LocalStorageService", () => {
       // spy on
       jest.spyOn(browser.storage.local, "remove");
       jest.spyOn(browser.storage.session, "remove");
-      jest.spyOn(GetLegacyAccountService, "get").mockImplementation(() => account);
+      jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => account);
       jest.spyOn(OfflineRetentionDataFlushService.prototype, "flushIfExceeded").mockImplementationOnce(jest.fn());
       // The user is eligible for offline access, resolved from the local storages only.
       jest
@@ -162,7 +162,7 @@ describe("LocalStorageService", () => {
       // spy on
       jest.spyOn(browser.storage.local, "remove");
       jest.spyOn(browser.storage.session, "remove");
-      jest.spyOn(GetLegacyAccountService, "get").mockImplementation(() => account);
+      jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => account);
       // The user is not eligible for offline access: the org did not configure it, or its role is denied.
       jest
         .spyOn(CanUseOfflineStorageService, "canUseOfflineStorageFromLocalStorage")
@@ -196,7 +196,7 @@ describe("LocalStorageService", () => {
       jest.spyOn(browser.storage.local, "remove");
       jest.spyOn(browser.storage.session, "remove");
       jest.spyOn(console, "error").mockImplementation(() => {});
-      jest.spyOn(GetLegacyAccountService, "get").mockImplementation(() => account);
+      jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => account);
       jest
         .spyOn(CanUseOfflineStorageService, "canUseOfflineStorageFromLocalStorage")
         .mockImplementation(() => Promise.reject(error));
@@ -227,7 +227,7 @@ describe("LocalStorageService", () => {
       jest.spyOn(browser.storage.local, "remove");
       jest.spyOn(browser.storage.session, "remove");
       jest.spyOn(console, "error").mockImplementation(() => {});
-      jest.spyOn(GetLegacyAccountService, "get").mockImplementation(() => account);
+      jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => account);
       jest
         .spyOn(CanUseOfflineStorageService, "canUseOfflineStorageFromLocalStorage")
         .mockImplementation(() => Promise.resolve(false));

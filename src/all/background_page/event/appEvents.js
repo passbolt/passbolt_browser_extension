@@ -859,7 +859,7 @@ const listen = function (worker, apiClientOptions, account) {
    * @listens passbolt.tabs.open-trusted-domain
    */
   worker.port.on("passbolt.tabs.open-trusted-domain", async (requestId) => {
-    const controller = new OpenTrustedDomainTabController(worker, requestId);
+    const controller = new OpenTrustedDomainTabController(worker, requestId, account);
     await controller._exec();
   });
 

@@ -287,16 +287,16 @@ describe("ToolbarService", () => {
       expect.assertions(3);
 
       jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => new AccountEntity(defaultAccountDto()));
-      jest.spyOn(browser.browserAction, "setPopup").mockImplementation(() => {});
-      jest.spyOn(browser.browserAction, "openPopup").mockImplementation(() => {});
+      jest.spyOn(browser.action, "setPopup").mockImplementation(() => {});
+      jest.spyOn(browser.action, "openPopup").mockImplementation(() => {});
 
       await toolbarService.handleIconToolbarClicked();
 
-      expect(browser.browserAction.setPopup).toHaveBeenCalledTimes(1);
-      expect(browser.browserAction.setPopup).toHaveBeenCalledWith({
+      expect(browser.action.setPopup).toHaveBeenCalledTimes(1);
+      expect(browser.action.setPopup).toHaveBeenCalledWith({
         popup: "webAccessibleResources/quickaccess.html?passbolt=quickaccess",
       });
-      expect(browser.browserAction.openPopup).toHaveBeenCalledTimes(1);
+      expect(browser.action.openPopup).toHaveBeenCalledTimes(1);
     });
   });
 

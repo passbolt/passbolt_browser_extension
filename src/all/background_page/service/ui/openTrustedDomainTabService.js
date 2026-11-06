@@ -13,16 +13,21 @@
  */
 
 import BrowserTabService from "./browserTab.service";
-import User from "../../model/user";
 
 export default class OpenTrustedDomainTabService {
+  /**
+   * Constructor
+   * @param {AccountEntity} account The account
+   */
+  constructor(account) {
+    this.account = account;
+  }
   /**
    * Opens the trusted domain in a new tab
    * @returns {Promise<void>}
    */
   async openTab() {
-    const user = User.getInstance();
-    const domain = user.settings.getDomain();
+    const domain = this.account.domain;
 
     await BrowserTabService.openTab(domain);
   }

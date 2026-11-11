@@ -27,7 +27,6 @@ import ResourceService from "../../api/resource/resourceService";
 import EncryptMessageService from "../../crypto/encryptMessageService";
 import ExecuteConcurrentlyService from "../../execute/executeConcurrentlyService";
 import ResourceLocalStorage from "../../local_storage/resourceLocalStorage";
-import User from "../../../model/user";
 import i18n from "../../../sdk/i18n";
 import GetOrFindMetadataSettingsService from "../../metadata/getOrFindMetadataSettingsService";
 import EncryptMetadataService from "../../metadata/encryptMetadataService";
@@ -45,6 +44,7 @@ import GetOrFindResourceTypesService from "../../resourceType/getOrFindResourceT
 class ImportResourcesService {
   /**
    * @constructor
+   * @param {AccountEntity} account The account
    * @param {ApiClientOptions} apiClientOptions The api client options
    * @param {ProgressService} progressService the progress service initialised by the controller
    */
@@ -75,7 +75,7 @@ class ImportResourcesService {
    * @return {Promise<ImportResourcesFileEntity>}
    */
   async importFile(importResourcesFile, passphrase) {
-    const userId = User.getInstance().get().id;
+    const userId = this.account.userId;
     const organizationSettings = await this.getOrFindSiteSettingsService.getOrFind();
     const privateKey = await DecryptPrivateKeyService.decryptArmoredKey(this.account.userPrivateArmoredKey, passphrase);
     await this.encryptSecrets(importResourcesFile, userId, privateKey);

@@ -16,7 +16,6 @@ import GroupsCollection from "passbolt-styleguide/src/shared/models/entity/group
 import { assertBoolean, assertType } from "../../utils/assertions";
 import { assertArrayUUID } from "passbolt-styleguide/src/shared/utils/assertions";
 import GroupApiService from "../api/group/groupApiService";
-import User from "../../model/user";
 import ExecuteConcurrentlyService from "../execute/executeConcurrentlyService";
 
 export default class FindGroupsService {
@@ -24,9 +23,11 @@ export default class FindGroupsService {
    * Constructor
    *
    * @param {ApiClientOptions} apiClientOptions
+   * @param {AccountEntity} [account] The user account
    * @public
    */
-  constructor(apiClientOptions) {
+  constructor(apiClientOptions, account) {
+    this.account = account;
     this.groupApiService = new GroupApiService(apiClientOptions);
   }
 
@@ -56,9 +57,8 @@ export default class FindGroupsService {
    * @returns {Promise<GroupsCollection>}
    */
   async findMyGroups() {
-    const userId = User.getInstance().get().id;
     const filters = {
-      "has-users": userId,
+      "has-users": this.account.userId,
     };
     return await this.findAll(null, filters);
   }

@@ -24,11 +24,12 @@ class FindGroupsByIdsForShareController {
    * @param {Worker} worker The associated worker.
    * @param {string} requestId The associated request id.
    * @param {ApiClientOptions} apiClientOptions The api client options.
+   * @param {AccountEntity} account The account associated to the worker.
    */
-  constructor(worker, requestId, apiClientOptions) {
+  constructor(worker, requestId, apiClientOptions, account) {
     this.worker = worker;
     this.requestId = requestId;
-    this.findGroupsService = new FindGroupsService(apiClientOptions);
+    this.findGroupsService = new FindGroupsService(apiClientOptions, account);
   }
 
   /**

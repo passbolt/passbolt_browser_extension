@@ -849,7 +849,7 @@ const listen = function (worker, apiClientOptions, account) {
    * @listens passbolt.tabs.open-admin-page
    */
   worker.port.on("passbolt.tabs.open-admin-page", async (requestId, pageName) => {
-    const controller = new OpenAdministrationPageController(worker, requestId);
+    const controller = new OpenAdministrationPageController(worker, requestId, account);
     await controller._exec(pageName);
   });
 

@@ -14,7 +14,6 @@
 
 import { assertString } from "../../utils/assertions";
 import BrowserTabService from "./browserTab.service";
-import User from "../../model/user";
 
 /**
  * List of allowed path to refresh to the tab with.
@@ -33,7 +32,16 @@ const ALLOWED_PAGE_URL = [
 
 export default class OpenAdministrationApiPageService {
   /**
+   * Constructor
+   * @param {AccountEntity} account The account
+   */
+  constructor(account) {
+    this.account = account;
+  }
+
+  /**
    * Opens an administration page in the current tab
+   * @param {AccountEntity} account The account
    * @param {string} pageName The name of the administration page to open
    * @returns {Promise<void>}
    * @throws {Error} If the page name is not a valid string
@@ -47,8 +55,7 @@ export default class OpenAdministrationApiPageService {
       throw new Error(`Unknown administration page: ${pageName}`);
     }
 
-    const user = User.getInstance();
-    let domain = user.settings.getDomain();
+    let domain = this.account.domain;
     if (domain.endsWith("/")) {
       domain = domain.slice(0, -1);
     }

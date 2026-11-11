@@ -45,7 +45,7 @@ const listen = function (worker, apiClientOptions, account) {
    * @param options {object} The options to apply to the find
    */
   worker.port.on("passbolt.groups.find-my-groups", async (requestId) => {
-    const controller = new FindMyGroupsController(worker, requestId, apiClientOptions);
+    const controller = new FindMyGroupsController(worker, requestId, apiClientOptions, account);
     controller._exec();
   });
 
@@ -57,7 +57,7 @@ const listen = function (worker, apiClientOptions, account) {
    * @param {Array<uuid>} groupIds The ids of the groups to retrieve
    */
   worker.port.on("passbolt.groups.find-by-ids-for-share", async (requestId, groupIds) => {
-    const controller = new FindGroupsByIdsForShareController(worker, requestId, apiClientOptions);
+    const controller = new FindGroupsByIdsForShareController(worker, requestId, apiClientOptions, account);
     controller._exec(groupIds);
   });
 

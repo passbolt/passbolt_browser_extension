@@ -32,7 +32,7 @@ class FindAndUpdateGroupsLocalStorageService {
   constructor(account, apiClientOptions) {
     this.account = account;
     this.groupLocalStorage = new GroupLocalStorage(account);
-    this.findGroupsService = new FindGroupsService(apiClientOptions);
+    this.findGroupsService = new FindGroupsService(apiClientOptions, account);
     this.groupApiService = new GroupApiService(apiClientOptions);
     this.lockKey = `${GROUPS_UPDATE_ALL_LS_LOCK_PREFIX}-${this.account.id}`;
   }

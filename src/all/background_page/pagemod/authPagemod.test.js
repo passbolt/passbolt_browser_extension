@@ -43,7 +43,7 @@ describe("Auth", () => {
 
   describe("Auth::attachEvents", () => {
     it("Should attach events", async () => {
-      expect.assertions(11);
+      expect.assertions(12);
       // data mocked
       const port = {
         _port: {
@@ -70,6 +70,7 @@ describe("Auth", () => {
       expect(SiteSettingsEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(LocaleEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(RememberMeEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
+      expect(AccountEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(Auth.events).toStrictEqual([
         ConfigEvents,
         UserEvents,
@@ -78,6 +79,7 @@ describe("Auth", () => {
         SiteSettingsEvents,
         LocaleEvents,
         RememberMeEvents,
+        AccountEvents,
       ]);
       expect(Auth.mustReloadOnExtensionUpdate).toBeFalsy();
       expect(Auth.appName).toBe("Auth");

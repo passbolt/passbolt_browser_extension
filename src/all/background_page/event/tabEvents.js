@@ -10,7 +10,7 @@ import BrowserTabService from "../service/ui/browserTab.service";
 import OpenTrustedDomainTabController from "../controller/tab/openTrustedDomainTabController";
 import OpenWebsiteGettingStartedPageController from "../controller/tab/openWebsiteGettingStartedPageController";
 
-const listen = function (worker) {
+const listen = function (worker, _, account) {
   /*
    * Get the current tab url.
    *
@@ -45,7 +45,7 @@ const listen = function (worker) {
    * @listens passbolt.tabs.open-trusted-domain
    */
   worker.port.on("passbolt.tabs.open-trusted-domain", async (requestId) => {
-    const controller = new OpenTrustedDomainTabController(worker, requestId);
+    const controller = new OpenTrustedDomainTabController(worker, requestId, account);
     await controller._exec();
   });
 

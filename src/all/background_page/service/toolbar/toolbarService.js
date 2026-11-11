@@ -22,9 +22,6 @@ import GetOrFindOfflineResourcesService from "../resource/getOrFindOfflineResour
 
 export const QUICKACCESS_POPUP_URL = "webAccessibleResources/quickaccess.html?passbolt=quickaccess";
 
-// picking the right API between browser.browserAction (MV2 only) and browser.action (MV3 only)
-const browserAction = browser.browserAction ?? browser.action;
-
 class ToolbarService {
   constructor() {
     this.bindCallbacks();
@@ -61,13 +58,15 @@ class ToolbarService {
       return;
     }
 
-    if (!(await this.hasAccount())) {
-      // if the account is not set, a tab on passbolt start page is opened
+    try {
+      const account = await GetActiveAccountService.get();
+      await this.openTrustedDomainPage(account);
+    } catch (error) {
+      // Error happens only if account is not valid
+      console.error(error);
+      // A tab on passbolt start page is opened
       await this.openGettingStartedPage();
-      return;
     }
-
-    await this.openTrustedDomainPage();
   }
 
   /**
@@ -127,36 +126,25 @@ class ToolbarService {
    * The event is called by the browser only if no quickaccess popup URL is set (neither from the manifest nor in script).
    */
   async handleIconToolbarClicked() {
-    if (!(await this.hasAccount())) {
-      // if the account is not set, a tab on passbolt start page is opened
+    try {
+      await GetActiveAccountService.get();
+    } catch (error) {
+      // Error happens only if account is not valid
+      console.error(error);
+      // A tab on passbolt start page is opened
       await this.openGettingStartedPage();
       return;
     }
-
     // if the user account is set, sets the QA popup to the expected URL and open it.
     this.setQuickaccessPopup();
-    browserAction?.openPopup(); // 'openPopup' is not available in Edge
-  }
-
-  /**
-   * Has an account configured.
-   * @returns {Promise<boolean>}
-   * @private
-   */
-  async hasAccount() {
-    try {
-      await GetActiveAccountService.get();
-      return true;
-    } catch {
-      return false;
-    }
+    browser.action?.openPopup(); // 'openPopup' is not available in Edge
   }
 
   /**
    * Sets the Quickaccess popup with the default popup URL to open to.
    */
   setQuickaccessPopup() {
-    browserAction.setPopup({ popup: QUICKACCESS_POPUP_URL });
+    browser.action.setPopup({ popup: QUICKACCESS_POPUP_URL });
   }
 
   /**
@@ -170,8 +158,8 @@ class ToolbarService {
   /**
    * Opens the user's current instance domain URL in a new tab.
    */
-  async openTrustedDomainPage() {
-    const service = new OpenTrustedDomainTabService();
+  async openTrustedDomainPage(account) {
+    const service = new OpenTrustedDomainTabService(account);
     await service.openTab();
   }
 
@@ -181,15 +169,20 @@ class ToolbarService {
    */
   async resetSuggestedResourcesBadge() {
     this.tabUrl = null;
-    // Should do nothing if the user is not authenticated
-    const account = await GetActiveAccountService.get();
-
-    const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
-    const userActiveSessionEntity = await this.getUserActiveSession(account, apiClientOptions);
-    if (!userActiveSessionEntity.isAuthenticated) {
-      return;
+    try {
+      // Should do nothing if the user is not authenticated
+      const account = await GetActiveAccountService.get();
+      const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
+      const userActiveSessionEntity = await this.getUserActiveSession(account, apiClientOptions);
+      if (!userActiveSessionEntity.isAuthenticated) {
+        // Do nothing if the user is not authenticated
+        return;
+      }
+      BrowserExtensionIconService.setSuggestedResourcesCount(0);
+    } catch (error) {
+      // Error happens only if account is not valid
+      console.error(error);
     }
-    BrowserExtensionIconService.setSuggestedResourcesCount(0);
   }
 
   /**
@@ -231,7 +224,7 @@ class ToolbarService {
 
       BrowserExtensionIconService.setSuggestedResourcesCount(suggestedResourcesCount);
     } catch (error) {
-      // Error happens only if no account is associate
+      // Error happens only if account is not valid
       console.error(error);
     }
   }

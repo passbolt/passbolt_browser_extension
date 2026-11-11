@@ -13,19 +13,22 @@
  */
 import OpenTrustedDomainTabController from "./openTrustedDomainTabController";
 import OpenTrustedDomainTabService from "../../service/ui/openTrustedDomainTabService";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 
 beforeEach(() => {
   jest.clearAllMocks();
 });
 
 describe("OpenTrustedDomainTabController", () => {
+  const account = new AccountEntity(defaultAccountDto());
   describe("::exec", () => {
     it("Should call the service to open the trusted domain in a new tab", async () => {
       expect.assertions(1);
       // mock functions
       jest.spyOn(OpenTrustedDomainTabService.prototype, "openTab").mockImplementation(() => {});
       // process
-      const controller = new OpenTrustedDomainTabController(null, null);
+      const controller = new OpenTrustedDomainTabController(null, null, account);
       await controller.exec();
       // expectations
       expect(OpenTrustedDomainTabService.prototype.openTab).toHaveBeenCalled();
@@ -38,7 +41,7 @@ describe("OpenTrustedDomainTabController", () => {
       // mock functions
       jest.spyOn(OpenTrustedDomainTabService.prototype, "openTab").mockRejectedValue(error);
       // process
-      const controller = new OpenTrustedDomainTabController(null, null);
+      const controller = new OpenTrustedDomainTabController(null, null, null);
       // expectations
       await expect(controller.exec()).rejects.toThrow(error.message);
     });

@@ -21,6 +21,7 @@ import { LocaleEvents } from "../event/localeEvents";
 import BuildApiClientOptionsService from "../service/account/buildApiClientOptionsService";
 import { RememberMeEvents } from "../event/rememberMeEvents";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
+import { AccountEvents } from "../event/accountEvents";
 
 class Auth extends Pagemod {
   /**
@@ -35,7 +36,16 @@ class Auth extends Pagemod {
    * @inheritDoc
    */
   get events() {
-    return [ConfigEvents, UserEvents, KeyringEvents, AuthEvents, SiteSettingsEvents, LocaleEvents, RememberMeEvents];
+    return [
+      ConfigEvents,
+      UserEvents,
+      KeyringEvents,
+      AuthEvents,
+      SiteSettingsEvents,
+      LocaleEvents,
+      RememberMeEvents,
+      AccountEvents,
+    ];
   }
 
   /**

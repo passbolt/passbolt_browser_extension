@@ -12,9 +12,7 @@
  * @since         3.6.0
  */
 import AbstractAccountEntity from "../../model/entity/account/abstractAccountEntity";
-import AwaitLock from "await-lock";
-
-const lock = new AwaitLock();
+import AccountEntity from "../../model/entity/account/accountEntity";
 
 const ACCOUNTS_LOCAL_STORAGE_KEY = "accounts";
 
@@ -49,39 +47,47 @@ class AccountLocalStorage {
    */
   static async add(accountEntity) {
     if (!(accountEntity instanceof AbstractAccountEntity)) {
-      throw new TypeError("ResourceLocalStorage::add expects an AccountEntity");
+      throw new TypeError("AccountLocalStorage::add expects an AccountEntity");
     }
 
-    await lock.acquireAsync();
-    try {
+    await navigator.locks.request(ACCOUNTS_LOCAL_STORAGE_KEY, async () => {
       const accounts = await AccountLocalStorage.get();
       accounts.push(accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
       await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: accounts });
-      lock.release();
-    } catch (error) {
-      lock.release();
-      throw error;
-    }
+    });
   }
 
   /**
-   * Delete an account in the local storage.
+   * Add an active account in the local storage
+   * @param {AbstractAccountEntity} accountEntity
+   */
+  static async addActiveAccount(accountEntity) {
+    if (!(accountEntity instanceof AccountEntity)) {
+      throw new TypeError("AccountLocalStorage::addActiveAccount expects an AccountEntity");
+    }
+
+    await navigator.locks.request(ACCOUNTS_LOCAL_STORAGE_KEY, async () => {
+      const accounts = await AccountLocalStorage.get();
+      // Accounts filtered to remove all type Account to keep only one active account (TODO: should be remove when multi-Account)
+      const filteredAccounts = accounts.filter((item) => item.type !== AccountEntity.TYPE_ACCOUNT);
+      filteredAccounts.push(accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+      await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: filteredAccounts });
+    });
+  }
+
+  /**
+   * Delete an account in the local storage by user id and type.
    * @param {string} userId The account user id
    * @param {string} type The account type
    */
   static async deleteByUserIdAndType(userId, type) {
-    await lock.acquireAsync();
-    try {
+    await navigator.locks.request(ACCOUNTS_LOCAL_STORAGE_KEY, async () => {
       const accounts = await AccountLocalStorage.get();
       if (accounts) {
         const filteredAccounts = accounts.filter((item) => item.user_id !== userId || item.type !== type);
         await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: filteredAccounts });
       }
-      lock.release();
-    } catch (error) {
-      lock.release();
-      throw error;
-    }
+    });
   }
 
   /*

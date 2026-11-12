@@ -15,6 +15,8 @@ import { v4 as uuidv4 } from "uuid";
 import AccountLocalStorage from "./accountLocalStorage";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import AccountEntity from "../../model/entity/account/accountEntity";
+import AccountAccountRecoveryEntity from "../../model/entity/account/accountAccountRecoveryEntity";
+import { defaultAccountAccountRecoveryDto } from "../../model/entity/account/accountAccountRecoveryEntity.test.data";
 
 describe("AccountLocalStorage", () => {
   describe("AccountLocalStorage::get", () => {
@@ -115,6 +117,72 @@ describe("AccountLocalStorage", () => {
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accounts).toHaveLength(sampleSize);
       expect(accounts).toEqual(accountsToAdd);
+    });
+  });
+
+  describe("AccountLocalStorage::addActiveAccount", () => {
+    it("Should add an account type Account in the local storage", async () => {
+      expect.assertions(2);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
+      expect(accounts).toHaveLength(1);
+      expect(accounts[0]).toEqual(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
+    });
+
+    it("Should not add an account if the type is not Account in the local storage", async () => {
+      expect.assertions(1);
+      const account = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
+      expect(AccountLocalStorage.addActiveAccount(account)).rejects.toThrow(TypeError);
+    });
+
+    /**
+     * Async test function to add an account in the local storage.
+     * It will be useful to test concurrency access/
+     * @param {AccountEntity} account The account to add.
+     * @returns {Promise<void>}
+     */
+    const addFn = async (account) => {
+      let resolver;
+      const promise = new Promise((resolve) => (resolver = resolve));
+      await AccountLocalStorage.addActiveAccount(account);
+      resolver();
+      return promise;
+    };
+
+    it("Should run in sequence", async () => {
+      const sampleSize = 500;
+      const accountsToAdd = [];
+
+      expect.assertions(3);
+      for (let i = 0; i < sampleSize; i++) {
+        const account = new AccountEntity(defaultAccountDto());
+        accountsToAdd.push(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
+        await addFn(account);
+      }
+      const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
+      expect(accountsToAdd).toHaveLength(sampleSize);
+      expect(accounts).toHaveLength(1);
+      expect(accounts).toEqual([accountsToAdd[499]]);
+    });
+
+    it("Should run in concurrency", async () => {
+      const sampleSize = 500;
+      const promises = [];
+      const accountsToAdd = [];
+
+      expect.assertions(2);
+      await browser.storage.local.set({ [AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]: [] });
+      for (let i = 0; i < sampleSize; i++) {
+        const account = new AccountEntity(defaultAccountDto());
+        accountsToAdd.push(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
+        promises.push(addFn(account));
+      }
+
+      await Promise.all(promises);
+      const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
+      expect(accountsToAdd).toHaveLength(sampleSize);
+      expect(accounts).toHaveLength(1);
     });
   });
 

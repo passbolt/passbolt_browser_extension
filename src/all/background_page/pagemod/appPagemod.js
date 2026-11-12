@@ -112,7 +112,7 @@ class App extends Pagemod {
       }
 
       // Init the application.
-      const appInitController = new AppInitController();
+      const appInitController = new AppInitController(account, apiClientOptions);
       await appInitController.main();
 
       /*

@@ -17,7 +17,9 @@ import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/Pass
 import { mockApiResponse, mockApiResponseError } from "../../../../../test/mocks/mockApiResponse";
 import UpdateThemeService from "./updateThemeService";
 import ChangeThemeEntity from "../../model/entity/theme/change/ChangeThemeEntity";
-import { Config } from "../../model/config";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import ThemeLocalStorage from "../local_storage/themeLocalStorage";
 import { accountSettingsService_midgarThemeDto } from "../api/accountSettings/accountSettingsService.test.data";
 
 beforeEach(() => {
@@ -26,40 +28,42 @@ beforeEach(() => {
 });
 
 describe("UpdateThemeService", () => {
-  let service;
+  let service, themeLocalStorage;
 
-  beforeEach(() => {
-    service = new UpdateThemeService(defaultApiClientOptions());
-    jest.spyOn(Config, "write");
+  beforeEach(async () => {
+    const account = new AccountEntity(defaultAccountDto());
+    service = new UpdateThemeService(account, defaultApiClientOptions());
+    themeLocalStorage = new ThemeLocalStorage(account);
+    // flush account related storage before each.
+    await themeLocalStorage.flush();
   });
 
   describe("::update", () => {
-    it("should write the local config only after the API call succeeds.", async () => {
-      expect.assertions(3);
-      fetch.doMockOnceIf(/account\/settings\/themes\.json/, () => {
-        expect(Config.write).not.toHaveBeenCalled();
+    it("should write the local storage only after the API call succeeds.", async () => {
+      expect.assertions(2);
+      fetch.doMockOnceIf(/account\/settings\/themes\.json/, async () => {
+        expect(await themeLocalStorage.getData()).toBeUndefined();
         return mockApiResponse(accountSettingsService_midgarThemeDto());
       });
 
       await service.update(new ChangeThemeEntity({ name: "midgar" }));
 
-      expect(Config.write).toHaveBeenCalledTimes(1);
-      expect(Config.write).toHaveBeenCalledWith("user.settings.theme", "midgar");
+      expect(await themeLocalStorage.getData()).toEqual({ name: "midgar" });
     });
 
-    it("should leave the local config untouched when the API call fails.", async () => {
+    it("should leave the local storage untouched when the API call fails.", async () => {
       expect.assertions(2);
       fetch.doMockOnceIf(/account\/settings\/themes\.json/, () => mockApiResponseError(500, "Something went wrong!"));
 
       await expect(service.update(new ChangeThemeEntity({ name: "midgar" }))).rejects.toThrow(PassboltApiFetchError);
-      expect(Config.write).not.toHaveBeenCalled();
+      expect(await themeLocalStorage.getData()).toBeUndefined();
     });
 
-    it("should reject a parameter that is not a ChangeThemeEntity without writing the local config.", async () => {
+    it("should reject a parameter that is not a ChangeThemeEntity without writing the local storage.", async () => {
       expect.assertions(2);
 
       await expect(service.update({ name: "midgar" })).rejects.toThrow(TypeError);
-      expect(Config.write).not.toHaveBeenCalled();
+      expect(await themeLocalStorage.getData()).toBeUndefined();
     });
   });
 });

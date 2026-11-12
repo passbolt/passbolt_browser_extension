@@ -30,6 +30,16 @@ class AccountLocalStorage {
   }
 
   /**
+   * Get the active accounts stored in the local storage.
+   * @return {Promise<object>} account dto object with type Account.
+   */
+  static async getActiveAccount() {
+    const accounts = await AccountLocalStorage.get();
+    // Return first type Account as active account (TODO: should be updated when multi-Account)
+    return accounts.find((item) => item.type === AccountEntity.TYPE_ACCOUNT);
+  }
+
+  /**
    * Get an account from the local storage by user_id
    *
    * @param {string} userId The user id

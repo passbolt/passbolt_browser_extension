@@ -35,6 +35,22 @@ describe("AccountLocalStorage", () => {
     });
   });
 
+  describe("AccountLocalStorage::getActiveAccount", () => {
+    it("Should return undefined if nothing stored in the storage", async () => {
+      expect.assertions(1);
+      const result = await AccountLocalStorage.getActiveAccount();
+      expect(result).toBeUndefined();
+    });
+
+    it("Should return content stored in the local storage", async () => {
+      const accounts = [defaultAccountDto(), defaultAccountAccountRecoveryDto()];
+      browser.storage.local.set({ [AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]: accounts });
+      expect.assertions(1);
+      const result = await AccountLocalStorage.getActiveAccount();
+      expect(result).toEqual(accounts[0]);
+    });
+  });
+
   describe("AccountLocalStorage::getAccountByUserIdAndType", () => {
     it("Should return the target account stored in the local storage", async () => {
       const targetAccount = defaultAccountDto();

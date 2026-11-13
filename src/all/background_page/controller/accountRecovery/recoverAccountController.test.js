@@ -35,6 +35,8 @@ import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/sit
 import GetOrFindSiteSettingsService from "../../service/siteSettings/getOrFindSiteSettingsService";
 import AccountTemporarySessionStorageService from "../../service/sessionStorage/accountTemporarySessionStorageService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
 import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 beforeEach(() => {
@@ -82,16 +84,16 @@ describe("RecoverAccountController", () => {
       const controller = new RecoverAccountController({ port: { _port: { name: "test" } } }, null, apiClientOptions);
       await controller.exec(passphrase);
 
-      expect.assertions(11);
+      expect.assertions(7);
 
-      // The user account should have been configured (legacy).
-      const user = User.getInstance().get();
-      expect(user.id).toStrictEqual(accountRecovery.userId);
-      expect(user.username).toStrictEqual(accountRecovery.username);
-      expect(user.firstname).toStrictEqual(accountRecovery.firstName);
-      expect(user.lastname).toStrictEqual(accountRecovery.lastName);
-      expect(user.settings.domain).toStrictEqual(accountRecovery.domain);
-      expect(user.settings.securityToken).toStrictEqual(accountRecovery.securityToken.toDto());
+      // The user account should have been configured in account no storage and not in legacy storage.
+      const expectedAccount = new AccountEntity(
+        accountRecovery.toDto(AccountAccountRecoveryEntity.ALL_CONTAIN_OPTIONS),
+      );
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
+        expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      );
+      expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       // The keyring should contain the user recovered key.
       const keyring = new Keyring();
@@ -200,7 +202,7 @@ describe("RecoverAccountController", () => {
 
       expect.assertions(3);
       await expect(promise).rejects.toThrow("Unable to reach the server, an unexpected error occurred");
-      expect(() => User.getInstance().get()).toThrow("The user is not set");
+      expect(await AccountLocalStorage.getActiveAccount()).toBeUndefined();
       expect(FlushAllOfflineOPFSStoreService.exec).not.toHaveBeenCalled();
     });
 

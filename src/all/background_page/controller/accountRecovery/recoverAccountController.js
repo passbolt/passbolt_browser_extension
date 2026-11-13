@@ -17,7 +17,6 @@ import DecryptMessageService from "../../service/crypto/decryptMessageService";
 import AccountRecoveryModel from "../../model/accountRecovery/accountRecoveryModel";
 import DecryptPrivateKeyService from "../../service/crypto/decryptPrivateKeyService";
 import EncryptPrivateKeyService from "../../service/crypto/encryptPrivateKeyService";
-import AccountModel from "../../model/account/accountModel";
 import SetupModel from "../../model/setup/setupModel";
 import DecryptResponseDataService from "../../service/accountRecovery/decryptResponseDataService";
 import AccountAccountRecoveryEntity from "../../model/entity/account/accountAccountRecoveryEntity";
@@ -27,6 +26,7 @@ import SsoDataStorage from "../../service/indexedDB_storage/ssoDataStorage";
 import AccountTemporarySessionStorageService from "../../service/sessionStorage/accountTemporarySessionStorageService";
 import FindAccountTemporaryService from "../../service/account/findAccountTemporaryService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import AddAccountService from "../../service/account/addAccountService";
 import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 class RecoverAccountController {
@@ -41,7 +41,7 @@ class RecoverAccountController {
     this.requestId = requestId;
     this.accountRecoveryModel = new AccountRecoveryModel(apiClientOptions);
     this.setupModel = new SetupModel(apiClientOptions);
-    this.accountModel = new AccountModel(apiClientOptions);
+    this.addAccountService = new AddAccountService();
     this.apiClientOptions = apiClientOptions;
     // The temporary account stored in the session storage
     this.temporaryAccount = null;
@@ -182,7 +182,7 @@ class RecoverAccountController {
     const account = new AccountEntity(accountAccountRecovery.toDto(AccountAccountRecoveryEntity.ALL_CONTAIN_OPTIONS));
     // Remove the offline data any previously installed account left on the browser profile.
     await FlushAllOfflineOPFSStoreService.exec();
-    await this.accountModel.add(account);
+    await this.addAccountService.addAccountAndImportKeyring(account);
 
     // For Edge to avoid a double click on the QA icon when the account is set
     ToolbarService.setQuickaccessPopup();

@@ -23,6 +23,8 @@ import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import Keyring from "../../model/keyring";
 import AccountTemporarySessionStorageService from "../../service/sessionStorage/accountTemporarySessionStorageService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
 import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 // Reset the modules before each test.
@@ -47,15 +49,14 @@ describe("CompleteRecoverController", () => {
       // Mock API complete request.
       fetch.doMockOnce(() => mockApiResponse());
 
-      expect.assertions(11);
+      expect.assertions(7);
       await controller.exec();
-      const user = User.getInstance().get();
-      expect(user.id).toStrictEqual(account.userId);
-      expect(user.username).toStrictEqual(account.username);
-      expect(user.firstname).toStrictEqual(account.firstName);
-      expect(user.lastname).toStrictEqual(account.lastName);
-      expect(user.settings.domain).toStrictEqual(account.domain);
-      expect(user.settings.securityToken).toStrictEqual(account.securityToken.toDto());
+      // The user account should have been configured in account no storage and not in legacy storage.
+      const expectedAccount = new AccountEntity(account.toDto(AccountRecoverEntity.ALL_CONTAIN_OPTIONS));
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
+        expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      );
+      expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       const keyring = new Keyring();
       const keyringPrivateKey = await OpenpgpAssertion.readKeyOrFail(keyring.findPrivate().armoredKey);
@@ -91,7 +92,7 @@ describe("CompleteRecoverController", () => {
 
       expect.assertions(3);
       await expect(promise).rejects.toThrow();
-      expect(() => User.getInstance().get()).toThrow("The user is not set");
+      expect(await AccountLocalStorage.getActiveAccount()).toBeUndefined();
       expect(FlushAllOfflineOPFSStoreService.exec).not.toHaveBeenCalled();
     });
   });

@@ -18,6 +18,7 @@ import InformCallToActionPagemod from "../../pagemod/informCallToActionPagemod";
 import WorkerService from "../worker/workerService";
 import SiteSettingsRuntimeCache from "../siteSettings/siteSettingsRuntimeCache";
 import FindAndUpdateActiveSessionSessionStorageService from "../activeSession/findAndUpdateActiveSessionSessionStorageService";
+import PasswordDraftsSessionStorageService from "../sessionStorage/passwordDraftsSessionStorageService";
 
 class PostLoginService {
   /**
@@ -29,6 +30,8 @@ class PostLoginService {
   static async exec(account, apiClientOptions) {
     // Clear the in-memory site settings cache so the next authenticated read refetches.
     SiteSettingsRuntimeCache.flushAll();
+    // A password draft never outlives a sign-in: it could belong to another account.
+    await PasswordDraftsSessionStorageService.flush();
     // Record the online login transition (is_authenticated + login date) on the active session.
     const findAndUpdateActiveSessionSessionStorageService = new FindAndUpdateActiveSessionSessionStorageService(
       account,

@@ -27,6 +27,7 @@ import resourceInProgressCacheService from "../cache/resourceInProgressCache.ser
 import OnExtensionUpdateAvailableService from "../extension/onExtensionUpdateAvailableService";
 import toolbarService from "../toolbar/toolbarService";
 import CopyToClipboardService from "../clipboard/copyToClipboardService";
+import PasswordDraftsSessionStorageService from "../sessionStorage/passwordDraftsSessionStorageService";
 
 describe("PostLogoutService", () => {
   beforeEach(() => {
@@ -108,9 +109,10 @@ describe("PostLogoutService", () => {
     });
 
     it("Should call all services that needs to run processes on logout", async () => {
-      expect.assertions(6);
+      expect.assertions(7);
       jest.spyOn(PortManager, "isPortExist").mockImplementation(() => false);
       jest.spyOn(LocalStorageService, "flush");
+      jest.spyOn(PasswordDraftsSessionStorageService, "flush");
       jest.spyOn(toolbarService, "handleUserLoggedOut");
       jest.spyOn(StartLoopAuthSessionCheckService, "clearAlarm");
       jest.spyOn(CopyToClipboardService.prototype, "flushTemporaryContentIfAny");
@@ -120,6 +122,7 @@ describe("PostLogoutService", () => {
       await PostLogoutService.exec();
 
       expect(LocalStorageService.flush).toHaveBeenCalledTimes(1);
+      expect(PasswordDraftsSessionStorageService.flush).toHaveBeenCalledTimes(1);
       expect(toolbarService.handleUserLoggedOut).toHaveBeenCalledTimes(1);
       expect(StartLoopAuthSessionCheckService.clearAlarm).toHaveBeenCalledTimes(1);
       expect(resourceInProgressCacheService.reset).toHaveBeenCalledTimes(1);

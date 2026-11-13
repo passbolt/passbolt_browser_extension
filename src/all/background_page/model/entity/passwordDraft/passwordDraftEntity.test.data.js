@@ -20,7 +20,7 @@ export const defaultPasswordDraftDto = (data = {}) => ({
   username: "",
   armored_password:
     "-----BEGIN PGP MESSAGE-----\n\nwcFMA9FTFjWeSbtEAQ//VSqqOOI6k4fKpaoyV+5meMIkMQ5xjBDigtwMA9gt\ngOsGFf0DYcZc/TtQY1i/BVg=\n=Ar7O\n-----END PGP MESSAGE-----",
-  password_digest: "5e884898da28047151d0e56f8dc6292773603d0d6aabbdd62a11ef721d1542d8",
+  password_digest: "a".repeat(128),
   created_at: new Date().toISOString(),
   ...data,
 });

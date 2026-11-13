@@ -53,10 +53,10 @@ describe("PasswordDraftEntity", () => {
     });
 
     it("validates password_digest property", () => {
-      const successScenarios = [{ scenario: "a SHA-256 hex digest", value: "a".repeat(64) }];
+      const successScenarios = [{ scenario: "a SHA-512 hex digest", value: "a".repeat(128) }];
       const failScenarios = [
-        { scenario: "a too short digest", value: "a".repeat(63) },
-        { scenario: "a non hex digest", value: "z".repeat(64) },
+        { scenario: "a too short digest", value: "a".repeat(127) },
+        { scenario: "a non hex digest", value: "z".repeat(128) },
       ];
       assertEntityProperty.assert(PasswordDraftEntity, "password_digest", successScenarios, failScenarios, "pattern");
       assertEntityProperty.required(PasswordDraftEntity, "password_digest");

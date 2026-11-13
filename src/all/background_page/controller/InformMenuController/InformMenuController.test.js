@@ -461,7 +461,11 @@ describe("InformMenuController", () => {
 
       await controller.fillPassword(requestId, "my-password");
 
-      expect(PasswordDraftsService.prototype.create).toHaveBeenCalledWith(worker.tab, "my-password", "ada@passbolt.com");
+      expect(PasswordDraftsService.prototype.create).toHaveBeenCalledWith(
+        worker.tab,
+        "my-password",
+        "ada@passbolt.com",
+      );
     });
 
     it("Should fill the password even if the draft cannot be created", async () => {

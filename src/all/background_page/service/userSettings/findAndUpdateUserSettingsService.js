@@ -44,12 +44,20 @@ export default class FindAndUpdateUserSettingsService {
 
     const localeDto = userSettingsDto.find((userSettingDto) => userSettingDto.property === "locale");
     if (localeDto) {
-      await this.localeLocalStorage.setData(new LocaleEntity({ locale: localeDto.value }));
+      try {
+        await this.localeLocalStorage.setData(new LocaleEntity({ locale: localeDto.value }));
+      } catch (error) {
+        console.error(error);
+      }
     }
 
     const themeDto = userSettingsDto.find((userSettingDto) => userSettingDto.property === "theme");
     if (themeDto) {
-      await this.themeLocalStorage.setData(new ChangeThemeEntity({ name: themeDto.value }));
+      try {
+        await this.themeLocalStorage.setData(new ChangeThemeEntity({ name: themeDto.value }));
+      } catch (error) {
+        console.error(error);
+      }
     }
   }
 }

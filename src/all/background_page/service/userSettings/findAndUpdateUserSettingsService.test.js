@@ -26,6 +26,8 @@ import {
 } from "../api/accountSettings/accountSettingsService.test.data";
 import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/PassboltApiFetchError";
 import ChangeThemeEntity from "../../model/entity/theme/change/ChangeThemeEntity";
+import LocaleEntity from "../../model/entity/locale/localeEntity";
+import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 
 beforeEach(() => {
   enableFetchMocks();
@@ -74,6 +76,33 @@ describe("FindAndUpdateUserSettingsService", () => {
       await expect(service.findAndUpdate()).rejects.toThrow(PassboltApiFetchError);
       expect(await localeLocalStorage.getData()).toBeUndefined();
       expect(await themeLocalStorage.getData()).toBeUndefined();
+    });
+    it("stores the theme and keeps the previous locale if the locale returned by the API is invalid", async () => {
+      expect.assertions(3);
+      await localeLocalStorage.setData(new LocaleEntity({ locale: "fr-FR" }));
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      const dtos = [accountSettingsService_localeDto({ value: "en" }), accountSettingsService_midgarThemeDto()];
+      fetch.doMockOnceIf(/account\/settings\.json/, () => mockApiResponse(dtos));
+
+      await service.findAndUpdate();
+
+      expect(await localeLocalStorage.getData()).toEqual({ locale: "fr-FR" });
+      expect(await themeLocalStorage.getData()).toEqual({ name: "midgar" });
+      expect(console.error).toHaveBeenCalledWith(expect.any(EntityValidationError));
+    });
+
+    it("stores the locale and keeps the previous theme if the themereturned by the API is invalid", async () => {
+      expect.assertions(3);
+      await themeLocalStorage.setData(new ChangeThemeEntity({ name: "solarized_dark" }));
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      const dtos = [accountSettingsService_localeDto(), accountSettingsService_midgarThemeDto({ value: "." })];
+      fetch.doMockOnceIf(/account\/settings\.json/, () => mockApiResponse(dtos));
+
+      await service.findAndUpdate();
+
+      expect(await localeLocalStorage.getData()).toEqual({ locale: "en-UK" });
+      expect(await themeLocalStorage.getData()).toEqual({ name: "solarized_dark" });
+      expect(console.error).toHaveBeenCalledWith(expect.any(EntityValidationError));
     });
   });
 });

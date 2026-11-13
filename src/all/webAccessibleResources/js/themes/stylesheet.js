@@ -12,7 +12,15 @@
  * @since         2.12.0
  */
 
+import { generateAccountId } from "../../../background_page/utils/accountId";
+
 (function () {
+  /**
+   * The local storage keys, keep them in sync with ThemeLocalStorage and the legacy storage (sdk/storage.js).
+   */
+  const THEME_LOCAL_STORAGE_KEY = "theme";
+  const LEGACY_LOCAL_STORAGE_KEY = "_passbolt_data";
+
   class Stylesheet {
     constructor() {
       this.bindCallbacks();
@@ -31,8 +39,9 @@
      * Initialise to get the theme from local storage or OS preference
      */
     async init() {
-      if (await this.isThemeDefined()) {
-        this.theme = await this.getThemeFromLocalStorage();
+      const theme = await this.getThemeFromLocalStorage();
+      if (theme) {
+        this.theme = theme;
       } else {
         this.mediaQueryPreferColor = window.matchMedia("(prefers-color-scheme: dark)");
         this.setThemeFromOsPreference(this.mediaQueryPreferColor);
@@ -80,41 +89,71 @@
      * Handle storage change to update the theme
      * @param changes The change from the local storage
      */
-    handleStorageChange(changes) {
-      if (changes._passbolt_data && changes._passbolt_data.newValue.config) {
-        const config = changes._passbolt_data.newValue.config;
-        if (
-          config &&
-          this.theme !== config["user.settings.theme"] &&
-          this.isValidTheme(config["user.settings.theme"])
-        ) {
-          this.theme = config["user.settings.theme"];
-          this.updateStylesWithUserPreferences();
-          this.mediaQueryPreferColor?.removeEventListener("change", this.setThemeFromOsPreference);
-        }
+    async handleStorageChange(changes) {
+      const isThemeChange =
+        changes[LEGACY_LOCAL_STORAGE_KEY] || (this.themeStorageKey && changes[this.themeStorageKey]);
+      if (!isThemeChange) {
+        return;
+      }
+      const theme = await this.getThemeFromLocalStorage();
+      if (theme && this.theme !== theme) {
+        this.theme = theme;
+        this.updateStylesWithUserPreferences();
+        this.mediaQueryPreferColor?.removeEventListener("change", this.setThemeFromOsPreference);
       }
     }
 
     /**
      * Get the local storage
-     * @returns {Promise<unknown>}
+     * @param {Array<string>} keys The keys to get
+     * @returns {Promise<object>}
      */
-    async getLocalStorage() {
+    async getLocalStorage(keys) {
       return new Promise((resolve) => {
-        chrome.storage.local.get(["_passbolt_data"], (result) => resolve(result));
+        chrome.storage.local.get(keys, (result) => resolve(result));
       });
     }
 
     /**
-     * Get the theme from the local storage
-     * @returns {Promise<string>}
+     * Get the theme from the local storage, or fallback on the legacy config theme.
+     * @returns {Promise<string|null>} null if no valid theme is defined
      */
     async getThemeFromLocalStorage() {
-      const storageData = await this.getLocalStorage();
-      const {
-        _passbolt_data: { config },
-      } = storageData;
-      return config["user.settings.theme"];
+      const { [LEGACY_LOCAL_STORAGE_KEY]: legacyData } = await this.getLocalStorage([LEGACY_LOCAL_STORAGE_KEY]);
+      const config = legacyData?.config;
+      const accountId = this.getActiveAccountId(config);
+      this.themeStorageKey = accountId ? `${THEME_LOCAL_STORAGE_KEY}-${accountId}` : null;
+
+      if (this.themeStorageKey) {
+        const themeStorageData = await this.getLocalStorage([this.themeStorageKey]);
+        const theme = themeStorageData[this.themeStorageKey]?.name;
+        if (this.isValidTheme(theme)) {
+          return theme;
+        }
+      }
+
+      // TODO: Should be removed with the legacy storage, the theme is only written in the theme local storage now.
+      const legacyTheme = config?.["user.settings.theme"];
+      return this.isValidTheme(legacyTheme) ? legacyTheme : null;
+    }
+
+    /**
+     * Get the active account id from the legacy config.
+     * Keep it in sync with GetActiveAccountService, it cannot be imported here as it would bundle openpgp.
+     * @param {object} [config] The legacy config
+     * @returns {string|null} null if no account is configured
+     */
+    getActiveAccountId(config) {
+      /*
+       * TODO: Should follow the GetActiveAccountService migration of the account to the accounts local storage:
+       * - When the account is migrated: read the domain and user_id of the "Account" type entry of the "accounts" local
+       *   storage first, fallback on this legacy config, and watch "accounts" in handleStorageChange.
+       * - When the legacy storage is removed: read the account only from "accounts", remove the legacy config reads
+       *   (account and theme fallback), and stop watching LEGACY_LOCAL_STORAGE_KEY in handleStorageChange.
+       */
+      const domain = config?.["user.settings.trustedDomain"];
+      const userId = config?.["user.id"];
+      return domain && userId ? generateAccountId(domain, userId) : null;
     }
 
     /**
@@ -124,23 +163,6 @@
     setThemeFromOsPreference(mediaQueryPreferColor) {
       this.theme = mediaQueryPreferColor.matches ? "midgar" : "default";
       this.updateStylesWithUserPreferences();
-    }
-
-    /**
-     * Is theme defined
-     * @returns {Promise<boolean>}
-     */
-    async isThemeDefined() {
-      const storageData = await this.getLocalStorage();
-      if (!storageData || !storageData._passbolt_data) {
-        return false;
-      }
-
-      const {
-        _passbolt_data: { config },
-      } = storageData;
-      const keyExists = config && "user.settings.theme" in config;
-      return keyExists && this.isValidTheme(config["user.settings.theme"]);
     }
 
     /**

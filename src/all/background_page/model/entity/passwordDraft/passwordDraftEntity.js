@@ -46,7 +46,7 @@ class PasswordDraftEntity extends EntityV2 {
         },
         password_digest: {
           type: "string",
-          pattern: /^[a-f0-9]{64}$/,
+          pattern: /^[a-f0-9]{128}$/,
         },
         created_at: {
           type: "string",

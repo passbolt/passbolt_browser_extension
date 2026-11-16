@@ -55,12 +55,4 @@ describe("BrowserExtensionIconService", () => {
       expect(browser.action.setIcon).toHaveBeenCalledWith({ path: { 32: `${ICONS_PATH}/icon-32.png` } });
     });
   });
-
-  describe("BrowserExtensionIconService::setSuggestedResourcesCount", () => {
-    it("displays the count of suggested resources without the draft indicator", () => {
-      expect.assertions(1);
-      BrowserExtensionIconService.setSuggestedResourcesCount(2);
-      expect(browser.action.setIcon).toHaveBeenCalledWith({ path: { 32: `${ICONS_PATH}/icon-32-badge-2.png` } });
-    });
-  });
 });

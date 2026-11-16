@@ -42,14 +42,6 @@ function deactivate() {
 }
 
 /**
- * Set the count of resources to suggest on the browser extension icon
- * @param count The count to display
- */
-function setSuggestedResourcesCount(count) {
-  setIndicator({ suggestedResourcesCount: count, hasPasswordDraft: false });
-}
-
-/**
  * Set the browser extension icon indicator.
  * A password draft waiting to be saved takes precedence over the count of resources to suggest.
  * @param {object} indicator
@@ -71,6 +63,5 @@ function setIndicator({ suggestedResourcesCount, hasPasswordDraft }) {
 export const BrowserExtensionIconService = {
   activate: activate,
   deactivate: deactivate,
-  setSuggestedResourcesCount: setSuggestedResourcesCount,
   setIndicator: setIndicator,
 };

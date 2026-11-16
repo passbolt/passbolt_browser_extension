@@ -19,6 +19,7 @@ import OpenWebsiteGettingStartedPageService from "../ui/openWebsiteGettingStarte
 import OpenTrustedDomainTabService from "../ui/openTrustedDomainTabService";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 import GetOrFindOfflineResourcesService from "../resource/getOrFindOfflineResourcesService";
+import PasswordDraftsService from "../passwordDraft/passwordDraftsService";
 
 export const QUICKACCESS_POPUP_URL = "webAccessibleResources/quickaccess.html?passbolt=quickaccess";
 
@@ -75,7 +76,7 @@ class ToolbarService {
    */
   async handleUserLoggedIn() {
     BrowserExtensionIconService.activate();
-    await this.updateSuggestedResourcesBadge();
+    await this.updateIndicator();
   }
 
   /**
@@ -95,7 +96,7 @@ class ToolbarService {
    */
   async handleSuggestedResourcesOnUpdatedTab(tabId, changeInfo) {
     if (changeInfo.url) {
-      await this.updateSuggestedResourcesBadge();
+      await this.updateIndicator();
     }
   }
 
@@ -104,7 +105,7 @@ class ToolbarService {
    * @return {Promise<void>}
    */
   async handleSuggestedResourcesOnActivatedTab() {
-    await this.updateSuggestedResourcesBadge();
+    await this.updateIndicator();
   }
 
   /**
@@ -115,9 +116,9 @@ class ToolbarService {
   async handleSuggestedResourcesOnFocusedWindow(windowId) {
     if (windowId === browser.windows.WINDOW_ID_NONE) {
       // If no window selected, reset the suggested resources badge.
-      await this.resetSuggestedResourcesBadge();
+      await this.resetIndicator();
     } else {
-      await this.updateSuggestedResourcesBadge();
+      await this.updateIndicator();
     }
   }
 
@@ -169,14 +170,14 @@ class ToolbarService {
    */
   async refreshIndicator() {
     this.tabUrl = null;
-    await this.updateSuggestedResourcesBadge();
+    await this.updateIndicator();
   }
 
   /**
-   * Reset the suggested resources badge
+   * Reset the indicator
    * @private
    */
-  async resetSuggestedResourcesBadge() {
+  async resetIndicator() {
     this.tabUrl = null;
     try {
       // Should do nothing if the user is not authenticated
@@ -187,7 +188,7 @@ class ToolbarService {
         // Do nothing if the user is not authenticated
         return;
       }
-      BrowserExtensionIconService.setSuggestedResourcesCount(0);
+      BrowserExtensionIconService.setIndicator({ suggestedResourcesCount: 0, hasPasswordDraft: false });
     } catch (error) {
       // Error happens only if account is not valid
       console.error(error);
@@ -195,10 +196,10 @@ class ToolbarService {
   }
 
   /**
-   * Update the suggested resources badge given the current tab
+   * Update the indicator given the current tab: the suggested resources count and the password draft indicator
    * @private
    */
-  async updateSuggestedResourcesBadge() {
+  async updateIndicator() {
     try {
       const account = await GetActiveAccountService.get();
       const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
@@ -217,8 +218,9 @@ class ToolbarService {
 
       const tabUrl = currentTab?.url;
       let suggestedResourcesCount = 0;
+      let hasPasswordDraft = false;
 
-      // The toolbar is already displaying the count of suggested resources for the current url.
+      // The toolbar is already displaying the indicator for the current url.
       if (this.tabUrl === tabUrl) {
         return;
       }
@@ -229,13 +231,26 @@ class ToolbarService {
         // Count the resources the quick access "Suggested" section would display for the current tab.
         const resourcesCollection = await this.getOrFindResourcesService.getOrFindSuggestedForQuickAccess(this.tabUrl);
         suggestedResourcesCount = resourcesCollection.length;
+        hasPasswordDraft = await this.hasPasswordDraft(account, this.tabUrl);
       }
 
-      BrowserExtensionIconService.setSuggestedResourcesCount(suggestedResourcesCount);
+      BrowserExtensionIconService.setIndicator({ suggestedResourcesCount, hasPasswordDraft });
     } catch (error) {
       // Error happens only if account is not valid
       console.error(error);
     }
+  }
+
+  /**
+   * Has a password draft waiting to be saved for a page, as autosave would match it.
+   * @param {AccountEntity} account The user account
+   * @param {string} tabUrl The page url
+   * @returns {Promise<boolean>}
+   * @private
+   */
+  async hasPasswordDraft(account, tabUrl) {
+    const passwordDrafts = await new PasswordDraftsService(account).findAllByUrl(tabUrl);
+    return passwordDrafts.length > 0;
   }
 
   /**

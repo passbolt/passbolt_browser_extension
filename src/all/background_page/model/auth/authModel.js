@@ -13,6 +13,7 @@
 import AuthLogoutService from "passbolt-styleguide/src/shared/services/api/auth/AuthLogoutService";
 import PostLogoutService from "../../service/auth/postLogoutService";
 import FindAndUpdateActiveSessionSessionStorageService from "../../service/activeSession/findAndUpdateActiveSessionSessionStorageService";
+import PasswordDraftsSessionStorageService from "../../service/sessionStorage/passwordDraftsSessionStorageService";
 
 class AuthModel {
   /**
@@ -35,6 +36,8 @@ class AuthModel {
    * @returns {Promise<void>}
    */
   async logout() {
+    // Flush the password drafts first, the server logout could fail and skip the post-logout cleanup.
+    await PasswordDraftsSessionStorageService.flush();
     await this.authLogoutService.logout();
     // Mark the active session as signed out, before the post-logout cleanup flushes the storages.
     await this.findAndUpdateActiveSessionSessionStorageService.resetAuthentication();

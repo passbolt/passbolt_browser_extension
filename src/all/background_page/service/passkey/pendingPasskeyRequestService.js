@@ -15,7 +15,7 @@ import { v4 as uuidv4 } from "uuid";
 import { PASSKEY_STEP_ASIDE_ANSWER, PASSKEY_TAKEN_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
 import InformCallToActionPagemod from "../../pagemod/informCallToActionPagemod";
 import InformMenuPagemod from "../../pagemod/informMenuPagemod";
-import { QuickAccessService } from "../ui/quickAccess.service";
+import RequestInQuickAccessService from "../ui/requestInQuickAccessService";
 import WorkerService from "../worker/workerService";
 import PasskeyBridgePortService from "./passkeyBridgePortService";
 
@@ -191,20 +191,12 @@ class PendingPasskeyRequestService {
    * @returns {Promise<Port>} The QuickAccess port.
    * @private
    */
-  static async openQuickAccess(requestType, requestId) {
+  static openQuickAccess(requestType, requestId) {
     const queryParameters = [
       { name: "feature", value: `passkey-${requestType}` },
       { name: "requestId", value: requestId },
     ];
-    if (QuickAccessService.isAttachedModeAvailable()) {
-      const workerId = await QuickAccessService.open(queryParameters);
-      return QuickAccessService.waitForPort(workerId);
-    }
-    const quickAccessWindow = await QuickAccessService.openInDetachedMode(queryParameters);
-    const tabId = quickAccessWindow.tabs[0].id;
-    await WorkerService.waitExists("QuickAccess", tabId);
-    const { port } = await WorkerService.get("QuickAccess", tabId);
-    return port;
+    return RequestInQuickAccessService.open(queryParameters);
   }
 
   /**

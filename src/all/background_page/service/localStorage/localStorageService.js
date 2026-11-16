@@ -44,6 +44,7 @@ import GetActiveAccountService from "../account/getActiveAccountService";
 import MetadataKeyOPFSStorage from "../opfsStorage/metadataKeyOPFSStorage";
 import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
 import OfflineSecretsOPFSStorage from "../opfsStorage/offlineSecretsOPFSStorage";
+import PasskeyVerificationPreferenceLocalStorage from "../local_storage/passkeyVerificationPreferenceLocalStorage";
 
 /**
  * Flush storage data when:
@@ -109,6 +110,7 @@ class LocalStorageService {
       new MetadataKeysSessionStorage(account).flush(),
       new SessionKeysBundlesSessionStorageService(account).flush(),
       new GroupLocalStorage(account).flush(),
+      new PasskeyVerificationPreferenceLocalStorage(account).flush(),
     ];
 
     /*

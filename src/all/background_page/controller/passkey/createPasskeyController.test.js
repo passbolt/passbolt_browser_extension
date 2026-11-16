@@ -23,6 +23,7 @@ import CreatePasskeyResourceService from "../../service/passkey/createPasskeyRes
 import PasskeyAuthenticatorService from "../../service/passkey/passkeyAuthenticatorService";
 import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import GetPassphraseService from "../../service/passphrase/getPassphraseService";
+import PasskeyVerificationModeService from "../../service/passkey/passkeyVerificationModeService";
 import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
 import CreatePasskeyController from "./createPasskeyController";
 
@@ -62,6 +63,7 @@ describe("CreatePasskeyController", () => {
     jest.spyOn(CreatePasskeyResourceService.prototype, "create").mockResolvedValue(registration);
     jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
     jest.spyOn(GetPassphraseService.prototype, "requestPassphrase").mockResolvedValue("entered passphrase");
+    jest.spyOn(PasskeyVerificationModeService.prototype, "getPromptPurpose").mockResolvedValue("verify-organisation");
     jest.spyOn(VerifyOrTrustMetadataKeyService.prototype, "verifyTrustedOrTrustNewMetadataKey").mockResolvedValue();
   });
 
@@ -108,6 +110,15 @@ describe("CreatePasskeyController", () => {
         );
       },
     );
+
+    it("should prompt with the passkey registration variant when the site requires verification", async () => {
+      expect.assertions(1);
+      mockPendingRequest("required");
+      await createController().exec(pendingRequestId);
+      expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
+        passkeyPrompt: { rpId: "example.com", purpose: "verify-organisation", ceremony: "create" },
+      });
+    });
 
     it("should answer InvalidStateError without creating a passkey when the site excludes a passkey of the user", async () => {
       expect.assertions(4);

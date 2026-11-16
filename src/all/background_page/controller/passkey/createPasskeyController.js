@@ -20,6 +20,7 @@ import CreatePasskeyResourceService from "../../service/passkey/createPasskeyRes
 import PasskeyUserVerificationService from "../../service/passkey/passkeyUserVerificationService";
 import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import ProgressService from "../../service/progress/progressService";
+import { PASSKEY_CEREMONY_CREATE } from "passbolt-styleguide/src/shared/constants/passkey.const";
 
 /**
  * Register a passkey for the site once the user chose to save it in QuickAccess, and answer the site.
@@ -34,7 +35,7 @@ class CreatePasskeyController {
   constructor(worker, requestId, apiClientOptions, account) {
     this.worker = worker;
     this.requestId = requestId;
-    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account);
+    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account, apiClientOptions);
     this.verifyOrTrustMetadataKeyService = new VerifyOrTrustMetadataKeyService(worker, account, apiClientOptions);
     const progressService = new ProgressService(worker, i18n.t("Creating resource"));
     this.createPasskeyResourceService = new CreatePasskeyResourceService(account, apiClientOptions, progressService);
@@ -94,6 +95,8 @@ class CreatePasskeyController {
     const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
       this.worker,
       preparedRequest.options.userVerification,
+      preparedRequest.rpId,
+      PASSKEY_CEREMONY_CREATE,
     );
     await this.createPasskeyResourceService.assertNotExcluded(preparedRequest, passphrase);
     await this.verifyOrTrustMetadataKeyService.verifyTrustedOrTrustNewMetadataKey(passphrase);

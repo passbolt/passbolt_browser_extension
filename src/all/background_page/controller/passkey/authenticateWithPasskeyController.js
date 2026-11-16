@@ -19,6 +19,7 @@ import PasskeyUserVerificationService from "../../service/passkey/passkeyUserVer
 import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import ValidatePasskeySecretService from "../../service/passkey/validatePasskeySecretService";
 import WebauthnClientService from "../../service/passkey/webauthnClientService";
+import { PASSKEY_CEREMONY_GET } from "passbolt-styleguide/src/shared/constants/passkey.const";
 
 /**
  * Sign the site in with the passkey the user picked in QuickAccess or the in-form menu, and answer the site.
@@ -33,7 +34,7 @@ class AuthenticateWithPasskeyController {
   constructor(worker, requestId, apiClientOptions, account) {
     this.worker = worker;
     this.requestId = requestId;
-    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account);
+    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account, apiClientOptions);
     this.decryptPasskeySecretService = new DecryptPasskeySecretService(account, apiClientOptions);
   }
 
@@ -104,6 +105,8 @@ class AuthenticateWithPasskeyController {
     const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
       this.worker,
       options.userVerification,
+      rpId,
+      PASSKEY_CEREMONY_GET,
     );
     // The page may have ended the request while the user entered the passphrase: nothing is signed for it.
     PendingPasskeyRequestService.get(pendingRequestId);

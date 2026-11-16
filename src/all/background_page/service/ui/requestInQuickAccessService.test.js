@@ -1,0 +1,93 @@
+/**
+ * Passbolt ~ Open source password manager for teams
+ * Copyright (c) Passbolt SA (https://www.passbolt.com)
+ *
+ * Licensed under GNU Affero General Public License version 3 of the or any later version.
+ * For full copyright and license information, please see the LICENSE.txt
+ * Redistributions of files must retain the above copyright notice.
+ *
+ * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+ * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+ * @link          https://www.passbolt.com Passbolt(tm)
+ * @since         5.18.0
+ */
+import MockPort from "passbolt-styleguide/src/react-extension/test/mock/MockPort";
+import RequestInQuickAccessService from "./requestInQuickAccessService";
+import { QuickAccessService } from "./quickAccess.service";
+import WorkerService from "../worker/workerService";
+import UserAbortsOperationError from "../../error/userAbortsOperationError";
+
+jest.mock("./quickAccess.service");
+
+describe("RequestInQuickAccessService", () => {
+  let port;
+
+  const waitForOpen = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    port = new MockPort();
+    port._port = {
+      onDisconnect: { addListener: (callback) => port.addRequestListener("disconnect", callback) },
+    };
+    jest.spyOn(WorkerService, "waitExists").mockResolvedValue();
+    jest.spyOn(WorkerService, "get").mockResolvedValue({ port });
+    QuickAccessService.isAttachedModeAvailable.mockReturnValue(false);
+    QuickAccessService.openInDetachedMode.mockResolvedValue({ tabs: [{ id: 3 }] });
+  });
+
+  describe("::request", () => {
+    it("opens a detached QuickAccess on the feature and resolves with its answer", async () => {
+      expect.assertions(3);
+      const promise = RequestInQuickAccessService.request("passkey-verification-preference", [
+        { name: "passkeyRpId", value: "example.com" },
+      ]);
+      await waitForOpen();
+      const [queryParameters] = QuickAccessService.openInDetachedMode.mock.calls[0];
+      port.emitListener[queryParameters[1].value]("SUCCESS", "non_strict");
+
+      await expect(promise).resolves.toEqual("non_strict");
+      expect(queryParameters).toStrictEqual([
+        { name: "feature", value: "passkey-verification-preference" },
+        { name: "requestId", value: expect.any(String) },
+        { name: "passkeyRpId", value: "example.com" },
+      ]);
+      expect(WorkerService.get).toHaveBeenCalledWith("QuickAccess", 3);
+    });
+
+    it("opens the attached QuickAccess where available", async () => {
+      expect.assertions(2);
+      QuickAccessService.isAttachedModeAvailable.mockReturnValue(true);
+      QuickAccessService.open.mockResolvedValue("worker-id");
+      QuickAccessService.waitForPort.mockResolvedValue(port);
+
+      const promise = RequestInQuickAccessService.request("request-passphrase");
+      await waitForOpen();
+      const [queryParameters] = QuickAccessService.open.mock.calls[0];
+      port.emitListener[queryParameters[1].value]("SUCCESS", { passphrase: "passphrase" });
+
+      await expect(promise).resolves.toEqual({ passphrase: "passphrase" });
+      expect(QuickAccessService.waitForPort).toHaveBeenCalledWith("worker-id");
+    });
+
+    it("rejects with the answer QuickAccess sends as an error", async () => {
+      expect.assertions(1);
+      const error = new Error("Something went wrong");
+      const promise = RequestInQuickAccessService.request("request-passphrase");
+      await waitForOpen();
+      const [queryParameters] = QuickAccessService.openInDetachedMode.mock.calls[0];
+      port.emitListener[queryParameters[1].value]("ERROR", error);
+
+      await expect(promise).rejects.toBe(error);
+    });
+
+    it("rejects with a UserAbortsOperationError when the user closes QuickAccess", async () => {
+      expect.assertions(1);
+      const promise = RequestInQuickAccessService.request("request-passphrase");
+      await waitForOpen();
+      port.request("disconnect");
+
+      await expect(promise).rejects.toThrow(UserAbortsOperationError);
+    });
+  });
+});

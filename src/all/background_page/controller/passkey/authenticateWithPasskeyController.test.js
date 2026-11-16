@@ -27,6 +27,7 @@ import DecryptPasskeySecretService from "../../service/passkey/decryptPasskeySec
 import PasskeyAuthenticatorService from "../../service/passkey/passkeyAuthenticatorService";
 import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import GetPassphraseService from "../../service/passphrase/getPassphraseService";
+import PasskeyVerificationModeService from "../../service/passkey/passkeyVerificationModeService";
 import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
 import AuthenticateWithPasskeyController from "./authenticateWithPasskeyController";
 
@@ -109,6 +110,7 @@ describe("AuthenticateWithPasskeyController", () => {
     jest.spyOn(PendingPasskeyRequestService, "settle").mockImplementation(() => {});
     jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
     jest.spyOn(GetPassphraseService.prototype, "requestPassphrase").mockResolvedValue("entered passphrase");
+    jest.spyOn(PasskeyVerificationModeService.prototype, "getPromptPurpose").mockResolvedValue("verify-organisation");
     jest.spyOn(PasskeyAuthenticatorService, "getAssertion");
     mockSecret();
   });
@@ -149,7 +151,9 @@ describe("AuthenticateWithPasskeyController", () => {
       expect.assertions(2);
       mockPendingRequest({ userVerification: "required" });
       await createController().exec(pendingRequestId, passkey.id);
-      expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker);
+      expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
+        passkeyPrompt: { rpId: "example.com", purpose: "verify-organisation", ceremony: "get" },
+      });
       expect(PasskeyAuthenticatorService.getAssertion.mock.calls[0][0].userVerified).toStrictEqual(true);
     });
 

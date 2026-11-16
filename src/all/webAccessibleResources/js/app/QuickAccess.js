@@ -38,6 +38,14 @@ async function main() {
   const urlSearchParams = new URLSearchParams(window.location.search);
   const bootstrapFeature = urlSearchParams.get("feature");
   const bootstrapRequestId = urlSearchParams.get("requestId");
+  const passkeyRpId = urlSearchParams.get("passkeyRpId");
+  const bootstrapPasskeyPrompt = passkeyRpId
+    ? {
+        rpId: passkeyRpId,
+        purpose: urlSearchParams.get("passkeyPurpose"),
+        ceremony: urlSearchParams.get("passkeyCeremony"),
+      }
+    : null;
   const openerTabId = urlSearchParams.get("tabId");
   const passwordDraftId = urlSearchParams.get("passwordDraftId");
   const detached = urlSearchParams.get("uiMode") === "detached";
@@ -49,6 +57,7 @@ async function main() {
       storage={storage}
       bootstrapFeature={bootstrapFeature}
       bootstrapRequestId={bootstrapRequestId}
+      bootstrapPasskeyPrompt={bootstrapPasskeyPrompt}
       openerTabId={openerTabId}
       passwordDraftId={passwordDraftId}
       detached={detached}

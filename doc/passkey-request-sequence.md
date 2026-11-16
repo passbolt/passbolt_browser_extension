@@ -81,7 +81,7 @@ else bridge port closed (page abort, navigation, hook timeout)
     Pending-->>Ctrl: {success, result: {action: "step-aside"}} (nobody left to answer)
 else Save (user presence)
     QA->>+Create: passbolt.passkey.create(requestId)
-    Note over Create: passphrase: always prompted for UV required, else the stored one; UV = prompted (never for discouraged)
+    Note over Create: PasskeyUserVerificationService. UV required: org policy, else the user preference (choice screen once);<br/>strict = passkey prompt every time, non strict = stored passphrase or unlock prompt; UV = 1.<br/>Otherwise the stored passphrase, else the usual prompt; UV = prompted (never for discouraged)
     Create->>Svc: assertNotExcluded (metadata credential_id, no secret decrypted)
     Create->>Create: VerifyOrTrustMetadataKeyService
     Create->>Pending: get(requestId) again: the page may have ended the request meanwhile

@@ -67,19 +67,19 @@ browser.alarms.onAlarm.removeListener(GlobalAlarmService.exec);
 browser.alarms.onAlarm.addListener(GlobalAlarmService.exec);
 
 /**
- * Handle suggested resources on toolbar icon
+ * Handle the toolbar icon indicator
  */
-browser.tabs.onUpdated.addListener(ToolbarService.handleSuggestedResourcesOnUpdatedTab);
+browser.tabs.onUpdated.addListener(ToolbarService.handleTabUpdated);
 
 /**
- * Handle suggested resources on toolbar icon
+ * Handle the toolbar icon indicator
  */
-browser.tabs.onActivated.addListener(ToolbarService.handleSuggestedResourcesOnActivatedTab);
+browser.tabs.onActivated.addListener(ToolbarService.handleTabActivated);
 
 /**
- * Handle suggested resources on toolbar icon
+ * Handle the toolbar icon indicator
  */
-browser.windows.onFocusChanged.addListener(ToolbarService.handleSuggestedResourcesOnFocusedWindow);
+browser.windows.onFocusChanged.addListener(ToolbarService.handleWindowFocusChanged);
 
 /**
  * Handle click on the toolbar icon.

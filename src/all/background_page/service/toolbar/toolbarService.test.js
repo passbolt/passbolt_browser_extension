@@ -180,6 +180,29 @@ describe("ToolbarService", () => {
     });
   });
 
+  describe("refreshIndicator", () => {
+    it("Given the tab url did not change, it should refresh the passbolt icon anyway.", async () => {
+      expect.assertions(2);
+      const account = new AccountEntity(defaultAccountDto());
+
+      jest.spyOn(browser.cookies, "get").mockImplementation(() => ({ value: "csrf-token" }));
+      jest.spyOn(browser.tabs, "query").mockImplementation(() => [{ url: "https://www.passbolt.com" }]);
+      jest.spyOn(GetLegacyAccountService, "get").mockImplementation(() => account);
+      jest.spyOn(ResourceLocalStorage, "get").mockImplementation(() => defaultResourceDtosCollection());
+      jest.spyOn(ResourceTypeLocalStorage.prototype, "getData").mockImplementation(() => resourceTypesCollectionDto());
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: true })));
+
+      await toolbarService.handleUserLoggedIn();
+      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      expect(browserExtensionIconServiceSetCountMock).toHaveBeenCalledTimes(1);
+
+      await toolbarService.refreshIndicator();
+      expect(browserExtensionIconServiceSetCountMock).toHaveBeenCalledTimes(2);
+    });
+  });
+
   describe("handleSuggestedResourcesOnActivatedTab", () => {
     it("Given the user activates a tab having suggested resources, it should change the passbolt icon suggested resources count.", async () => {
       expect.assertions(2);

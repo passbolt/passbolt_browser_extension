@@ -22,6 +22,7 @@ import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import PasswordDraftsSessionStorageService from "../sessionStorage/passwordDraftsSessionStorageService";
 import PasswordDraftEntity from "../../model/entity/passwordDraft/passwordDraftEntity";
 import PasswordDraftsCollection from "../../model/entity/passwordDraft/passwordDraftsCollection";
+import toolbarService from "../toolbar/toolbarService";
 
 export const PASSWORD_DRAFTS_MAX_COUNT = 20;
 const PASSWORD_DRAFTS_UPDATE_LOCK = "password-drafts-update";
@@ -253,7 +254,8 @@ class PasswordDraftsService {
   }
 
   /**
-   * Read, change and store the drafts in a single critical section, so concurrent changes are not lost.
+   * Read, change and store the drafts in a single critical section, so concurrent changes are not lost, then refresh
+   * the toolbar indicator. The refresh is not awaited, the caller should not wait for it.
    * The lock is not the storage one: the storage takes it when writing.
    * @param {function(Array<PasswordDraftEntity>): Array<PasswordDraftEntity>|Promise<Array<PasswordDraftEntity>>} change
    *   Returns the drafts to store, the most recent first.
@@ -267,6 +269,20 @@ class PasswordDraftsService {
       const changedPasswordDraftsDto = changedPasswordDrafts.map((passwordDraft) => passwordDraft.toDto());
       await PasswordDraftsSessionStorageService.set(new PasswordDraftsCollection(changedPasswordDraftsDto));
     });
+    this.refreshIndicator();
+  }
+
+  /**
+   * Refresh the toolbar indicator for the active tab, a refresh error does not fail the drafts change.
+   * @returns {Promise<void>}
+   * @private
+   */
+  async refreshIndicator() {
+    try {
+      await toolbarService.refreshIndicator();
+    } catch (error) {
+      console.error(error);
+    }
   }
 }
 

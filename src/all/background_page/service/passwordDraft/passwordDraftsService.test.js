@@ -22,6 +22,7 @@ import PasswordDraftsCollection from "../../model/entity/passwordDraft/passwordD
 import { defaultPasswordDraftDto } from "../../model/entity/passwordDraft/passwordDraftEntity.test.data";
 import EncryptMessageService from "../crypto/encryptMessageService";
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import toolbarService from "../toolbar/toolbarService";
 
 const tab = { id: 42, url: "https://signup.example.com/register?token=secret#step", title: "Register" };
 
@@ -34,6 +35,7 @@ describe("PasswordDraftsService", () => {
     jest
       .spyOn(DecryptPrivateKeyService, "decryptArmoredKey")
       .mockImplementation(() => OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.private_decrypted));
+    jest.spyOn(toolbarService, "refreshIndicator").mockResolvedValue();
   });
 
   describe("PasswordDraftsService::create", () => {
@@ -226,6 +228,50 @@ describe("PasswordDraftsService", () => {
     it("does not fail when the draft does not exist", async () => {
       expect.assertions(1);
       await expect(service.remove("6f2a2a3e-6f6b-4c5c-9f40-2e3e1e1c0d0a")).resolves.not.toThrow();
+    });
+  });
+
+  describe("PasswordDraftsService::refreshIndicator", () => {
+    beforeEach(() => {
+      toolbarService.refreshIndicator.mockClear();
+    });
+
+    it("refreshes the toolbar indicator when a draft is created", async () => {
+      expect.assertions(1);
+      await service.create(tab, "generated-password");
+      expect(toolbarService.refreshIndicator).toHaveBeenCalledTimes(1);
+    });
+
+    it("refreshes the toolbar indicator when a draft is completed", async () => {
+      expect.assertions(1);
+      await service.create(tab, "generated-password");
+      await service.updateWithSubmittedCredentials({
+        username: "ada@passbolt.com",
+        password: "generated-password",
+        url: "https://signup.example.com/register",
+      });
+      expect(toolbarService.refreshIndicator).toHaveBeenCalledTimes(2);
+    });
+
+    it("refreshes the toolbar indicator when a draft is removed", async () => {
+      expect.assertions(1);
+      await service.create(tab, "generated-password");
+      const [{ id }] = await service.findAll();
+      await service.remove(id);
+      expect(toolbarService.refreshIndicator).toHaveBeenCalledTimes(2);
+    });
+
+    it("keeps the draft when the toolbar indicator cannot be refreshed", async () => {
+      expect.assertions(2);
+      const error = new Error("Unable to refresh the indicator.");
+      jest.spyOn(toolbarService, "refreshIndicator").mockRejectedValue(error);
+      jest.spyOn(console, "error").mockImplementation(() => {});
+
+      await service.create(tab, "generated-password");
+      await new Promise(process.nextTick);
+
+      expect(await service.findAll()).toHaveLength(1);
+      expect(console.error).toHaveBeenCalledWith(error);
     });
   });
 });

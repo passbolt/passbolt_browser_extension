@@ -17,7 +17,6 @@ import UserSettings from "../../model/userSettings/userSettings";
 import WebNavigationService from "../../service/webNavigation/webNavigationService";
 import AuthModel from "../../model/auth/authModel";
 import GetActiveAccountService from "../../service/account/getActiveAccountService";
-import User from "../../model/user";
 import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
@@ -26,6 +25,7 @@ import GetOrFindActiveSessionService from "../../service/activeSession/getOrFind
 import AuthenticationStatusService from "../../service/authenticationStatusService";
 import MfaAuthenticationRequiredError from "../../error/mfaAuthenticationRequiredError";
 import LocalLogoutService from "../../service/auth/localLogoutService";
+import { BrowserExtensionIconService } from "../../service/ui/browserExtensionIcon.service";
 
 // Reset the modules before each test.
 beforeEach(() => {
@@ -104,6 +104,11 @@ describe("OnExtensionInstalledController", () => {
       jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => new AccountEntity(defaultAccountDto()));
       jest.spyOn(UserSettings.prototype, "getDomain").mockImplementation(() => "https://passbolt.local");
       jest.spyOn(AuthenticationStatusService.prototype, "isAuthenticated").mockImplementation(async () => false);
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(
+          () => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: false })),
+        );
       // process
       await OnExtensionInstalledController.exec(details);
       // expectation
@@ -158,7 +163,6 @@ describe("OnExtensionInstalledController", () => {
       ];
       // mock function
       jest.spyOn(OnExtensionInstalledController, "onBrowserUpdate");
-      jest.spyOn(User.getInstance(), "isValid").mockImplementation(() => true);
       jest.spyOn(UserSettings.prototype, "getDomain").mockImplementation(() => "https://passbolt.local");
       jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => new AccountEntity(defaultAccountDto()));
       jest.spyOn(AuthModel.prototype, "logout").mockImplementation(() => {});
@@ -198,7 +202,6 @@ describe("OnExtensionInstalledController", () => {
     const appTab = { id: 1, url: "https://passbolt.local/app/passwords" };
 
     beforeEach(() => {
-      jest.spyOn(User.getInstance(), "isValid").mockImplementation(() => true);
       jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => new AccountEntity(defaultAccountDto()));
       jest.spyOn(browser.tabs, "query").mockImplementation(() => Promise.resolve([appTab]));
       jest.spyOn(browser.tabs, "reload");
@@ -298,6 +301,56 @@ describe("OnExtensionInstalledController", () => {
 
       expect(AuthModel.prototype.logout).not.toHaveBeenCalled();
       expect(browser.tabs.reload).toHaveBeenCalledWith(appTab.id);
+    });
+  });
+
+  describe("OnExtensionInstalledController::updateToolbarIcon", () => {
+    beforeEach(() => {
+      jest.spyOn(BrowserExtensionIconService, "activate").mockImplementation(() => {});
+      jest.spyOn(BrowserExtensionIconService, "deactivate").mockImplementation(() => {});
+    });
+
+    it("Should not update the icon if no account is configured", async () => {
+      expect.assertions(3);
+      jest
+        .spyOn(GetActiveAccountService, "get")
+        .mockImplementation(() => Promise.reject(new Error("The user is not set")));
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      jest.spyOn(GetOrFindActiveSessionService.prototype, "getOrFind");
+
+      await OnExtensionInstalledController.updateToolbarIcon();
+
+      expect(GetOrFindActiveSessionService.prototype.getOrFind).not.toHaveBeenCalled();
+      expect(BrowserExtensionIconService.activate).not.toHaveBeenCalled();
+      expect(BrowserExtensionIconService.deactivate).not.toHaveBeenCalled();
+    });
+
+    it("Should activate the icon if the user is authenticated", async () => {
+      expect.assertions(2);
+      jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => new AccountEntity(defaultAccountDto()));
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: true })));
+
+      await OnExtensionInstalledController.updateToolbarIcon();
+
+      expect(BrowserExtensionIconService.activate).toHaveBeenCalledTimes(1);
+      expect(BrowserExtensionIconService.deactivate).not.toHaveBeenCalled();
+    });
+
+    it("Should deactivate the icon if the user is not authenticated", async () => {
+      expect.assertions(2);
+      jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => new AccountEntity(defaultAccountDto()));
+      jest
+        .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
+        .mockImplementation(
+          () => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: false })),
+        );
+
+      await OnExtensionInstalledController.updateToolbarIcon();
+
+      expect(BrowserExtensionIconService.activate).not.toHaveBeenCalled();
+      expect(BrowserExtensionIconService.deactivate).toHaveBeenCalledTimes(1);
     });
   });
 });

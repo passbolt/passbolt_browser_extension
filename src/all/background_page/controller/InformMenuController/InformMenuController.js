@@ -153,7 +153,7 @@ class InformMenuController {
   }
 
   /**
-   * Whenever the user intends to fille a password field in the current page
+   * Whenever the user intends to fill a password field in the current page
    */
   async fillPassword(requestId, password) {
     await this.createPasswordDraft(password);

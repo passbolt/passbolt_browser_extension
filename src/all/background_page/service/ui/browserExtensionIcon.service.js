@@ -46,14 +46,23 @@ function deactivate() {
  * @param count The count to display
  */
 function setSuggestedResourcesCount(count) {
-  const hasAtLeastOneResourceToSuggest = count > 0;
-  if (hasAtLeastOneResourceToSuggest) {
-    const hasLessThanFiveResourcesToSuggest = count <= 5;
-    if (hasLessThanFiveResourcesToSuggest) {
-      setIcon(`/webAccessibleResources/img/icons/icon-32-badge-${count}.png`);
-    } else {
-      setIcon(`/webAccessibleResources/img/icons/icon-32-badge-5+.png`);
-    }
+  setIndicator({ suggestedResourcesCount: count, hasPasswordDraft: false });
+}
+
+/**
+ * Set the browser extension icon indicator.
+ * A password draft waiting to be saved takes precedence over the count of resources to suggest.
+ * @param {object} indicator
+ * @param {number} indicator.suggestedResourcesCount The count of resources to suggest
+ * @param {boolean} indicator.hasPasswordDraft Whether a password draft is waiting to be saved
+ */
+function setIndicator({ suggestedResourcesCount, hasPasswordDraft }) {
+  if (hasPasswordDraft) {
+    setIcon("/webAccessibleResources/img/icons/icon-32-badge-attention.png");
+  } else if (suggestedResourcesCount > 5) {
+    setIcon("/webAccessibleResources/img/icons/icon-32-badge-5+.png");
+  } else if (suggestedResourcesCount > 0) {
+    setIcon(`/webAccessibleResources/img/icons/icon-32-badge-${suggestedResourcesCount}.png`);
   } else {
     setIcon("/webAccessibleResources/img/icons/icon-32.png");
   }
@@ -63,4 +72,5 @@ export const BrowserExtensionIconService = {
   activate: activate,
   deactivate: deactivate,
   setSuggestedResourcesCount: setSuggestedResourcesCount,
+  setIndicator: setIndicator,
 };

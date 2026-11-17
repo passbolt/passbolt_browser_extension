@@ -39,6 +39,7 @@ async function main() {
   const bootstrapFeature = urlSearchParams.get("feature");
   const bootstrapRequestId = urlSearchParams.get("requestId");
   const openerTabId = urlSearchParams.get("tabId");
+  const passwordDraftId = urlSearchParams.get("passwordDraftId");
   const detached = urlSearchParams.get("uiMode") === "detached";
 
   const root = createRoot(domContainer);
@@ -49,6 +50,7 @@ async function main() {
       bootstrapFeature={bootstrapFeature}
       bootstrapRequestId={bootstrapRequestId}
       openerTabId={openerTabId}
+      passwordDraftId={passwordDraftId}
       detached={detached}
     />,
   );

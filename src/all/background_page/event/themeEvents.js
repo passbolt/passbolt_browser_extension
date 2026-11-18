@@ -17,8 +17,9 @@ import UpdateThemeController from "../controller/theme/updateThemeController";
  * Listens the theme events
  * @param {Worker} worker
  * @param {ApiClientOptions} apiClientOptions the api client options
+ * @param {Account} account the account of the user
  */
-const listen = function (worker, apiClientOptions) {
+const listen = function (worker, apiClientOptions, account) {
   /**
    * Find all themes
    *
@@ -38,7 +39,7 @@ const listen = function (worker, apiClientOptions) {
    * @param name {string} The theme name
    */
   worker.port.on("passbolt.themes.change", async (requestId, name) => {
-    const controller = new UpdateThemeController(worker, requestId, apiClientOptions);
+    const controller = new UpdateThemeController(worker, requestId, apiClientOptions, account);
     await controller._exec(name);
   });
 };

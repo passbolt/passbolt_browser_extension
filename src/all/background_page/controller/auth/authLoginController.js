@@ -23,6 +23,8 @@ import AuthVerifyLoginChallengeService from "../../service/auth/authVerifyLoginC
 import KeepSessionAliveService from "../../service/session_storage/keepSessionAliveService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
 import ActiveSessionSessionStorage from "../../service/session_storage/activeSessionSessionStorage";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
+import MigrateUserAccountService from "../../service/account/migrateUserAccountService";
 
 class AuthLoginController {
   /**
@@ -112,6 +114,12 @@ class AuthLoginController {
         await Promise.all([PassphraseStorageService.set(passphrase, -1), KeepSessionAliveService.start()]);
       } else {
         await PassphraseStorageService.set(passphrase, 60);
+      }
+
+      const activeAccount = await AccountLocalStorage.getActiveAccount();
+      if (!activeAccount) {
+        // Migrate legacy account
+        await MigrateUserAccountService.migrate(this.account);
       }
 
       await PostLoginService.exec(this.account, this.apiClientOptions);

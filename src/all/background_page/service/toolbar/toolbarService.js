@@ -164,6 +164,15 @@ class ToolbarService {
   }
 
   /**
+   * Refresh the indicator for the current tab, even if the tab url did not change.
+   * @returns {Promise<void>}
+   */
+  async refreshIndicator() {
+    this.tabUrl = null;
+    await this.updateSuggestedResourcesBadge();
+  }
+
+  /**
    * Reset the suggested resources badge
    * @private
    */

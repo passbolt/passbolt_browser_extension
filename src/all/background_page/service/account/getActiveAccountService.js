@@ -14,6 +14,8 @@
 import storage from "../../sdk/storage";
 import { Config } from "../../model/config";
 import GetLegacyAccountService from "./getLegacyAccountService";
+import AccountLocalStorage from "../local_storage/accountLocalStorage";
+import AccountEntity from "../../model/entity/account/accountEntity";
 
 const ACTIVE_ACCOUNT_KEY = "active-account";
 
@@ -25,6 +27,15 @@ class GetActiveAccountService {
    */
   get() {
     return navigator.locks.request(ACTIVE_ACCOUNT_KEY, async () => {
+      const account = await AccountLocalStorage.getActiveAccount();
+      if (account != null) {
+        try {
+          return new AccountEntity(account, { validateUsername: false });
+        } catch (error) {
+          // Log error and fallback to the passbolt data
+          console.error(error);
+        }
+      }
       // Check if the storage have some data
       if (Object.keys(storage._data).length === 0) {
         // Fix the initialization of the storage after an update

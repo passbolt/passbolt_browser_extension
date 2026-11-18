@@ -261,7 +261,7 @@ describe("PasswordDraftsService", () => {
       expect(toolbarService.refreshIndicator).toHaveBeenCalledTimes(2);
     });
 
-    it("keeps the draft when the toolbar indicator cannot be refreshed", async () => {
+    it("should create the draft even when the toolbar indicator cannot be refreshed", async () => {
       expect.assertions(2);
       const error = new Error("Unable to refresh the indicator.");
       jest.spyOn(toolbarService, "refreshIndicator").mockRejectedValue(error);

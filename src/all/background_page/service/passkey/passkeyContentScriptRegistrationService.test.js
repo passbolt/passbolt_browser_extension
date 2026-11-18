@@ -16,10 +16,16 @@ import {
   resourceTypesCollectionDto,
   resourceTypesV4CollectionDto,
 } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
+import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity";
+import {
+  passkeyInterceptionDisabledSiteSettings,
+  passkeyInterceptionEnabledSiteSettings,
+} from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
 import PasskeyContentScriptRegistrationService from "./passkeyContentScriptRegistrationService";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import ResourceTypeLocalStorage from "../local_storage/resourceTypeLocalStorage";
+import SiteSettingsLocalStorage from "../local_storage/siteSettingsLocalStorage";
 
 describe("PasskeyContentScriptRegistrationService", () => {
   const matches = ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"];
@@ -43,12 +49,20 @@ describe("PasskeyContentScriptRegistrationService", () => {
   let account, registeredScripts;
 
   /**
-   * Store the resource types in the account storage, as the fetches of the app do.
-   * @param {Array<object>} resourceTypes The resource types dtos.
+   * Store the conditions in the account storages, as the fetches of the app do.
+   * @param {object} conditions
+   * @param {object} [conditions.siteSettings] The site settings dto, none when omitted.
+   * @param {Array<object>} [conditions.resourceTypes] The resource types dtos, none when omitted.
    * @returns {Promise<void>}
    */
-  const storeResourceTypes = (resourceTypes) =>
-    new ResourceTypeLocalStorage(account).setData(new ResourceTypesCollection(resourceTypes));
+  const storeConditions = async ({ siteSettings, resourceTypes }) => {
+    if (siteSettings) {
+      await new SiteSettingsLocalStorage(account).set(new SiteSettingsEntity(siteSettings));
+    }
+    if (resourceTypes) {
+      await new ResourceTypeLocalStorage(account).setData(new ResourceTypesCollection(resourceTypes));
+    }
+  };
 
   /**
    * Let the injection into the open tabs run: reconcile does not wait for it.
@@ -64,7 +78,11 @@ describe("PasskeyContentScriptRegistrationService", () => {
   const mockOpenTabs = (tabs, instanceTabs = []) =>
     browser.tabs.query.mockImplementation(async ({ url }) => (url === excludeMatches[0] ? instanceTabs : tabs));
 
-  const storeAllowingConditions = () => storeResourceTypes(resourceTypesCollectionDto());
+  const storeAllowingConditions = () =>
+    storeConditions({
+      siteSettings: passkeyInterceptionEnabledSiteSettings(),
+      resourceTypes: resourceTypesCollectionDto(),
+    });
 
   beforeEach(async () => {
     jest.clearAllMocks();
@@ -90,7 +108,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
   });
 
   describe("::reconcile", () => {
-    it("should register the bridge and the hook when the passkey type is enabled", async () => {
+    it("should register the bridge and the hook when the interception and the passkey type are enabled", async () => {
       expect.assertions(2);
       await storeAllowingConditions();
 
@@ -141,9 +159,26 @@ describe("PasskeyContentScriptRegistrationService", () => {
       expect(browser.scripting.registerContentScripts).toHaveBeenCalledWith([bridgeScript, pagePatchScript]);
     });
 
-    it("should unregister the scripts when the passkey type is not enabled", async () => {
+    it.each([
+      [
+        "the organisation disabled the interception",
+        { siteSettings: passkeyInterceptionDisabledSiteSettings(), resourceTypes: resourceTypesCollectionDto() },
+      ],
+      [
+        "the passkey type is not enabled",
+        { siteSettings: passkeyInterceptionEnabledSiteSettings(), resourceTypes: resourceTypesV4CollectionDto() },
+      ],
+      [
+        "the interception is disabled and the resource types are not fetched yet",
+        { siteSettings: passkeyInterceptionDisabledSiteSettings() },
+      ],
+      [
+        "the passkey type is not enabled and the site settings are not fetched yet",
+        { resourceTypes: resourceTypesV4CollectionDto() },
+      ],
+    ])("should unregister the scripts when %s", async (_, conditions) => {
       expect.assertions(2);
-      await storeResourceTypes(resourceTypesV4CollectionDto());
+      await storeConditions(conditions);
       registeredScripts = [bridgeScript, pagePatchScript];
 
       await PasskeyContentScriptRegistrationService.reconcile(account);
@@ -156,7 +191,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
 
     it("should unregister only the registered script, as Firefox rejects an id that is not registered", async () => {
       expect.assertions(1);
-      await storeResourceTypes(resourceTypesV4CollectionDto());
+      await storeConditions({ siteSettings: passkeyInterceptionDisabledSiteSettings() });
       registeredScripts = [pagePatchScript];
 
       await PasskeyContentScriptRegistrationService.reconcile(account);
@@ -166,15 +201,20 @@ describe("PasskeyContentScriptRegistrationService", () => {
 
     it("should not unregister anything when the scripts are not registered", async () => {
       expect.assertions(1);
-      await storeResourceTypes(resourceTypesV4CollectionDto());
+      await storeConditions({ siteSettings: passkeyInterceptionDisabledSiteSettings() });
 
       await PasskeyContentScriptRegistrationService.reconcile(account);
 
       expect(browser.scripting.unregisterContentScripts).not.toHaveBeenCalled();
     });
 
-    it("should leave the registration as it is when the resource types are not stored", async () => {
+    it.each([
+      ["both storages are empty", {}],
+      ["only the site settings allow it", { siteSettings: passkeyInterceptionEnabledSiteSettings() }],
+      ["only the resource types allow it", { resourceTypes: resourceTypesCollectionDto() }],
+    ])("should leave the registration as it is when %s", async (_, conditions) => {
       expect.assertions(3);
+      await storeConditions(conditions);
       registeredScripts = [bridgeScript];
 
       await PasskeyContentScriptRegistrationService.reconcile(account);
@@ -232,7 +272,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
 
     it("should not inject into the open tabs when it unregistered the scripts", async () => {
       expect.assertions(1);
-      await storeResourceTypes(resourceTypesV4CollectionDto());
+      await storeConditions({ siteSettings: passkeyInterceptionDisabledSiteSettings() });
       registeredScripts = [bridgeScript, pagePatchScript];
 
       await PasskeyContentScriptRegistrationService.reconcile(account);

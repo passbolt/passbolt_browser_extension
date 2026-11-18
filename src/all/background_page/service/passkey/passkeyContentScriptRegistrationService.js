@@ -13,7 +13,9 @@
  */
 import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
 import { RESOURCE_TYPE_V5_PASSKEY_SLUG } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeSchemasDefinition";
+import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity";
 import ResourceTypeLocalStorage from "../local_storage/resourceTypeLocalStorage";
+import SiteSettingsLocalStorage from "../local_storage/siteSettingsLocalStorage";
 
 const PASSKEY_CONTENT_SCRIPT_REGISTRATION_LOCK = "PASSKEY_CONTENT_SCRIPT_REGISTRATION_LOCK";
 
@@ -37,9 +39,9 @@ const PASSKEY_CONTENT_SCRIPTS = [
  */
 class PasskeyContentScriptRegistrationService {
   /**
-   * Register or unregister the passkey scripts after the passkey resource type in the account storage. An empty
-   * storage (signed out, not fetched yet) leaves the registration as it is. Never throws, so the caller's flow
-   * continues.
+   * Register or unregister the passkey scripts after the conditions in the account storages: the organisation switch
+   * for the interception and the passkey resource type. An empty storage (signed out, not fetched yet) leaves the
+   * registration as it is. Never throws, so the caller's flow continues.
    * @param {AccountEntity} account The user account.
    * @returns {Promise<void>}
    */
@@ -54,7 +56,7 @@ class PasskeyContentScriptRegistrationService {
   }
 
   /**
-   * Bring the registration in line with the passkey resource type.
+   * Bring the registration in line with the conditions.
    * @param {AccountEntity} account The user account.
    * @returns {Promise<void>}
    * @private
@@ -106,17 +108,25 @@ class PasskeyContentScriptRegistrationService {
   }
 
   /**
-   * Whether the organisation enables the passkey resource type, after the account storage.
+   * Whether the organisation lets passbolt serve passkeys, after the account storages.
    * @param {AccountEntity} account The user account.
-   * @returns {Promise<boolean|null>} null when the resource types are not stored.
+   * @returns {Promise<boolean|null>} false when one condition is known to be off, true when both are known to be on,
+   *   null otherwise.
    * @private
    */
   static async isAllowed(account) {
+    const siteSettingsDto = await new SiteSettingsLocalStorage(account).get();
     const resourceTypesDto = await new ResourceTypeLocalStorage(account).getData();
-    if (!resourceTypesDto) {
-      return null;
+    const isInterceptionEnabled = siteSettingsDto
+      ? new SiteSettingsEntity(siteSettingsDto).isPasskeyInterceptionEnabled
+      : null;
+    const isPasskeyTypeEnabled = resourceTypesDto
+      ? new ResourceTypesCollection(resourceTypesDto).hasOneWithSlug(RESOURCE_TYPE_V5_PASSKEY_SLUG)
+      : null;
+    if (isInterceptionEnabled === false || isPasskeyTypeEnabled === false) {
+      return false;
     }
-    return new ResourceTypesCollection(resourceTypesDto).hasOneWithSlug(RESOURCE_TYPE_V5_PASSKEY_SLUG);
+    return isInterceptionEnabled && isPasskeyTypeEnabled ? true : null;
   }
 
   /**

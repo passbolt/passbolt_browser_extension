@@ -26,6 +26,7 @@ import {
 } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import PassboltBadResponseError from "../../error/passboltBadResponseError";
 import AuthenticationStatusService from "../authenticationStatusService";
+import PasskeyContentScriptRegistrationService from "../passkey/passkeyContentScriptRegistrationService";
 
 const readBrowserStorage = async (storageKey) => {
   const data = await browser.storage.local.get([storageKey]);
@@ -77,6 +78,39 @@ describe("FindAndUpdateSiteSettingsLocalStorageService", () => {
 
       expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageKey)).toEqual(dto);
       expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toEqual(dto);
+    });
+
+    it("reconciles the passkey content scripts once it stored the site settings when authenticated", async () => {
+      expect.assertions(2);
+      const dto = defaultProSiteSettings();
+      jest
+        .spyOn(service.getOrFindActiveSessionService, "getOrFind")
+        .mockResolvedValue(new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: true })));
+      jest.spyOn(service.findSiteSettingsService, "findSiteSettings").mockResolvedValue(new SiteSettingsEntity(dto));
+      let storedWhenReconciled;
+      jest.spyOn(PasskeyContentScriptRegistrationService, "reconcile").mockImplementation(async () => {
+        storedWhenReconciled = await readBrowserStorage(service.siteSettingsLocalStorage.storageKey);
+      });
+
+      await service.findAndUpdateAll();
+
+      expect(PasskeyContentScriptRegistrationService.reconcile).toHaveBeenCalledWith(account);
+      expect(storedWhenReconciled).toEqual(dto);
+    });
+
+    it("does not reconcile the passkey content scripts when not authenticated", async () => {
+      expect.assertions(1);
+      jest
+        .spyOn(service.getOrFindActiveSessionService, "getOrFind")
+        .mockResolvedValue(new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: false })));
+      jest
+        .spyOn(service.findSiteSettingsService, "findSiteSettings")
+        .mockResolvedValue(new SiteSettingsEntity(defaultProSiteSettings()));
+      jest.spyOn(PasskeyContentScriptRegistrationService, "reconcile");
+
+      await service.findAndUpdateAll();
+
+      expect(PasskeyContentScriptRegistrationService.reconcile).not.toHaveBeenCalled();
     });
 
     it("does not touch SiteSettingsLocalStorage when not authenticated", async () => {

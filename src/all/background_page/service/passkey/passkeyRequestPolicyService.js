@@ -18,6 +18,7 @@ import PasskeyCredentialRequestOptionsEntity from "../../model/entity/passkey/pa
 import hasUrlSameOrigin from "../../utils/url/hasSameOriginUrl";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
+import GetOrFindSiteSettingsService from "../siteSettings/getOrFindSiteSettingsService";
 import WebauthnClientService from "./webauthnClientService";
 
 /**
@@ -34,6 +35,7 @@ class PasskeyRequestPolicyService {
     this.account = account;
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
     this.getOrFindResourceTypesService = new GetOrFindResourceTypesService(account, apiClientOptions);
+    this.getOrFindSiteSettingsService = new GetOrFindSiteSettingsService(account, apiClientOptions);
   }
 
   /**
@@ -61,6 +63,7 @@ class PasskeyRequestPolicyService {
       throw new PasskeyStepAsideError("The relying party is the passbolt instance.");
     }
     await this.assertSignedIn();
+    await this.assertInterceptionEnabled();
     await this.assertPasskeyTypeEnabled();
     return { options, rpId, clientDataJson };
   }
@@ -75,6 +78,20 @@ class PasskeyRequestPolicyService {
     const activeSession = await this.getOrFindActiveSessionService.getOrFind();
     if (!activeSession.isAuthenticated || activeSession.isMfaRequired || activeSession.isSessionOffline) {
       throw new PasskeyStepAsideError("The user is not signed in online.");
+    }
+  }
+
+  /**
+   * Assert the organization lets passbolt intercept the passkey requests of web pages. The background decides every
+   * request: a tab opened before the passkey scripts were unregistered keeps them and still relays.
+   * @returns {Promise<void>}
+   * @throws {PasskeyStepAsideError} If the interception is disabled, or the site settings are unavailable.
+   * @private
+   */
+  async assertInterceptionEnabled() {
+    const siteSettings = await this.getOrFindSiteSettingsService.getOrFind();
+    if (!siteSettings?.isPasskeyInterceptionEnabled) {
+      throw new PasskeyStepAsideError("The passkey interception is disabled.");
     }
   }
 

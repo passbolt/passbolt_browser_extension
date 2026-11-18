@@ -31,6 +31,12 @@ import { defaultPasskeyCredentialRequestOptionsDto } from "../../model/entity/pa
 import BuildApiClientOptionsService from "../account/buildApiClientOptionsService";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
+import GetOrFindSiteSettingsService from "../siteSettings/getOrFindSiteSettingsService";
+import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity";
+import {
+  passkeyInterceptionDisabledSiteSettings,
+  passkeyInterceptionEnabledSiteSettings,
+} from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
 import { defaultPasskeyRequestDto } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
 
 describe("PasskeyRequestPolicyService", () => {
@@ -75,6 +81,9 @@ describe("PasskeyRequestPolicyService", () => {
 
   beforeEach(() => {
     jest.restoreAllMocks();
+    jest
+      .spyOn(GetOrFindSiteSettingsService.prototype, "getOrFind")
+      .mockResolvedValue(new SiteSettingsEntity(passkeyInterceptionEnabledSiteSettings()));
     jest
       .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
       .mockImplementation(async () => new UserActiveSessionEntity(defaultUserActiveSessionDto()));
@@ -161,6 +170,19 @@ describe("PasskeyRequestPolicyService", () => {
       GetOrFindActiveSessionService.prototype.getOrFind.mockImplementation(
         async () => new UserActiveSessionEntity(defaultUserActiveSessionDto(session)),
       );
+      await expect(policyOf().prepare(origin, getRequest())).rejects.toThrow(PasskeyStepAsideError);
+      expect(GetOrFindResourceTypesService.prototype.getOrFindAll).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      [
+        "the organisation disabled the passkey interception",
+        () => new SiteSettingsEntity(passkeyInterceptionDisabledSiteSettings()),
+      ],
+      ["the site settings are unavailable", () => null],
+    ])("should step aside when %s", async (_, getSiteSettings) => {
+      expect.assertions(2);
+      GetOrFindSiteSettingsService.prototype.getOrFind.mockImplementation(async () => getSiteSettings());
       await expect(policyOf().prepare(origin, getRequest())).rejects.toThrow(PasskeyStepAsideError);
       expect(GetOrFindResourceTypesService.prototype.getOrFindAll).not.toHaveBeenCalled();
     });

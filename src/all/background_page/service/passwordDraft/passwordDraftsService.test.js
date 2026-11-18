@@ -200,7 +200,9 @@ describe("PasswordDraftsService", () => {
       const bettyPrivateKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.betty.private_decrypted);
       const armoredPassword = await EncryptMessageService.encrypt("planted-password", publicKey, [bettyPrivateKey]);
       const passwordDraftDto = defaultPasswordDraftDto({ armored_password: armoredPassword });
-      await PasswordDraftsSessionStorageService.set(new PasswordDraftsCollection([passwordDraftDto]));
+      await new PasswordDraftsSessionStorageService(new AccountEntity(defaultAccountDto())).set(
+        new PasswordDraftsCollection([passwordDraftDto]),
+      );
 
       await expect(service.getForSave(passwordDraftDto.id, "ada@passbolt.com")).rejects.toThrow();
     });

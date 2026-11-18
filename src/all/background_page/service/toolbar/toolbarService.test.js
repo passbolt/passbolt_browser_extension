@@ -236,14 +236,14 @@ describe("ToolbarService", () => {
         .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
         .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: true })));
       const passwordDrafts = new PasswordDraftsCollection([defaultPasswordDraftDto({ uri: passwordDraftUri })]);
-      await PasswordDraftsSessionStorageService.set(passwordDrafts);
+      await new PasswordDraftsSessionStorageService(account).set(passwordDrafts);
     }
 
     beforeEach(async () => {
       await browser.storage.session.clear();
     });
 
-    it("Given a password draft matches the tab, it should display the draft indicator.", async () => {
+    it("Given a password draft for the tab, it should display the draft indicator.", async () => {
       expect.assertions(1);
       await mockTabWithPasswordDraft("https://signup.example.com/welcome", "https://signup.example.com/register");
 
@@ -255,7 +255,7 @@ describe("ToolbarService", () => {
       });
     });
 
-    it("Given a password draft matches the tab having suggested resources, it should display both to the icon service.", async () => {
+    it("Given a password draft for the tab having suggested resources, it should display both to the icon service.", async () => {
       expect.assertions(1);
       await mockTabWithPasswordDraft("https://www.passbolt.com", "https://www.passbolt.com/");
 
@@ -267,7 +267,7 @@ describe("ToolbarService", () => {
       });
     });
 
-    it("Given the password draft is for another page, it should not display the draft indicator.", async () => {
+    it("Given the password draft is for another page, it should display the draft indicator.", async () => {
       expect.assertions(1);
       await mockTabWithPasswordDraft("https://www.wherever.com", "https://signup.example.com/register");
 
@@ -275,13 +275,26 @@ describe("ToolbarService", () => {
 
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 0,
-        hasPasswordDraft: false,
+        hasPasswordDraft: true,
       });
     });
 
-    it("Given the tab is on the passbolt domain, it should not display the draft indicator.", async () => {
+    it("Given the tab is on the passbolt domain, it should display the draft indicator.", async () => {
       expect.assertions(1);
-      await mockTabWithPasswordDraft("https://passbolt.local/app/passwords", "https://passbolt.local/");
+      await mockTabWithPasswordDraft("https://passbolt.local/app/passwords", "https://signup.example.com/register");
+
+      await toolbarService.handleTabActivated();
+
+      expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
+        suggestedResourcesCount: 0,
+        hasPasswordDraft: true,
+      });
+    });
+
+    it("Given there is no password draft, it should not display the draft indicator.", async () => {
+      expect.assertions(1);
+      await mockTabWithPasswordDraft("https://www.wherever.com", "https://signup.example.com/register");
+      await browser.storage.session.clear();
 
       await toolbarService.handleTabActivated();
 

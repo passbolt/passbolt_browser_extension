@@ -32,11 +32,15 @@ describe("RemovePasswordDraftController", () => {
       expect.assertions(1);
       const removedDto = defaultPasswordDraftDto({ uri: "https://removed.com/" });
       const keptDto = defaultPasswordDraftDto({ uri: "https://kept.com/" });
-      await PasswordDraftsSessionStorageService.set(new PasswordDraftsCollection([removedDto, keptDto]));
+      await new PasswordDraftsSessionStorageService(new AccountEntity(defaultAccountDto())).set(
+        new PasswordDraftsCollection([removedDto, keptDto]),
+      );
 
       await controller.exec(removedDto.id);
 
-      const passwordDrafts = await PasswordDraftsSessionStorageService.get();
+      const passwordDrafts = await new PasswordDraftsSessionStorageService(
+        new AccountEntity(defaultAccountDto()),
+      ).get();
       expect(passwordDrafts.toDto()).toEqual([keptDto]);
     });
 

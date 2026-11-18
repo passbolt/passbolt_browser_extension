@@ -218,7 +218,6 @@ class ToolbarService {
 
       const tabUrl = currentTab?.url;
       let suggestedResourcesCount = 0;
-      let hasPasswordDraft = false;
 
       // The toolbar is already displaying the indicator for the current url.
       if (this.tabUrl === tabUrl) {
@@ -231,9 +230,9 @@ class ToolbarService {
         // Count the resources the quick access "Suggested" section would display for the current tab.
         const resourcesCollection = await this.getOrFindResourcesService.getOrFindSuggestedForQuickAccess(this.tabUrl);
         suggestedResourcesCount = resourcesCollection.length;
-        hasPasswordDraft = await this.hasPasswordDraft(account, this.tabUrl);
       }
 
+      const hasPasswordDraft = await this.hasPasswordDraft(account);
       BrowserExtensionIconService.setIndicator({ suggestedResourcesCount, hasPasswordDraft });
     } catch (error) {
       // Error happens only if account is not valid
@@ -242,14 +241,13 @@ class ToolbarService {
   }
 
   /**
-   * Has a password draft waiting to be saved for a page, as autosave would match it.
+   * Has a password draft waiting to be saved, whatever the page.
    * @param {AccountEntity} account The user account
-   * @param {string} tabUrl The page url
    * @returns {Promise<boolean>}
    * @private
    */
-  async hasPasswordDraft(account, tabUrl) {
-    const passwordDrafts = await new PasswordDraftsService(account).findAllByUrl(tabUrl);
+  async hasPasswordDraft(account) {
+    const passwordDrafts = await new PasswordDraftsService(account).findAll();
     return passwordDrafts.length > 0;
   }
 

@@ -37,9 +37,9 @@ class ToolbarService {
     this.handleShortcutPressed = this.handleShortcutPressed.bind(this);
     this.handleUserLoggedOut = this.handleUserLoggedOut.bind(this);
     this.handleUserLoggedIn = this.handleUserLoggedIn.bind(this);
-    this.handleSuggestedResourcesOnUpdatedTab = this.handleSuggestedResourcesOnUpdatedTab.bind(this);
-    this.handleSuggestedResourcesOnActivatedTab = this.handleSuggestedResourcesOnActivatedTab.bind(this);
-    this.handleSuggestedResourcesOnFocusedWindow = this.handleSuggestedResourcesOnFocusedWindow.bind(this);
+    this.handleTabUpdated = this.handleTabUpdated.bind(this);
+    this.handleTabActivated = this.handleTabActivated.bind(this);
+    this.handleWindowFocusChanged = this.handleWindowFocusChanged.bind(this);
     this.handleIconToolbarClicked = this.handleIconToolbarClicked.bind(this);
   }
 
@@ -89,33 +89,33 @@ class ToolbarService {
   }
 
   /**
-   * Handle the change of the count of suggested resources when the tab url is updated
+   * Update the toolbar indicator when the tab url is updated
    * @param tabId The tab identifier
    * @param changeInfo The change info
    * @return {Promise<void>}
    */
-  async handleSuggestedResourcesOnUpdatedTab(tabId, changeInfo) {
+  async handleTabUpdated(tabId, changeInfo) {
     if (changeInfo.url) {
       await this.updateIndicator();
     }
   }
 
   /**
-   * Handle the change of the count of suggested resources when the tab active changed
+   * Update the toolbar indicator when the active tab changed
    * @return {Promise<void>}
    */
-  async handleSuggestedResourcesOnActivatedTab() {
+  async handleTabActivated() {
     await this.updateIndicator();
   }
 
   /**
-   * Handle the change of the count of suggested resources when the window focused changed.
+   * Update the toolbar indicator when the focused window changed.
    * @param {integer} windowId ID of the newly focused window.
    * @return {Promise<void>}
    */
-  async handleSuggestedResourcesOnFocusedWindow(windowId) {
+  async handleWindowFocusChanged(windowId) {
     if (windowId === browser.windows.WINDOW_ID_NONE) {
-      // If no window selected, reset the suggested resources badge.
+      // If no window selected, reset the indicator.
       await this.resetIndicator();
     } else {
       await this.updateIndicator();

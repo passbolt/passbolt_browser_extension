@@ -169,7 +169,7 @@ describe("ToolbarService", () => {
     });
   });
 
-  describe("handleSuggestedResourcesOnUpdatedTab", () => {
+  describe("handleTabUpdated", () => {
     it("Given the user navigates to a url having suggested resources, it should change the passbolt icon suggested resources count.", async () => {
       expect.assertions(1);
       const account = new AccountEntity(defaultAccountDto());
@@ -186,7 +186,7 @@ describe("ToolbarService", () => {
       await toolbarService.handleUserLoggedIn();
 
       jest.spyOn(browser.tabs, "query").mockImplementationOnce(() => [{ url: "https://www.passbolt.com" }]);
-      await toolbarService.handleSuggestedResourcesOnUpdatedTab(null, { url: "https://www.passbolt.com" });
+      await toolbarService.handleTabUpdated(null, { url: "https://www.passbolt.com" });
 
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 4,
@@ -210,7 +210,7 @@ describe("ToolbarService", () => {
         .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: true })));
 
       await toolbarService.handleUserLoggedIn();
-      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      await toolbarService.handleTabActivated();
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenCalledTimes(1);
 
       await toolbarService.refreshIndicator();
@@ -247,7 +247,7 @@ describe("ToolbarService", () => {
       expect.assertions(1);
       await mockTabWithPasswordDraft("https://signup.example.com/welcome", "https://signup.example.com/register");
 
-      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      await toolbarService.handleTabActivated();
 
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 0,
@@ -259,7 +259,7 @@ describe("ToolbarService", () => {
       expect.assertions(1);
       await mockTabWithPasswordDraft("https://www.passbolt.com", "https://www.passbolt.com/");
 
-      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      await toolbarService.handleTabActivated();
 
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 4,
@@ -271,7 +271,7 @@ describe("ToolbarService", () => {
       expect.assertions(1);
       await mockTabWithPasswordDraft("https://www.wherever.com", "https://signup.example.com/register");
 
-      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      await toolbarService.handleTabActivated();
 
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 0,
@@ -283,7 +283,7 @@ describe("ToolbarService", () => {
       expect.assertions(1);
       await mockTabWithPasswordDraft("https://passbolt.local/app/passwords", "https://passbolt.local/");
 
-      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      await toolbarService.handleTabActivated();
 
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 0,
@@ -292,7 +292,7 @@ describe("ToolbarService", () => {
     });
   });
 
-  describe("handleSuggestedResourcesOnActivatedTab", () => {
+  describe("handleTabActivated", () => {
     it("Given the user activates a tab having suggested resources, it should change the passbolt icon suggested resources count.", async () => {
       expect.assertions(2);
       const account = new AccountEntity(defaultAccountDto());
@@ -312,7 +312,7 @@ describe("ToolbarService", () => {
         hasPasswordDraft: false,
       });
       jest.spyOn(browser.tabs, "query").mockImplementationOnce(() => [{ url: "https://www.passbolt.com" }]);
-      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      await toolbarService.handleTabActivated();
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 4,
         hasPasswordDraft: false,
@@ -320,7 +320,7 @@ describe("ToolbarService", () => {
     });
   });
 
-  describe("handleSuggestedResourcesOnFocusedWindow", () => {
+  describe("handleWindowFocusChanged", () => {
     it("Given the user switches to a window with a tab having suggested resources, it should change the passbolt icon suggested resources count.", async () => {
       expect.assertions(2);
       const account = new AccountEntity(defaultAccountDto());
@@ -340,7 +340,7 @@ describe("ToolbarService", () => {
         hasPasswordDraft: false,
       });
       jest.spyOn(browser.tabs, "query").mockImplementationOnce(() => [{ url: "https://www.passbolt.com" }]);
-      await toolbarService.handleSuggestedResourcesOnFocusedWindow(42);
+      await toolbarService.handleWindowFocusChanged(42);
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 4,
         hasPasswordDraft: false,
@@ -365,7 +365,7 @@ describe("ToolbarService", () => {
         suggestedResourcesCount: 4,
         hasPasswordDraft: false,
       });
-      await toolbarService.handleSuggestedResourcesOnFocusedWindow(browser.windows.WINDOW_ID_NONE);
+      await toolbarService.handleWindowFocusChanged(browser.windows.WINDOW_ID_NONE);
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenLastCalledWith({
         suggestedResourcesCount: 0,
         hasPasswordDraft: false,
@@ -383,7 +383,7 @@ describe("ToolbarService", () => {
           () => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: false })),
         );
 
-      await toolbarService.handleSuggestedResourcesOnFocusedWindow(42);
+      await toolbarService.handleWindowFocusChanged(42);
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenCalledTimes(0);
     });
 
@@ -394,7 +394,7 @@ describe("ToolbarService", () => {
         throw Error("The user is not set");
       });
 
-      await toolbarService.handleSuggestedResourcesOnActivatedTab();
+      await toolbarService.handleTabActivated();
       expect(browserExtensionIconServiceSetIndicatorMock).toHaveBeenCalledTimes(0);
     });
   });

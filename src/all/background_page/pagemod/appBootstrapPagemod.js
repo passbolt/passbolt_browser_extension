@@ -18,6 +18,7 @@ import { AppBootstrapEvents } from "../event/appBootstrapEvents";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import BuildApiClientOptionsService from "../service/account/buildApiClientOptionsService";
 import FindAndUpdateActiveSessionSessionStorageService from "../service/activeSession/findAndUpdateActiveSessionSessionStorageService";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 
 class AppBootstrap extends Pagemod {
   /**
@@ -46,7 +47,7 @@ class AppBootstrap extends Pagemod {
    * @inheritDoc
    */
   get events() {
-    return [PortEvents, AppBootstrapEvents];
+    return [PortEvents, AppBootstrapEvents, UserSettingsLegacyEvents];
   }
 
   /**

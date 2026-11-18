@@ -21,6 +21,7 @@ import { LocaleEvents } from "../event/localeEvents";
 import BuildApiClientOptionsService from "../service/account/buildApiClientOptionsService";
 import { RememberMeEvents } from "../event/rememberMeEvents";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 import { AccountEvents } from "../event/accountEvents";
 
 class Auth extends Pagemod {
@@ -44,6 +45,7 @@ class Auth extends Pagemod {
       SiteSettingsEvents,
       LocaleEvents,
       RememberMeEvents,
+      UserSettingsLegacyEvents,
       AccountEvents,
     ];
   }

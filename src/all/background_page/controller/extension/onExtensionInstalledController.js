@@ -23,14 +23,13 @@ import storage from "../../sdk/storage";
 import { Config } from "../../model/config";
 import AuthModel from "../../model/auth/authModel";
 import AppBootstrapPagemod from "../../pagemod/appBootstrapPagemod";
-import GetActiveAccountService from "../../service/account/getActiveAccountService";
 import BuildApiClientOptionsService from "../../service/account/buildApiClientOptionsService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
 import ActiveSessionSessionStorage from "../../service/session_storage/activeSessionSessionStorage";
 import AuthenticationStatusService from "../../service/authenticationStatusService";
 import MfaAuthenticationRequiredError from "../../error/mfaAuthenticationRequiredError";
 import LocalLogoutService from "../../service/auth/localLogoutService";
-import getActiveAccountService from "../../service/account/getActiveAccountService";
+import GetActiveAccountService from "../../service/account/getActiveAccountService";
 
 class OnExtensionInstalledController {
   /**
@@ -160,7 +159,7 @@ class OnExtensionInstalledController {
     let account;
     try {
       // Throws if no account is associated with the extension.
-      account = await getActiveAccountService.get();
+      account = await GetActiveAccountService.get();
     } catch (error) {
       // No account configured, nothing to update
       console.error(error);

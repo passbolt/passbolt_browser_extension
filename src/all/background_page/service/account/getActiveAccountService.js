@@ -27,6 +27,7 @@ class GetActiveAccountService {
    */
   get() {
     return navigator.locks.request(ACTIVE_ACCOUNT_KEY, async () => {
+      // Get active account from account local storage
       const account = await AccountLocalStorage.getActiveAccount();
       if (account != null) {
         try {
@@ -43,6 +44,7 @@ class GetActiveAccountService {
         // Initialization of the config to get the user information
         Config.init();
       }
+      // @deprecated legacy account will be removed
       return GetLegacyAccountService.get();
     });
   }

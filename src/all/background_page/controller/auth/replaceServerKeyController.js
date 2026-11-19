@@ -12,6 +12,7 @@
  * @since         4.7.0
  */
 import AuthVerifyServerKeyService from "../../service/api/auth/authVerifyServerKeyService";
+import UpdateAccountService from "../../service/account/updateAccountService";
 import Keyring from "../../model/keyring";
 
 class ReplaceServerKeyController {
@@ -27,6 +28,7 @@ class ReplaceServerKeyController {
     this.worker = worker;
     this.requestId = requestId;
     this.authVerifyServerKeyService = new AuthVerifyServerKeyService(apiClientOptions);
+    this.updateAccountService = new UpdateAccountService();
     this.account = account;
   }
 
@@ -52,7 +54,10 @@ class ReplaceServerKeyController {
   async exec() {
     const keyring = new Keyring();
     const serverKeyDto = await this.authVerifyServerKeyService.getServerKey();
+    // Throws if the key is not a public key
     await keyring.importServerPublicKey(serverKeyDto.armored_key, this.account.domain);
+    // Update the accounts LS
+    await this.updateAccountService.updateServerPublicKey(serverKeyDto.armored_key);
   }
 }
 

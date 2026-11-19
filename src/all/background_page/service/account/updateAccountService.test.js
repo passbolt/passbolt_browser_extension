@@ -1,0 +1,99 @@
+/**
+ * Passbolt ~ Open source password manager for teams
+ * Copyright (c) Passbolt SA (https://www.passbolt.com)
+ *
+ * Licensed under GNU Affero General Public License version 3 of the or any later version.
+ * For full copyright and license information, please see the LICENSE.txt
+ * Redistributions of files must retain the above copyright notice.
+ *
+ * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+ * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+ * @link          https://www.passbolt.com Passbolt(tm)
+ * @since         5.19.0
+ */
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import AccountAccountRecoveryEntity from "../../model/entity/account/accountAccountRecoveryEntity";
+import { defaultAccountAccountRecoveryDto } from "../../model/entity/account/accountAccountRecoveryEntity.test.data";
+import UpdateAccountService from "./updateAccountService";
+import AccountLocalStorage from "../local_storage/accountLocalStorage";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+
+beforeEach(async () => {
+  await browser.storage.local.clear();
+  jest.restoreAllMocks();
+});
+
+describe("UpdateAccountService", () => {
+  describe("::updateServerPublicKey", () => {
+    it("Should update the server public key of the active account", async () => {
+      expect.assertions(1);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateServerPublicKey(pgpKeys.ada.public);
+      // expectations
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        server_public_armored_key: pgpKeys.ada.public,
+      });
+    });
+
+    it("Should log an error and not throw if no active account is stored", async () => {
+      expect.assertions(3);
+      // data
+      const accountRecovery = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
+      await AccountLocalStorage.add(accountRecovery);
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      jest.spyOn(AccountLocalStorage, "updateActiveAccount");
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateServerPublicKey(pgpKeys.ada.public);
+      // expectations
+      expect(console.error).toHaveBeenCalledWith(new Error("No active account is stored"));
+      expect(AccountLocalStorage.updateActiveAccount).not.toHaveBeenCalled();
+      expect(await AccountLocalStorage.get()).toStrictEqual([
+        accountRecovery.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      ]);
+    });
+
+    it("Should throw and not update the local storage if the stored account is not valid", async () => {
+      expect.assertions(2);
+      // data
+      const invalidAccountDto = defaultAccountDto({ user_id: "not-a-uuid" });
+      await browser.storage.local.set({ [AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]: [invalidAccountDto] });
+      const service = new UpdateAccountService();
+      // execution
+      await expect(service.updateServerPublicKey(pgpKeys.ada.public)).rejects.toThrow();
+      // expectations
+      expect(await AccountLocalStorage.get()).toStrictEqual([invalidAccountDto]);
+    });
+
+    it("Should throw and not update the local storage if the server key is not a string", async () => {
+      expect.assertions(2);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      const service = new UpdateAccountService();
+      // execution
+      await expect(service.updateServerPublicKey(42)).rejects.toThrow();
+      // expectations
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
+        account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      );
+    });
+
+    it("Should throw if the local storage cannot be written", async () => {
+      expect.assertions(1);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("Write error")));
+      const service = new UpdateAccountService();
+      // execution
+      await expect(service.updateServerPublicKey(pgpKeys.ada.public)).rejects.toThrow("Write error");
+    });
+  });
+});

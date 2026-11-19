@@ -17,6 +17,7 @@ import { defaultAccountDto } from "../../model/entity/account/accountEntity.test
 import AccountEntity from "../../model/entity/account/accountEntity";
 import AccountAccountRecoveryEntity from "../../model/entity/account/accountAccountRecoveryEntity";
 import { defaultAccountAccountRecoveryDto } from "../../model/entity/account/accountAccountRecoveryEntity.test.data";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 
 describe("AccountLocalStorage", () => {
   describe("AccountLocalStorage::get", () => {
@@ -199,6 +200,80 @@ describe("AccountLocalStorage", () => {
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accountsToAdd).toHaveLength(sampleSize);
       expect(accounts).toHaveLength(1);
+    });
+  });
+
+  describe("AccountLocalStorage::updateActiveAccount", () => {
+    it("Should replace the active account having the same account id and keep the other accounts", async () => {
+      expect.assertions(1);
+      const accountRecovery = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.add(accountRecovery);
+      await AccountLocalStorage.addActiveAccount(account);
+      const updatedAccount = new AccountEntity({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        server_public_armored_key: pgpKeys.ada.public,
+      });
+      await AccountLocalStorage.updateActiveAccount(updatedAccount);
+      const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
+      expect(accounts).toEqual([
+        accountRecovery.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      ]);
+    });
+
+    it("Should only replace the account having the same account id", async () => {
+      expect.assertions(1);
+      const account = new AccountEntity(defaultAccountDto());
+      const otherDomainAccount = new AccountEntity(
+        defaultAccountDto({ user_id: account.userId, domain: "https://other.passbolt.local" }),
+      );
+      await AccountLocalStorage.add(otherDomainAccount);
+      await AccountLocalStorage.add(account);
+      const updatedAccount = new AccountEntity({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        server_public_armored_key: pgpKeys.ada.public,
+      });
+      await AccountLocalStorage.updateActiveAccount(updatedAccount);
+      const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
+      expect(accounts).toEqual([
+        otherDomainAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      ]);
+    });
+
+    it("Should log an error and not update the local storage if no active account is stored", async () => {
+      expect.assertions(2);
+      jest.spyOn(console, "error").mockImplementationOnce(jest.fn());
+      const accountRecovery = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
+      await AccountLocalStorage.add(accountRecovery);
+      await AccountLocalStorage.updateActiveAccount(new AccountEntity(defaultAccountDto()));
+      const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
+      expect(console.error).toHaveBeenCalledWith(
+        new Error("The account to update is not stored as the active account"),
+      );
+      expect(accounts).toEqual([accountRecovery.toDto(AccountLocalStorage.DEFAULT_CONTAIN)]);
+    });
+
+    it("Should log an error and not overwrite the active account if it was replaced by another account", async () => {
+      expect.assertions(2);
+      jest.spyOn(console, "error").mockImplementationOnce(jest.fn());
+      const replacedAccount = new AccountEntity(defaultAccountDto());
+      const newAccount = new AccountEntity(defaultAccountDto({ user_id: uuidv4() }));
+      await AccountLocalStorage.addActiveAccount(newAccount);
+      await AccountLocalStorage.updateActiveAccount(replacedAccount);
+      expect(console.error).toHaveBeenCalledWith(
+        new Error("The account to update is not stored as the active account"),
+      );
+      expect(await AccountLocalStorage.getActiveAccount()).toEqual(
+        newAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      );
+    });
+
+    it("Should throw an error if the account is not an AccountEntity", async () => {
+      expect.assertions(1);
+      const accountRecovery = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
+      await expect(AccountLocalStorage.updateActiveAccount(accountRecovery)).rejects.toThrow(TypeError);
     });
   });
 

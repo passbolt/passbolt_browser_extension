@@ -13,6 +13,7 @@
  */
 import AbstractAccountEntity from "../../model/entity/account/abstractAccountEntity";
 import AccountEntity from "../../model/entity/account/accountEntity";
+import { generateAccountId } from "../../utils/accountId";
 
 const ACCOUNTS_LOCAL_STORAGE_KEY = "accounts";
 
@@ -82,6 +83,31 @@ class AccountLocalStorage {
       const filteredAccounts = accounts.filter((item) => item.type !== AccountEntity.TYPE_ACCOUNT);
       filteredAccounts.push(accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
       await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: filteredAccounts });
+    });
+  }
+
+  /**
+   * Update the active account of the given user in the local storage
+   * @param {AccountEntity} accountEntity The updated account
+   * @returns {Promise<void>}
+   */
+  static async updateActiveAccount(accountEntity) {
+    if (!(accountEntity instanceof AccountEntity)) {
+      throw new TypeError("AccountLocalStorage::updateActiveAccount expects an AccountEntity");
+    }
+
+    return navigator.locks.request(ACCOUNTS_LOCAL_STORAGE_KEY, async () => {
+      const accounts = await AccountLocalStorage.get();
+      const index = accounts.findIndex(
+        (item) =>
+          item.type === AccountEntity.TYPE_ACCOUNT && generateAccountId(item.domain, item.user_id) === accountEntity.id,
+      );
+      if (index === -1) {
+        console.error(new Error("The account to update is not stored as the active account"));
+        return;
+      }
+      accounts[index] = accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+      await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: accounts });
     });
   }
 

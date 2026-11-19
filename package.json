@@ -97,6 +97,9 @@
     "minimatch": "11.0.1",
     "multimatch@6.0.0": {
       "minimatch": "3.1.5"
+    },
+    "qrcode": {
+      "yargs": "^18.1.0"
     }
   }
 }

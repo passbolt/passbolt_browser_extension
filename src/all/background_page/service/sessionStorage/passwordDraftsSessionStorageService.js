@@ -27,7 +27,7 @@ class PasswordDraftsSessionStorageService {
    * @throws {TypeError} If the account is not an AccountEntity
    */
   constructor(account) {
-    if (!account || !(account instanceof AccountEntity)) {
+    if (!(account instanceof AccountEntity)) {
       throw new TypeError("Parameter `account` should be of type AccountEntity.");
     }
     this.storageKey = this.getStorageKey(account);

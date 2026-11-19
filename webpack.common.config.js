@@ -58,10 +58,6 @@ const buildSharedExtraPlugins = () => [
         globOptions: { ignore: ['**/*.test.js'] },
       },
       {
-        from: resolveSrc('./src/all/webAccessibleResources/js/themes'),
-        to: resolveSrc('./build/all/webAccessibleResources/js/themes'),
-      },
-      {
         from: '*.html',
         context: resolveSrc('./src/all/webAccessibleResources'),
         to: resolveSrc('./build/all/webAccessibleResources'),
@@ -155,6 +151,18 @@ const buildCommonConfigs = () => [
     withReact: true,
     withSvg: true,
   }),
+  // Web-accessible resources - theme stylesheet manager.
+  {
+    ...buildConfig({
+      entry: {
+        'stylesheet': resolveSrc('./src/all/webAccessibleResources/js/themes/stylesheet.js'),
+      },
+      chunkLoadingGlobal: 'dataThemesChunkLoadingGlobal',
+      outputPath: './build/all/webAccessibleResources/js/themes',
+    }),
+    // Loaded alone by a <script> tag in the html pages head, it must remain a single self-contained file.
+    optimization: { splitChunks: false },
+  },
   // Web-accessible resources — download.
   buildConfig({
     entry: {

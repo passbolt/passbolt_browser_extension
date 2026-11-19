@@ -15,6 +15,7 @@ import User from "../../model/user";
 import SsoKitTemporaryStorageService from "../../service/session_storage/ssoKitTemporaryStorageService";
 import SsoDataStorage from "../../service/indexedDB_storage/ssoDataStorage";
 import SsoKitServerPartModel from "../../model/sso/ssoKitServerPartModel";
+import FindAndUpdateUserSettingsService from "../../service/userSettings/findAndUpdateUserSettingsService";
 
 /**
  * React application bootstrap.
@@ -24,28 +25,33 @@ import SsoKitServerPartModel from "../../model/sso/ssoKitServerPartModel";
  */
 class AppInitController {
   /**
+   * @constructor
+   * @param {AccountEntity} account The user account
+   * @param {ApiClientOptions} apiClientOptions The api client options
+   */
+  constructor(account, apiClientOptions) {
+    this.findAndUpdateUserSettingsService = new FindAndUpdateUserSettingsService(account, apiClientOptions);
+  }
+  /**
    *
    * @returns {Promise<void>}
    */
   async main() {
     const user = User.getInstance();
-    await this._syncUserSettings(user);
+    await this._findAndUpdateUserSettings();
     await this._finishSsoServerKitCreation(user);
   }
 
   /**
-   * Synchronize the user settings
-   * @param {User} user the user singleton to sync
+   * Find the user settings and update them in local storage
    * @returns {Promise<void>}
    * @private
    */
-  async _syncUserSettings(user) {
+  async _findAndUpdateUserSettings() {
     try {
-      await user.settings.sync();
+      await this.findAndUpdateUserSettingsService.findAndUpdate();
     } catch (error) {
       console.error(error);
-      // @deprecated with v4. The /account/settings entry point exist since v3.0 in CE.
-      user.settings.setDefaults();
     }
   }
 

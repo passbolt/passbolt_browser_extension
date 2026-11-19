@@ -236,7 +236,7 @@ describe("ToolbarService", () => {
         .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
         .mockImplementation(() => new UserActiveSessionEntity(defaultUserActiveSessionDto({ is_authenticated: true })));
       const passwordDrafts = new PasswordDraftsCollection([defaultPasswordDraftDto({ uri: passwordDraftUri })]);
-      await PasswordDraftsSessionStorageService.set(passwordDrafts);
+      await new PasswordDraftsSessionStorageService(account).set(passwordDrafts);
     }
 
     beforeEach(async () => {

@@ -37,7 +37,9 @@ describe("GetPasswordDraftsController", () => {
       expect.assertions(1);
       const recentDto = defaultPasswordDraftDto({ uri: "https://recent.com/", username: "ada@passbolt.com" });
       const olderDto = defaultPasswordDraftDto({ uri: "https://older.com/" });
-      await PasswordDraftsSessionStorageService.set(new PasswordDraftsCollection([recentDto, olderDto]));
+      await new PasswordDraftsSessionStorageService(new AccountEntity(defaultAccountDto())).set(
+        new PasswordDraftsCollection([recentDto, olderDto]),
+      );
 
       const result = await controller.exec();
 

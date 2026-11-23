@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/devcontainers/typescript-node:22@sha256:4e884eb1501b2f5733879009f2bbd62af6354dd9b8d325c440132cb40036dab5
+FROM mcr.microsoft.com/devcontainers/typescript-node:22@sha256:db4c7b555fb582affb8c4ff31cd849a60076851a73cc1d22412b7a3f7961840b
 
 RUN npm install -g @aikidosec/safe-chain \
  && install -d -o node -g node /home/node/.safe-chain \

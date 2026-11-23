@@ -585,6 +585,53 @@ describe("ResourcesKdbxImportParser", () => {
     expect(importEntity.importResources.items).toHaveLength(1);
     expect(importEntity.importResources.items[0].customFields).toBeNull();
   });
+
+  it.each([
+    { scenario: "default v4", metadataTypesSettings: defaultMetadataTypesSettingsV4Dto() },
+    { scenario: "default v5", metadataTypesSettings: defaultMetadataTypesSettingsV6Dto() },
+  ])("should not import entries holding a passkey - <$scenario>", async (test) => {
+    expect.assertions(6);
+    const metadataTypesSettings = new MetadataTypesSettingsEntity(test.metadataTypesSettings);
+    const file = fs.readFileSync("./src/all/background_page/model/import/resources/kdbx/kdbx-with-passkey.kdbx", {
+      encoding: "base64",
+    });
+    const importDto = {
+      ref: "import-ref",
+      file_type: "kdbx",
+      file: file,
+      options: {
+        credentials: {
+          password: "passbolt",
+        },
+      },
+    };
+    const importEntity = new ImportResourcesFileEntity(importDto);
+    const parser = new ResourcesKdbxImportParser(importEntity, resourceTypesCollection, metadataTypesSettings);
+    await parser.parseImport();
+
+    // Assert resources
+    expect(importEntity.importResources.items).toHaveLength(1);
+    expect(importEntity.importResources.items[0].name).toEqual("Plain login");
+    expect(importEntity.importResourcesWarnings).toHaveLength(0);
+    // Assert resources errors
+    expect(importEntity.importResourcesErrors).toHaveLength(1);
+    const error = importEntity.importResourcesErrors[0];
+    expect(error).toBeInstanceOf(ImportError);
+    expect(error.toJSON()).toEqual({
+      name: "ImportError",
+      message: "Resource with passkey not imported",
+      data: {
+        name: "webauthn.io",
+        username: "ada",
+        description: "",
+        folder_parent_path: "passkey",
+        secret_clear: "",
+        expired: null,
+      },
+      sourceError: {},
+    });
+  });
+
   it("should not import the icon if the default is v4", async () => {
     expect.assertions(3);
     const file = fs.readFileSync(

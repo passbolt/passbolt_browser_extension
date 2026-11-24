@@ -44,8 +44,8 @@ class CreatePasskeyResourceService {
   }
 
   /**
-   * Get the names a new passkey is saved with, as the user sees them before saving: the site name or, when the site
-   * gives none, its rp id; the user name and display name the site gave, truncated.
+   * Get the names a new passkey is saved with, as the user sees them before saving: the default name, the site name or,
+   * when the site gives none, its rp id; the user name and display name the site gave, truncated.
    * @param {PasskeyCredentialCreationOptionsEntity} options The options of the page.
    * @param {string} rpId The rp id of the request.
    * @returns {{name: string, username: string, displayName: string}}
@@ -87,11 +87,12 @@ class CreatePasskeyResourceService {
    *   prepared request.
    * @param {boolean} userVerified Whether the user verified in this ceremony.
    * @param {string} passphrase The user passphrase.
+   * @param {string} name The name the user chose, saved as it is: an empty name stays empty.
    * @returns {Promise<object>} The credential, as PasskeyAuthenticatorService.makeCredential gives it.
    * @throws {PassboltApiFetchError} If the API refused the passkey: nothing was saved.
    * @throws {PasskeyNotRegisteredError} If saving failed otherwise: the passkey may be saved.
    */
-  async create({ options, rpId, origin }, userVerified, passphrase) {
+  async create({ options, rpId, origin }, userVerified, passphrase, name) {
     const credential = await PasskeyAuthenticatorService.makeCredential({ rpId, userVerified });
     const names = CreatePasskeyResourceService.getNames(options, rpId);
     const secret = SecretDataV5PasskeyEntity.createFromDefault({
@@ -117,7 +118,7 @@ class CreatePasskeyResourceService {
       metadata: {
         object_type: ResourceMetadataEntity.METADATA_OBJECT_TYPE,
         resource_type_id: resourceTypeId,
-        name: names.name,
+        name,
         username: names.username,
         uris: [origin],
         // The secret binds a passkey to its metadata through these copies of its rp id and credential id.

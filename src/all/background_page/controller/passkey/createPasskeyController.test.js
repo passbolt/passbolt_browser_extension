@@ -33,6 +33,7 @@ describe("CreatePasskeyController", () => {
   const account = new AccountEntity(defaultAccountDto());
   const apiClientOptions = new ApiClientOptions().setBaseUrl("https://localhost");
   const pendingRequestId = "d57c10f5-639d-5160-9c81-8a0c6c4ec856";
+  const name = "Example";
   const credential = { credentialId: new Uint8Array([1, 2, 3]) };
   const registration = { id: "credential-id", type: "public-key" };
   let worker;
@@ -75,11 +76,12 @@ describe("CreatePasskeyController", () => {
     it("should register the passkey and answer the site with the registration", async () => {
       expect.assertions(4);
       const preparedRequest = mockPendingRequest();
-      await createController().exec(pendingRequestId);
+      await createController().exec(pendingRequestId, name);
       expect(CreatePasskeyResourceService.prototype.create).toHaveBeenCalledWith(
         preparedRequest,
         false,
         "stored passphrase",
+        name,
       );
       expect(CreatePasskeyResourceService.prototype.buildRegistrationResponse).toHaveBeenCalledWith(
         preparedRequest,
@@ -107,11 +109,12 @@ describe("CreatePasskeyController", () => {
         expect.assertions(2);
         PassphraseStorageService.get.mockResolvedValue(storedPassphrase);
         const preparedRequest = mockPendingRequest(userVerification);
-        await createController().exec(pendingRequestId);
+        await createController().exec(pendingRequestId, name);
         expect(CreatePasskeyResourceService.prototype.create).toHaveBeenCalledWith(
           preparedRequest,
           userVerified,
           passphrase,
+          name,
         );
         expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledTimes(
           passphrase === "entered passphrase" ? 1 : 0,
@@ -122,7 +125,7 @@ describe("CreatePasskeyController", () => {
     it("should prompt with the passkey registration variant when the site requires verification", async () => {
       expect.assertions(1);
       mockPendingRequest("required");
-      await createController().exec(pendingRequestId);
+      await createController().exec(pendingRequestId, name);
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
         passkeyPrompt: { rpId: "example.com", purpose: "verify-organisation", ceremony: "create" },
       });
@@ -133,7 +136,7 @@ describe("CreatePasskeyController", () => {
       const preparedRequest = mockPendingRequest();
       const error = new PasskeyCredentialExcludedError();
       CreatePasskeyResourceService.prototype.assertNotExcluded.mockRejectedValue(error);
-      await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
+      await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
       expect(CreatePasskeyResourceService.prototype.assertNotExcluded).toHaveBeenCalledWith(
         preparedRequest,
         "stored passphrase",
@@ -149,7 +152,7 @@ describe("CreatePasskeyController", () => {
       expect.assertions(1);
       PassphraseStorageService.get.mockResolvedValue(null);
       const preparedRequest = mockPendingRequest();
-      await createController().exec(pendingRequestId);
+      await createController().exec(pendingRequestId, name);
       expect(CreatePasskeyResourceService.prototype.assertNotExcluded).toHaveBeenCalledWith(
         preparedRequest,
         "entered passphrase",
@@ -165,7 +168,7 @@ describe("CreatePasskeyController", () => {
         .mockImplementationOnce(() => {
           throw error;
         });
-      await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
+      await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
       expect(CreatePasskeyResourceService.prototype.create).not.toHaveBeenCalled();
     });
 
@@ -175,7 +178,7 @@ describe("CreatePasskeyController", () => {
       const error = new UserAbortsOperationError("The dialog has been closed.");
       GetPassphraseService.prototype.requestPassphrase.mockRejectedValue(error);
       jest.spyOn(PasskeyAuthenticatorService, "makeCredential");
-      await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
+      await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
       expect(PasskeyAuthenticatorService.makeCredential).not.toHaveBeenCalled();
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
@@ -185,7 +188,7 @@ describe("CreatePasskeyController", () => {
       mockPendingRequest("required");
       const error = { name: "UserAbortsOperationError", message: "The dialog has been closed." };
       GetPassphraseService.prototype.requestPassphrase.mockRejectedValue(error);
-      await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
+      await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
 
@@ -194,7 +197,7 @@ describe("CreatePasskeyController", () => {
       mockPendingRequest();
       const error = new PassboltApiFetchError("Could not save.");
       CreatePasskeyResourceService.prototype.create.mockRejectedValue(error);
-      await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
+      await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
       expect(CreatePasskeyResourceService.prototype.buildRegistrationResponse).not.toHaveBeenCalled();
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
@@ -204,7 +207,7 @@ describe("CreatePasskeyController", () => {
       mockPendingRequest();
       const error = new PasskeyNotRegisteredError("The passkey may be saved in passbolt.");
       CreatePasskeyResourceService.prototype.create.mockRejectedValue(error);
-      await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
+      await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
       expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
         success: false,
         result: { name: "NotAllowedError" },
@@ -215,7 +218,7 @@ describe("CreatePasskeyController", () => {
       expect.assertions(2);
       mockPendingRequest();
       CreatePasskeyResourceService.prototype.buildRegistrationResponse.mockRejectedValue(new Error("No PRF key."));
-      await expect(createController().exec(pendingRequestId)).rejects.toThrow(PasskeyNotRegisteredError);
+      await expect(createController().exec(pendingRequestId, name)).rejects.toThrow(PasskeyNotRegisteredError);
       expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
         success: false,
         result: { name: "NotAllowedError" },
@@ -227,7 +230,7 @@ describe("CreatePasskeyController", () => {
       jest.restoreAllMocks();
       jest.spyOn(PendingPasskeyRequestService, "settle");
       jest.spyOn(CreatePasskeyResourceService.prototype, "assertNotExcluded");
-      await expect(createController().exec(pendingRequestId)).rejects.toThrow(
+      await expect(createController().exec(pendingRequestId, name)).rejects.toThrow(
         "The passkey request is no longer pending.",
       );
       expect(CreatePasskeyResourceService.prototype.assertNotExcluded).not.toHaveBeenCalled();
@@ -236,7 +239,30 @@ describe("CreatePasskeyController", () => {
 
     it("should refuse a request id that is not a uuid", async () => {
       expect.assertions(1);
-      await expect(createController().exec("not-a-uuid")).rejects.toThrow("The given parameter is not a valid UUID");
+      await expect(createController().exec("not-a-uuid", name)).rejects.toThrow(
+        "The given parameter is not a valid UUID",
+      );
+    });
+
+    it("should save the passkey with an empty name when the user cleared it", async () => {
+      expect.assertions(1);
+      const preparedRequest = mockPendingRequest();
+      await createController().exec(pendingRequestId, "");
+      expect(CreatePasskeyResourceService.prototype.create).toHaveBeenCalledWith(
+        preparedRequest,
+        false,
+        "stored passphrase",
+        "",
+      );
+    });
+
+    it("should refuse a name that is not a string", async () => {
+      expect.assertions(2);
+      mockPendingRequest();
+      await expect(createController().exec(pendingRequestId)).rejects.toThrow(
+        "The given parameter is not a valid string",
+      );
+      expect(CreatePasskeyResourceService.prototype.create).not.toHaveBeenCalled();
     });
   });
 
@@ -244,7 +270,7 @@ describe("CreatePasskeyController", () => {
     it("should tell QuickAccess the passkey is saved", async () => {
       expect.assertions(1);
       mockPendingRequest();
-      await createController()._exec(pendingRequestId);
+      await createController()._exec(pendingRequestId, name);
       expect(worker.port.emit).toHaveBeenCalledWith("request-id", "SUCCESS");
     });
 
@@ -252,7 +278,7 @@ describe("CreatePasskeyController", () => {
       expect.assertions(1);
       mockPendingRequest();
       CreatePasskeyResourceService.prototype.assertNotExcluded.mockRejectedValue(new PasskeyCredentialExcludedError());
-      await createController()._exec(pendingRequestId);
+      await createController()._exec(pendingRequestId, name);
       const emittedError = worker.port.emit.mock.calls[0][2];
       expect(JSON.parse(JSON.stringify(emittedError))).toMatchObject({ name: "PasskeyCredentialExcludedError" });
     });
@@ -261,7 +287,7 @@ describe("CreatePasskeyController", () => {
       expect.assertions(1);
       mockPendingRequest();
       CreatePasskeyResourceService.prototype.buildRegistrationResponse.mockRejectedValue(new Error("No PRF key."));
-      await createController()._exec(pendingRequestId);
+      await createController()._exec(pendingRequestId, name);
       const emittedError = worker.port.emit.mock.calls[0][2];
       expect(JSON.parse(JSON.stringify(emittedError))).toMatchObject({ name: "PasskeyNotRegisteredError" });
     });

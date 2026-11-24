@@ -125,7 +125,7 @@ describe("CreatePasskeyResourceService", () => {
   describe("::create", () => {
     it("should save the passkey in the root folder and give its credential", async () => {
       expect.assertions(4);
-      const credential = await createService().create(preparedCreateRequest(), true, "passphrase");
+      const credential = await createService().create(preparedCreateRequest(), true, "passphrase", "Example");
       const credentialId = Base64UrlConvert.toBase64Url(credential.credentialId);
       const [resourceDto, secretDto, passphrase] = ResourceCreateService.prototype.create.mock.calls[0];
       expect(resourceDto).toStrictEqual({
@@ -168,7 +168,7 @@ describe("CreatePasskeyResourceService", () => {
 
     it("should save a resource and a secret their entities accept", async () => {
       expect.assertions(2);
-      await createService().create(preparedCreateRequest(), true, "passphrase");
+      await createService().create(preparedCreateRequest(), true, "passphrase", "Example");
       const [resourceDto, secretDto] = ResourceCreateService.prototype.create.mock.calls[0];
       expect(() => new ResourceEntity(resourceDto)).not.toThrow();
       expect(() => new SecretDataV5PasskeyEntity(secretDto)).not.toThrow();
@@ -177,24 +177,24 @@ describe("CreatePasskeyResourceService", () => {
     it.each([true, false])("should create the credential with user verification %s", async (userVerified) => {
       expect.assertions(1);
       jest.spyOn(PasskeyAuthenticatorService, "makeCredential");
-      await createService().create(preparedCreateRequest(), userVerified, "passphrase");
+      await createService().create(preparedCreateRequest(), userVerified, "passphrase", "Example");
       expect(PasskeyAuthenticatorService.makeCredential).toHaveBeenCalledWith({
         rpId: "example.com",
         userVerified,
       });
     });
 
-    it("should name the passkey after the rp id when the site gives no name", async () => {
+    it.each(["Work account", ""])("should save the passkey with the name the user chose: %j", async (name) => {
       expect.assertions(1);
-      await createService().create(preparedCreateRequest({ rp: { id: "example.com", name: "" } }), true, "passphrase");
-      expect(ResourceCreateService.prototype.create.mock.calls[0][0].metadata.name).toStrictEqual("example.com");
+      await createService().create(preparedCreateRequest(), true, "passphrase", name);
+      expect(ResourceCreateService.prototype.create.mock.calls[0][0].metadata.name).toStrictEqual(name);
     });
 
     it("should give the refusal of the API, as nothing was saved", async () => {
       expect.assertions(1);
       const error = new PassboltApiFetchError("Could not validate resource data.");
       ResourceCreateService.prototype.create.mockRejectedValue(error);
-      await expect(createService().create(preparedCreateRequest(), true, "passphrase")).rejects.toBe(error);
+      await expect(createService().create(preparedCreateRequest(), true, "passphrase", "Example")).rejects.toBe(error);
     });
 
     it.each([
@@ -204,7 +204,7 @@ describe("CreatePasskeyResourceService", () => {
       expect.assertions(2);
       jest.spyOn(console, "error").mockImplementation(() => {});
       ResourceCreateService.prototype.create.mockRejectedValue(error);
-      const promise = createService().create(preparedCreateRequest(), true, "passphrase");
+      const promise = createService().create(preparedCreateRequest(), true, "passphrase", "Example");
       await expect(promise).rejects.toThrow(PasskeyNotRegisteredError);
       await expect(promise).rejects.toThrow("The passkey may be saved in passbolt");
     });
@@ -216,7 +216,7 @@ describe("CreatePasskeyResourceService", () => {
      * @param {object} request The prepared request.
      * @returns {Promise<object>}
      */
-    const createCredential = (request) => createService().create(request, true, "passphrase");
+    const createCredential = (request) => createService().create(request, true, "passphrase", "Example");
 
     it("should answer with the registration of the saved credential", async () => {
       expect.assertions(2);

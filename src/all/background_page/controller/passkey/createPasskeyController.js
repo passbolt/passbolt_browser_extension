@@ -12,6 +12,7 @@
  * @since         5.18.0
  */
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
+import { assertString } from "../../utils/assertions";
 import { PASSKEY_ACTION, PASSKEY_ERROR_NAME } from "../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExcludedError";
 import PasskeyNotRegisteredError from "../../error/passkeyNotRegisteredError";
@@ -45,11 +46,12 @@ class CreatePasskeyController {
   /**
    * Controller executor.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
+   * @param {string} name The name the user chose for the passkey, possibly empty.
    * @returns {Promise<void>}
    */
-  async _exec(pendingRequestId) {
+  async _exec(pendingRequestId, name) {
     try {
-      await this.exec(pendingRequestId);
+      await this.exec(pendingRequestId, name);
       this.worker.port.emit(this.requestId, "SUCCESS");
     } catch (error) {
       console.error(error);
@@ -62,14 +64,16 @@ class CreatePasskeyController {
    * passkey the user holds, NotAllowedError when the passkey is or may be saved but the site cannot get it. On any
    * other failure, a cancel included, nothing is saved and the request keeps waiting for another choice.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
+   * @param {string} name The name the user chose for the passkey, possibly empty.
    * @returns {Promise<void>}
    * @throws {Error} If the request is no longer pending or the passkey could not be registered.
    */
-  async exec(pendingRequestId) {
+  async exec(pendingRequestId, name) {
     assertUuid(pendingRequestId);
+    assertString(name);
     const { preparedRequest } = PendingPasskeyRequestService.get(pendingRequestId);
     try {
-      const credential = await this.createPasskey(pendingRequestId, preparedRequest);
+      const credential = await this.createPasskey(pendingRequestId, preparedRequest, name);
       PendingPasskeyRequestService.settle(pendingRequestId, {
         success: true,
         result: { action: PASSKEY_ACTION.ANSWER, credential },
@@ -96,11 +100,12 @@ class CreatePasskeyController {
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
    * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
    *   The prepared request.
+   * @param {string} name The name the user chose for the passkey, possibly empty.
    * @returns {Promise<object>} The RegistrationResponseJSON.
    * @throws {PasskeyNotRegisteredError} If the passkey is or may be saved but the response could not be built.
    * @private
    */
-  async createPasskey(pendingRequestId, preparedRequest) {
+  async createPasskey(pendingRequestId, preparedRequest, name) {
     const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
       this.worker,
       preparedRequest.options.userVerification,
@@ -111,7 +116,7 @@ class CreatePasskeyController {
     await this.verifyOrTrustMetadataKeyService.verifyTrustedOrTrustNewMetadataKey(passphrase);
     // The page may have ended the request while the user answered the dialogs: nothing is saved then.
     PendingPasskeyRequestService.get(pendingRequestId);
-    const credential = await this.createPasskeyResourceService.create(preparedRequest, userVerified, passphrase);
+    const credential = await this.createPasskeyResourceService.create(preparedRequest, userVerified, passphrase, name);
     try {
       return await this.createPasskeyResourceService.buildRegistrationResponse(preparedRequest, credential);
     } catch (error) {

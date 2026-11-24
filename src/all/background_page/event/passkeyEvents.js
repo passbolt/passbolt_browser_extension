@@ -53,10 +53,11 @@ const listen = function (worker, apiClientOptions, account) {
    * @listens passbolt.passkey.create
    * @param requestId {uuid} The request identifier
    * @param pendingRequestId {uuid} The id of the pending create request
+   * @param name {string} The name the user chose for the passkey, possibly empty
    */
-  worker.port.on("passbolt.passkey.create", async (requestId, pendingRequestId) => {
+  worker.port.on("passbolt.passkey.create", async (requestId, pendingRequestId, name) => {
     const controller = new CreatePasskeyController(worker, requestId, apiClientOptions, account);
-    await controller._exec(pendingRequestId);
+    await controller._exec(pendingRequestId, name);
   });
 
   /*

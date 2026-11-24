@@ -14,6 +14,7 @@
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import { PASSKEY_ACTION, PASSKEY_ERROR_NAME } from "../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExcludedError";
+import PasskeyNotRegisteredError from "../../error/passkeyNotRegisteredError";
 import i18n from "../../sdk/i18n";
 import VerifyOrTrustMetadataKeyService from "../../service/metadata/verifyOrTrustMetadataKeyService";
 import CreatePasskeyResourceService from "../../service/passkey/createPasskeyResourceService";
@@ -58,8 +59,8 @@ class CreatePasskeyController {
 
   /**
    * Register the passkey and answer the site: the registration response, InvalidStateError when the site excludes a
-   * passkey the user holds, NotAllowedError on any other failure. When the user cancels the passphrase prompt, the
-   * request keeps waiting for another choice.
+   * passkey the user holds, NotAllowedError when the passkey is or may be saved but the site cannot get it. On any
+   * other failure, a cancel included, nothing is saved and the request keeps waiting for another choice.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
    * @returns {Promise<void>}
    * @throws {Error} If the request is no longer pending or the passkey could not be registered.
@@ -74,15 +75,17 @@ class CreatePasskeyController {
         result: { action: PASSKEY_ACTION.ANSWER, credential },
       });
     } catch (error) {
-      // QuickAccess reports the cancel as a plain {name, message} object over the port.
-      if (error?.name === "UserAbortsOperationError") {
-        throw error;
+      if (error instanceof PasskeyCredentialExcludedError) {
+        PendingPasskeyRequestService.settle(pendingRequestId, {
+          success: false,
+          result: { name: PASSKEY_ERROR_NAME.INVALID_STATE },
+        });
+      } else if (error instanceof PasskeyNotRegisteredError) {
+        PendingPasskeyRequestService.settle(pendingRequestId, {
+          success: false,
+          result: { name: PASSKEY_ERROR_NAME.NOT_ALLOWED },
+        });
       }
-      const name =
-        error instanceof PasskeyCredentialExcludedError
-          ? PASSKEY_ERROR_NAME.INVALID_STATE
-          : PASSKEY_ERROR_NAME.NOT_ALLOWED;
-      PendingPasskeyRequestService.settle(pendingRequestId, { success: false, result: { name } });
       throw error;
     }
   }
@@ -94,6 +97,7 @@ class CreatePasskeyController {
    * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
    *   The prepared request.
    * @returns {Promise<object>} The RegistrationResponseJSON.
+   * @throws {PasskeyNotRegisteredError} If the passkey is or may be saved but the response could not be built.
    * @private
    */
   async createPasskey(pendingRequestId, preparedRequest) {
@@ -107,7 +111,14 @@ class CreatePasskeyController {
     await this.verifyOrTrustMetadataKeyService.verifyTrustedOrTrustNewMetadataKey(passphrase);
     // The page may have ended the request while the user answered the dialogs: nothing is saved then.
     PendingPasskeyRequestService.get(pendingRequestId);
-    return this.createPasskeyResourceService.create(preparedRequest, userVerified, passphrase);
+    const credential = await this.createPasskeyResourceService.create(preparedRequest, userVerified, passphrase);
+    try {
+      return await this.createPasskeyResourceService.buildRegistrationResponse(preparedRequest, credential);
+    } catch (error) {
+      // The passkey is saved: saving it again would store a second one for the same account.
+      console.error(error);
+      throw new PasskeyNotRegisteredError();
+    }
   }
 }
 

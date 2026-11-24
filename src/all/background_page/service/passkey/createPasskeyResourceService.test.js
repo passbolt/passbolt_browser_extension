@@ -12,6 +12,8 @@
  * @since         5.18.0
  */
 import { ApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions";
+import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/PassboltApiFetchError";
+import PassboltServiceUnavailableError from "passbolt-styleguide/src/shared/lib/Error/PassboltServiceUnavailableError";
 import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import { TEST_RESOURCE_TYPE_V5_PASSKEY } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
@@ -23,7 +25,9 @@ import PasskeyCredentialCreationOptionsEntity from "../../model/entity/passkey/p
 import { defaultPasskeyCredentialCreationOptionsDto } from "../../model/entity/passkey/passkeyCredentialCreationOptionsEntity.test.data";
 import ResourceEntity from "../../model/entity/resource/resourceEntity";
 import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
+import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExcludedError";
+import PasskeyNotRegisteredError from "../../error/passkeyNotRegisteredError";
 import ResourceCreateService from "../resource/create/resourceCreateService";
 import GetOrFindResourcesService from "../resource/getOrFindResourcesService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
@@ -119,9 +123,10 @@ describe("CreatePasskeyResourceService", () => {
   });
 
   describe("::create", () => {
-    it("should save the passkey in the root folder, then answer with its registration", async () => {
+    it("should save the passkey in the root folder and give its credential", async () => {
       expect.assertions(4);
-      const response = await createService().create(preparedCreateRequest(), true, "passphrase");
+      const credential = await createService().create(preparedCreateRequest(), true, "passphrase");
+      const credentialId = Base64UrlConvert.toBase64Url(credential.credentialId);
       const [resourceDto, secretDto, passphrase] = ResourceCreateService.prototype.create.mock.calls[0];
       expect(resourceDto).toStrictEqual({
         resource_type_id: TEST_RESOURCE_TYPE_V5_PASSKEY,
@@ -134,7 +139,7 @@ describe("CreatePasskeyResourceService", () => {
           uris: ["https://www.example.com"],
           passkey: {
             rp_id: "example.com",
-            credential_id: response.id,
+            credential_id: credentialId,
             user_handle: "dXNlci1oYW5kbGUtMQ",
             prf_support: true,
           },
@@ -146,7 +151,7 @@ describe("CreatePasskeyResourceService", () => {
         username: "ada@example.com",
         passkey: {
           rp_id: "example.com",
-          credential_id: response.id,
+          credential_id: credentialId,
           algorithm: -7,
           private_key: expect.any(String),
           user_display_name: "Ada Lovelace",
@@ -158,14 +163,7 @@ describe("CreatePasskeyResourceService", () => {
         },
       });
       expect(passphrase).toStrictEqual("passphrase");
-      expect(response.clientExtensionResults).toStrictEqual({ credProps: { rk: true } });
-    });
-
-    it("should report prf as enabled when the site requests prf", async () => {
-      expect.assertions(1);
-      const request = preparedCreateRequest({ extensions: { credProps: true, prf: {} } });
-      const response = await createService().create(request, true, "passphrase");
-      expect(response.clientExtensionResults).toStrictEqual({ credProps: { rk: true }, prf: { enabled: true } });
+      expect(credential.privateKey).toBeDefined();
     });
 
     it("should save a resource and a secret their entities accept", async () => {
@@ -192,13 +190,49 @@ describe("CreatePasskeyResourceService", () => {
       expect(ResourceCreateService.prototype.create.mock.calls[0][0].metadata.name).toStrictEqual("example.com");
     });
 
-    it("should not answer when the passkey cannot be saved", async () => {
-      expect.assertions(2);
-      const error = new Error("Could not save.");
+    it("should give the refusal of the API, as nothing was saved", async () => {
+      expect.assertions(1);
+      const error = new PassboltApiFetchError("Could not validate resource data.");
       ResourceCreateService.prototype.create.mockRejectedValue(error);
-      jest.spyOn(WebauthnClientService, "buildRegistrationResponse");
       await expect(createService().create(preparedCreateRequest(), true, "passphrase")).rejects.toBe(error);
-      expect(WebauthnClientService.buildRegistrationResponse).not.toHaveBeenCalled();
+    });
+
+    it.each([
+      ["the server cannot be reached", new PassboltServiceUnavailableError("Unable to reach the server.")],
+      ["a later step fails", new Error("Could not cache the resource.")],
+    ])("should tell the passkey may be saved when %s", async (_, error) => {
+      expect.assertions(2);
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      ResourceCreateService.prototype.create.mockRejectedValue(error);
+      const promise = createService().create(preparedCreateRequest(), true, "passphrase");
+      await expect(promise).rejects.toThrow(PasskeyNotRegisteredError);
+      await expect(promise).rejects.toThrow("The passkey may be saved in passbolt");
+    });
+  });
+
+  describe("::buildRegistrationResponse", () => {
+    /**
+     * Create the credential of a request, as create saves it.
+     * @param {object} request The prepared request.
+     * @returns {Promise<object>}
+     */
+    const createCredential = (request) => createService().create(request, true, "passphrase");
+
+    it("should answer with the registration of the saved credential", async () => {
+      expect.assertions(2);
+      const request = preparedCreateRequest();
+      const credential = await createCredential(request);
+      const response = await createService().buildRegistrationResponse(request, credential);
+      expect(response.id).toStrictEqual(Base64UrlConvert.toBase64Url(credential.credentialId));
+      expect(response.clientExtensionResults).toStrictEqual({ credProps: { rk: true } });
+    });
+
+    it("should report prf as enabled when the site requests prf", async () => {
+      expect.assertions(1);
+      const request = preparedCreateRequest({ extensions: { credProps: true, prf: {} } });
+      const credential = await createCredential(request);
+      const response = await createService().buildRegistrationResponse(request, credential);
+      expect(response.clientExtensionResults).toStrictEqual({ credProps: { rk: true }, prf: { enabled: true } });
     });
   });
 });

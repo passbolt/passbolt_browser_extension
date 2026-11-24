@@ -22,7 +22,7 @@ class VerifyMessageService {
    *
    * @param {openpgp.Message} message The message to sign.
    * @param {array<openpgp.PublicKey|openpgp.PrivateKey>} verificationKeys (optional) The key(s) to check the signature for.
-   * @returns {Promise<void>}
+   * @returns {Promise<string>}
    * @throws {TypeError}  If the message is not a valid openpgp.Message
    * @throws {TypeError}  If one of the provided key is not a valid openpgp.PublicKey or openpgp.PrivateKey
    * @throws {TypeError}  If the message cannot be verified
@@ -31,8 +31,30 @@ class VerifyMessageService {
     OpenpgpAssertion.assertMessage(message);
     OpenpgpAssertion.assertKeys(verificationKeys);
 
-    const verificationResult = await openpgp.verify({ message, verificationKeys });
+    const verificationResult = await openpgp.verify({ message, verificationKeys, expectSigned: true });
     await DecryptMessageService.doSignatureVerification(verificationResult.signatures);
+    return verificationResult.data;
+  }
+
+  /**
+   * Verifies a message signature with the public or/and private key.
+   *
+   * @param {openpgp.Message} message The message to sign.
+   * @param {openpgp.Signature} signature The signature.
+   * @param {array<openpgp.PublicKey|openpgp.PrivateKey>} verificationKeys (optional) The key(s) to check the signature for.
+   * @returns {Promise<string>}
+   * @throws {TypeError}  If the message is not a valid openpgp.Message
+   * @throws {TypeError}  If one of the provided key is not a valid openpgp.PublicKey or openpgp.PrivateKey
+   * @throws {TypeError}  If the message cannot be verified
+   */
+  static async verifyDetachedSignatureMessage(message, signature, verificationKeys) {
+    OpenpgpAssertion.assertMessage(message);
+    OpenpgpAssertion.assertSignature(signature);
+    OpenpgpAssertion.assertKeys(verificationKeys);
+
+    const verificationResult = await openpgp.verify({ message, signature, verificationKeys, expectSigned: true });
+    await DecryptMessageService.doSignatureVerification(verificationResult.signatures);
+    return verificationResult.data;
   }
 
   /**

@@ -19,6 +19,7 @@ import OpenWebsiteGettingStartedPageService from "../ui/openWebsiteGettingStarte
 import OpenTrustedDomainTabService from "../ui/openTrustedDomainTabService";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 import GetOrFindOfflineResourcesService from "../resource/getOrFindOfflineResourcesService";
+import PasswordDraftsService from "../passwordDraft/passwordDraftsService";
 
 export const QUICKACCESS_POPUP_URL = "webAccessibleResources/quickaccess.html?passbolt=quickaccess";
 
@@ -36,9 +37,9 @@ class ToolbarService {
     this.handleShortcutPressed = this.handleShortcutPressed.bind(this);
     this.handleUserLoggedOut = this.handleUserLoggedOut.bind(this);
     this.handleUserLoggedIn = this.handleUserLoggedIn.bind(this);
-    this.handleSuggestedResourcesOnUpdatedTab = this.handleSuggestedResourcesOnUpdatedTab.bind(this);
-    this.handleSuggestedResourcesOnActivatedTab = this.handleSuggestedResourcesOnActivatedTab.bind(this);
-    this.handleSuggestedResourcesOnFocusedWindow = this.handleSuggestedResourcesOnFocusedWindow.bind(this);
+    this.handleTabUpdated = this.handleTabUpdated.bind(this);
+    this.handleTabActivated = this.handleTabActivated.bind(this);
+    this.handleWindowFocusChanged = this.handleWindowFocusChanged.bind(this);
     this.handleIconToolbarClicked = this.handleIconToolbarClicked.bind(this);
   }
 
@@ -75,7 +76,7 @@ class ToolbarService {
    */
   async handleUserLoggedIn() {
     BrowserExtensionIconService.activate();
-    await this.updateSuggestedResourcesBadge();
+    await this.updateIndicator();
   }
 
   /**
@@ -88,36 +89,36 @@ class ToolbarService {
   }
 
   /**
-   * Handle the change of the count of suggested resources when the tab url is updated
+   * Update the toolbar indicator when the tab url is updated
    * @param tabId The tab identifier
    * @param changeInfo The change info
    * @return {Promise<void>}
    */
-  async handleSuggestedResourcesOnUpdatedTab(tabId, changeInfo) {
+  async handleTabUpdated(tabId, changeInfo) {
     if (changeInfo.url) {
-      await this.updateSuggestedResourcesBadge();
+      await this.updateIndicator();
     }
   }
 
   /**
-   * Handle the change of the count of suggested resources when the tab active changed
+   * Update the toolbar indicator when the active tab changed
    * @return {Promise<void>}
    */
-  async handleSuggestedResourcesOnActivatedTab() {
-    await this.updateSuggestedResourcesBadge();
+  async handleTabActivated() {
+    await this.updateIndicator();
   }
 
   /**
-   * Handle the change of the count of suggested resources when the window focused changed.
+   * Update the toolbar indicator when the focused window changed.
    * @param {integer} windowId ID of the newly focused window.
    * @return {Promise<void>}
    */
-  async handleSuggestedResourcesOnFocusedWindow(windowId) {
+  async handleWindowFocusChanged(windowId) {
     if (windowId === browser.windows.WINDOW_ID_NONE) {
-      // If no window selected, reset the suggested resources badge.
-      await this.resetSuggestedResourcesBadge();
+      // If no window selected, reset the indicator.
+      await this.resetIndicator();
     } else {
-      await this.updateSuggestedResourcesBadge();
+      await this.updateIndicator();
     }
   }
 
@@ -164,10 +165,19 @@ class ToolbarService {
   }
 
   /**
-   * Reset the suggested resources badge
+   * Refresh the indicator for the current tab, even if the tab url did not change.
+   * @returns {Promise<void>}
+   */
+  async refreshIndicator() {
+    this.tabUrl = null;
+    await this.updateIndicator();
+  }
+
+  /**
+   * Reset the indicator
    * @private
    */
-  async resetSuggestedResourcesBadge() {
+  async resetIndicator() {
     this.tabUrl = null;
     try {
       // Should do nothing if the user is not authenticated
@@ -178,7 +188,7 @@ class ToolbarService {
         // Do nothing if the user is not authenticated
         return;
       }
-      BrowserExtensionIconService.setSuggestedResourcesCount(0);
+      BrowserExtensionIconService.setIndicator({ suggestedResourcesCount: 0, hasPasswordDraft: false });
     } catch (error) {
       // Error happens only if account is not valid
       console.error(error);
@@ -186,10 +196,10 @@ class ToolbarService {
   }
 
   /**
-   * Update the suggested resources badge given the current tab
+   * Update the indicator given the current tab: the suggested resources count and the password draft indicator
    * @private
    */
-  async updateSuggestedResourcesBadge() {
+  async updateIndicator() {
     try {
       const account = await GetActiveAccountService.get();
       const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
@@ -209,7 +219,7 @@ class ToolbarService {
       const tabUrl = currentTab?.url;
       let suggestedResourcesCount = 0;
 
-      // The toolbar is already displaying the count of suggested resources for the current url.
+      // The toolbar is already displaying the indicator for the current url.
       if (this.tabUrl === tabUrl) {
         return;
       }
@@ -222,11 +232,23 @@ class ToolbarService {
         suggestedResourcesCount = resourcesCollection.length;
       }
 
-      BrowserExtensionIconService.setSuggestedResourcesCount(suggestedResourcesCount);
+      const hasPasswordDraft = await this.hasPasswordDraft(account);
+      BrowserExtensionIconService.setIndicator({ suggestedResourcesCount, hasPasswordDraft });
     } catch (error) {
       // Error happens only if account is not valid
       console.error(error);
     }
+  }
+
+  /**
+   * Has a password draft waiting to be saved, whatever the page.
+   * @param {AccountEntity} account The user account
+   * @returns {Promise<boolean>}
+   * @private
+   */
+  async hasPasswordDraft(account) {
+    const passwordDrafts = await new PasswordDraftsService(account).findAll();
+    return passwordDrafts.length > 0;
   }
 
   /**

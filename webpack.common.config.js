@@ -80,9 +80,9 @@ const buildSharedExtraPlugins = () => [
         to: warBuildPath("img/logo"),
       },
       {
-        from: "{icon-16.png,icon-32.png,icon-32-signout.png,icon-32-badge-1.png,icon-32-badge-2.png,icon-32-badge-3.png,icon-32-badge-4.png,icon-32-badge-5.png,icon-32-badge-5+.png,icon-48.png,icon-128.png}",
-        context: styleguidePath("src/img/logo"),
-        to: warBuildPath("img/icons"),
+        from: '{icon-16.png,icon-32.png,icon-32-signout.png,icon-32-badge-1.png,icon-32-badge-2.png,icon-32-badge-3.png,icon-32-badge-4.png,icon-32-badge-5.png,icon-32-badge-5+.png,icon-32-badge-attention.png,icon-48.png,icon-128.png}',
+        context: styleguidePath('src/img/logo'),
+        to: warBuildPath('img/icons'),
       },
       {
         from: "{passphrase_intro.svg,pin_passbolt.gif,wave-pin_my_extension.svg,email.png}",

@@ -34,7 +34,6 @@ describe("CreatePasskeyController", () => {
   const apiClientOptions = new ApiClientOptions().setBaseUrl("https://localhost");
   const pendingRequestId = "d57c10f5-639d-5160-9c81-8a0c6c4ec856";
   const name = "Example";
-  const credential = { credentialId: new Uint8Array([1, 2, 3]) };
   const registration = { id: "credential-id", type: "public-key" };
   let worker;
 
@@ -64,8 +63,7 @@ describe("CreatePasskeyController", () => {
     worker = { port: { emit: jest.fn() } };
     jest.spyOn(PendingPasskeyRequestService, "settle").mockImplementation(() => {});
     jest.spyOn(CreatePasskeyResourceService.prototype, "assertNotExcluded").mockResolvedValue();
-    jest.spyOn(CreatePasskeyResourceService.prototype, "create").mockResolvedValue(credential);
-    jest.spyOn(CreatePasskeyResourceService.prototype, "buildRegistrationResponse").mockResolvedValue(registration);
+    jest.spyOn(CreatePasskeyResourceService.prototype, "create").mockResolvedValue(registration);
     jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
     jest.spyOn(GetPassphraseService.prototype, "requestPassphrase").mockResolvedValue("entered passphrase");
     jest.spyOn(PasskeyVerificationModeService.prototype, "getPromptPurpose").mockResolvedValue("verify-organisation");
@@ -74,7 +72,7 @@ describe("CreatePasskeyController", () => {
 
   describe("::exec", () => {
     it("should register the passkey and answer the site with the registration", async () => {
-      expect.assertions(4);
+      expect.assertions(3);
       const preparedRequest = mockPendingRequest();
       await createController().exec(pendingRequestId, name);
       expect(CreatePasskeyResourceService.prototype.create).toHaveBeenCalledWith(
@@ -82,10 +80,6 @@ describe("CreatePasskeyController", () => {
         false,
         "stored passphrase",
         name,
-      );
-      expect(CreatePasskeyResourceService.prototype.buildRegistrationResponse).toHaveBeenCalledWith(
-        preparedRequest,
-        credential,
       );
       expect(VerifyOrTrustMetadataKeyService.prototype.verifyTrustedOrTrustNewMetadataKey).toHaveBeenCalledWith(
         "stored passphrase",
@@ -193,32 +187,20 @@ describe("CreatePasskeyController", () => {
     });
 
     it("should keep the request waiting when the passkey cannot be saved", async () => {
-      expect.assertions(3);
+      expect.assertions(2);
       mockPendingRequest();
       const error = new PassboltApiFetchError("Could not save.");
       CreatePasskeyResourceService.prototype.create.mockRejectedValue(error);
       await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
-      expect(CreatePasskeyResourceService.prototype.buildRegistrationResponse).not.toHaveBeenCalled();
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
 
     it("should answer NotAllowedError when the passkey may be saved", async () => {
       expect.assertions(2);
       mockPendingRequest();
-      const error = new PasskeyNotRegisteredError("The passkey may be saved in passbolt.");
+      const error = new PasskeyNotRegisteredError();
       CreatePasskeyResourceService.prototype.create.mockRejectedValue(error);
       await expect(createController().exec(pendingRequestId, name)).rejects.toBe(error);
-      expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
-        success: false,
-        result: { name: "NotAllowedError" },
-      });
-    });
-
-    it("should answer NotAllowedError when the registration of the saved passkey cannot be built", async () => {
-      expect.assertions(2);
-      mockPendingRequest();
-      CreatePasskeyResourceService.prototype.buildRegistrationResponse.mockRejectedValue(new Error("No PRF key."));
-      await expect(createController().exec(pendingRequestId, name)).rejects.toThrow(PasskeyNotRegisteredError);
       expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
         success: false,
         result: { name: "NotAllowedError" },
@@ -286,7 +268,7 @@ describe("CreatePasskeyController", () => {
     it("should tell QuickAccess the site could not register the saved passkey, by the error name", async () => {
       expect.assertions(1);
       mockPendingRequest();
-      CreatePasskeyResourceService.prototype.buildRegistrationResponse.mockRejectedValue(new Error("No PRF key."));
+      CreatePasskeyResourceService.prototype.create.mockRejectedValue(new PasskeyNotRegisteredError());
       await createController()._exec(pendingRequestId, name);
       const emittedError = worker.port.emit.mock.calls[0][2];
       expect(JSON.parse(JSON.stringify(emittedError))).toMatchObject({ name: "PasskeyNotRegisteredError" });

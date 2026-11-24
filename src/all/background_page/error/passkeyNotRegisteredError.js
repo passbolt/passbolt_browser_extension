@@ -17,7 +17,7 @@
  */
 class PasskeyNotRegisteredError extends Error {
   constructor(message) {
-    message = message || "The passkey is saved in passbolt, but the website could not register it.";
+    message = message || "The passkey may be saved in passbolt, but the website could not register it.";
     super(message);
     this.name = "PasskeyNotRegisteredError";
   }

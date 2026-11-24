@@ -81,18 +81,19 @@ class CreatePasskeyResourceService {
   }
 
   /**
-   * Create the passkey with its PRF secrets and save it in the root folder. The site gets the registration response
-   * (see buildRegistrationResponse) only once the passkey is saved, so it never registers a key passbolt does not hold.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, origin: string}} preparedRequest The
-   *   prepared request.
+   * Create the passkey with its PRF secrets, save it in the root folder, then build the registration response. The
+   * site gets the response only once the passkey is saved, so it never registers a key passbolt does not hold.
+   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
+   *   The prepared request.
    * @param {boolean} userVerified Whether the user verified in this ceremony.
    * @param {string} passphrase The user passphrase.
    * @param {string} name The name the user chose, saved as it is: an empty name stays empty.
-   * @returns {Promise<object>} The credential, as PasskeyAuthenticatorService.makeCredential gives it.
-   * @throws {PassboltApiFetchError} If the API refused the passkey: nothing was saved.
-   * @throws {PasskeyNotRegisteredError} If saving failed otherwise: the passkey may be saved.
+   * @returns {Promise<object>} The RegistrationResponseJSON.
+   * @throws {PassboltApiFetchError} If the API refused the passkey: nothing was saved, it can be saved again.
+   * @throws {PasskeyNotRegisteredError} If the passkey is or may be saved but the response could not be built: saving
+   *   it again could store a second passkey for the same account.
    */
-  async create({ options, rpId, origin }, userVerified, passphrase, name) {
+  async create({ options, rpId, clientDataJson, origin }, userVerified, passphrase, name) {
     const credential = await PasskeyAuthenticatorService.makeCredential({ rpId, userVerified });
     const names = CreatePasskeyResourceService.getNames(options, rpId);
     const secret = SecretDataV5PasskeyEntity.createFromDefault({
@@ -130,43 +131,33 @@ class CreatePasskeyResourceService {
         },
       },
     };
-    await this.save(resourceDto, secret.toDto(), passphrase);
-    return credential;
-  }
-
-  /**
-   * Save the passkey resource.
-   * @param {object} resourceDto The resource dto.
-   * @param {object} secretDto The secret dto.
-   * @param {string} passphrase The user passphrase.
-   * @returns {Promise<void>}
-   * @throws {PassboltApiFetchError} If the API refused the passkey: nothing was saved.
-   * @throws {PasskeyNotRegisteredError} If saving failed otherwise: the passkey may be saved.
-   * @private
-   */
-  async save(resourceDto, secretDto, passphrase) {
     try {
-      await this.resourceCreateService.create(resourceDto, secretDto, passphrase);
+      await this.resourceCreateService.create(resourceDto, secret.toDto(), passphrase);
     } catch (error) {
       // Only a refusal of the API tells nothing was saved: a lost answer or a later step may follow a saved passkey.
       if (error instanceof PassboltApiFetchError) {
         throw error;
       }
       console.error(error);
-      throw new PasskeyNotRegisteredError(
-        "The passkey may be saved in passbolt, but the website could not register it.",
-      );
+      throw new PasskeyNotRegisteredError();
+    }
+    try {
+      return await this.buildRegistrationResponse(options, clientDataJson, credential);
+    } catch (error) {
+      console.error(error);
+      throw new PasskeyNotRegisteredError();
     }
   }
 
   /**
    * Build the registration response of a saved passkey.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity, clientDataJson: Uint8Array}} preparedRequest The
-   *   prepared request.
-   * @param {object} credential The credential create gave.
+   * @param {PasskeyCredentialCreationOptionsEntity} options The options of the page.
+   * @param {Uint8Array} clientDataJson The client data of the request.
+   * @param {object} credential The credential, as PasskeyAuthenticatorService.makeCredential gives it.
    * @returns {Promise<object>} The RegistrationResponseJSON.
+   * @private
    */
-  async buildRegistrationResponse({ options, clientDataJson }, credential) {
+  async buildRegistrationResponse(options, clientDataJson, credential) {
     const prfKey = await PasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
     const clientExtensionResults = await WebauthnClientService.getCreateExtensionResults(options, prfKey);
     return WebauthnClientService.buildRegistrationResponse({ credential, clientDataJson, clientExtensionResults });

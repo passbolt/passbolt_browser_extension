@@ -116,14 +116,7 @@ class CreatePasskeyController {
     await this.verifyOrTrustMetadataKeyService.verifyTrustedOrTrustNewMetadataKey(passphrase);
     // The page may have ended the request while the user answered the dialogs: nothing is saved then.
     PendingPasskeyRequestService.get(pendingRequestId);
-    const credential = await this.createPasskeyResourceService.create(preparedRequest, userVerified, passphrase, name);
-    try {
-      return await this.createPasskeyResourceService.buildRegistrationResponse(preparedRequest, credential);
-    } catch (error) {
-      // The passkey is saved: saving it again would store a second one for the same account.
-      console.error(error);
-      throw new PasskeyNotRegisteredError();
-    }
+    return this.createPasskeyResourceService.create(preparedRequest, userVerified, passphrase, name);
   }
 }
 

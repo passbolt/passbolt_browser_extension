@@ -49,6 +49,22 @@ class UpdateAccountService {
   }
 
   /**
+   * Update the security token of the active account.
+   * Errors are logged, never thrown.
+   * @param {SecurityTokenEntity} securityToken The security token
+   * @returns {Promise<void>}
+   */
+  async updateSecurityToken(securityToken) {
+    try {
+      await this.updateActiveAccount((accountEntity) => {
+        accountEntity.securityToken = securityToken;
+      });
+    } catch (error) {
+      console.error(error);
+    }
+  }
+
+  /**
    * Get the active account, apply the update and store it.
    * @param {function(AccountEntity)} update The function updating the account entity
    * @returns {Promise<void>}

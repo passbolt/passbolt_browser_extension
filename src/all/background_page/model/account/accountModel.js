@@ -44,15 +44,6 @@ class AccountModel {
   }
 
   /**
-   * Change the security token
-   * @param securityTokenEntity the security token
-   * @returns {Promise<void>}
-   */
-  async changeSecurityToken(securityTokenEntity) {
-    await User.getInstance().updateSecurityToken(securityTokenEntity.toDto());
-  }
-
-  /**
    * Decrypt and encrypt the private key with new passphrase of an account to the browser extension.
    * @param {string} oldPassphrase The old passphrase
    * @param {string} newPassphrase The new passphrase

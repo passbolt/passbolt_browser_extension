@@ -46,7 +46,7 @@ class GetLegacyUserSettingsController {
    * @return {Promise<object>}
    */
   async exec() {
-    return new GetLegacyUserSettingsService.get();
+    return GetLegacyUserSettingsService.get();
   }
 }
 export default GetLegacyUserSettingsController;

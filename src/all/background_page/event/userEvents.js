@@ -7,7 +7,6 @@
  * @licence GNU Affero General Public License http://www.gnu.org/licenses/agpl-3.0.en.html
  */
 import UserModel from "../model/user/userModel";
-import AccountModel from "../model/account/accountModel";
 import UpdatePrivateKeyController from "../controller/account/updatePrivateKeyController";
 import UserEntity from "../model/entity/user/userEntity";
 import SecurityTokenEntity from "../model/entity/securityToken/securityTokenEntity";
@@ -19,6 +18,7 @@ import GetOrFindAllUsersController from "../controller/user/getOrFindAllUsersCon
 import UpdateUserController from "../controller/user/updateUserController";
 import DeleteDryRunUserController from "../controller/user/deleteDryRunUserController";
 import DeleteUserController from "../controller/user/deleteUserController";
+import UpdateAccountService from "../service/account/updateAccountService";
 
 /**
  * Listens the user events
@@ -135,9 +135,8 @@ const listen = function (worker, apiClientOptions, account) {
    */
   worker.port.on("passbolt.users.update-security-token", async (requestId, securityTokenDto) => {
     try {
-      const accountModel = new AccountModel(apiClientOptions, account);
       const securityTokenEntity = new SecurityTokenEntity(securityTokenDto);
-      await accountModel.changeSecurityToken(securityTokenEntity);
+      await new UpdateAccountService().updateSecurityToken(securityTokenEntity);
       worker.port.emit(requestId, "SUCCESS");
     } catch (error) {
       console.error(error);

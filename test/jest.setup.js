@@ -29,6 +29,7 @@ import FolderLocalStorage from "../src/all/background_page/service/local_storage
 import mockedI18n from "./overrides/i18n";
 import I18n from "../src/all/background_page/sdk/i18n";
 import GroupLocalStorage from "../src/all/background_page/service/local_storage/groupLocalStorage";
+import AccountLocalStorage from "../src/all/background_page/service/local_storage/accountLocalStorage";
 import MockDirectoryHandle from "./mocks/mockDirectoryHandle";
 
 //mocking i18n avoids some errors like `Error: connect ECONNREFUSED 127.0.0.1:80` in the console while running tests
@@ -88,6 +89,7 @@ beforeEach(async () => {
   ResourceLocalStorage.flush();
   FolderLocalStorage.flush();
   GroupLocalStorage._runtimeCachedData = {};
+  AccountLocalStorage.flushCache();
   Config.flush();
   const keyring = new Keyring();
   keyring.flush(Keyring.PUBLIC);

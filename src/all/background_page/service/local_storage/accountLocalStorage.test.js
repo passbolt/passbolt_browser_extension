@@ -36,6 +36,58 @@ describe("AccountLocalStorage", () => {
     });
   });
 
+  describe("AccountLocalStorage::cache", () => {
+    afterEach(() => {
+      jest.restoreAllMocks();
+    });
+
+    it("Should read the local storage only once", async () => {
+      expect.assertions(3);
+      const accounts = [defaultAccountDto()];
+      await browser.storage.local.set({ [AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]: accounts });
+      jest.spyOn(browser.storage.local, "get");
+      const result = await AccountLocalStorage.get();
+      const result2 = await AccountLocalStorage.getActiveAccount();
+      expect(result).toEqual(accounts);
+      expect(result2).toEqual(accounts[0]);
+      expect(browser.storage.local.get).toHaveBeenCalledTimes(1);
+    });
+
+    it("Should update the cache after a write", async () => {
+      expect.assertions(2);
+      const accountRecovery = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.get();
+      await AccountLocalStorage.add(accountRecovery);
+      await AccountLocalStorage.addActiveAccount(account);
+      await AccountLocalStorage.deleteByUserIdAndType(accountRecovery.userId, accountRecovery.type);
+      jest.spyOn(browser.storage.local, "get");
+      const result = await AccountLocalStorage.get();
+      expect(result).toEqual([account.toDto(AccountLocalStorage.DEFAULT_CONTAIN)]);
+      expect(browser.storage.local.get).not.toHaveBeenCalled();
+    });
+
+    it("Should not update the cache if the write fails", async () => {
+      expect.assertions(2);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.get();
+      jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("update error")));
+      await expect(AccountLocalStorage.addActiveAccount(account)).rejects.toThrow("update error");
+      expect(await AccountLocalStorage.get()).toEqual([]);
+    });
+
+    it("Should not update the cache if the update of the active account fails", async () => {
+      expect.assertions(2);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      const updatedAccount = new AccountEntity(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
+      updatedAccount.firstName = "Grace";
+      jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("update error")));
+      await expect(AccountLocalStorage.updateActiveAccount(updatedAccount)).rejects.toThrow("update error");
+      expect(await AccountLocalStorage.getActiveAccount()).toEqual(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+    });
+  });
+
   describe("AccountLocalStorage::getActiveAccount", () => {
     it("Should return undefined if nothing stored in the storage", async () => {
       expect.assertions(1);

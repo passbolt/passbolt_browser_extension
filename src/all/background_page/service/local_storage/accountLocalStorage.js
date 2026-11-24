@@ -19,6 +19,13 @@ const ACCOUNTS_LOCAL_STORAGE_KEY = "accounts";
 
 class AccountLocalStorage {
   /**
+   * Runtime cached accounts.
+   * @type {Array<object>|null}
+   * @private
+   */
+  static _runtimeCachedData = null;
+
+  /**
    * Get the accounts stored in the local storage.
    *
    * @throws {Error} if operation failed
@@ -26,8 +33,30 @@ class AccountLocalStorage {
    * If storage is not set, undefined will be returned.
    */
   static async get() {
-    const { accounts } = await browser.storage.local.get([ACCOUNTS_LOCAL_STORAGE_KEY]);
-    return accounts || [];
+    if (AccountLocalStorage._runtimeCachedData === null) {
+      const { accounts } = await browser.storage.local.get([ACCOUNTS_LOCAL_STORAGE_KEY]);
+      AccountLocalStorage._runtimeCachedData = accounts || [];
+    }
+    return AccountLocalStorage._runtimeCachedData;
+  }
+
+  /**
+   * Set the accounts in the local storage and in the runtime cache.
+   * @param {Array<object>} accounts The accounts dtos.
+   * @return {Promise<void>}
+   * @private
+   */
+  static async _set(accounts) {
+    await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: accounts });
+    AccountLocalStorage._runtimeCachedData = accounts;
+  }
+
+  /**
+   * Flush the runtime cache. The local storage is left untouched.
+   * @return {void}
+   */
+  static flushCache() {
+    AccountLocalStorage._runtimeCachedData = null;
   }
 
   /**
@@ -63,8 +92,8 @@ class AccountLocalStorage {
 
     await navigator.locks.request(ACCOUNTS_LOCAL_STORAGE_KEY, async () => {
       const accounts = await AccountLocalStorage.get();
-      accounts.push(accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
-      await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: accounts });
+      // Build a new array to not alter the cache if the write fails
+      await AccountLocalStorage._set([...accounts, accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN)]);
     });
   }
 
@@ -82,7 +111,7 @@ class AccountLocalStorage {
       // Accounts filtered to remove all type Account to keep only one active account (TODO: should be remove when multi-Account)
       const filteredAccounts = accounts.filter((item) => item.type !== AccountEntity.TYPE_ACCOUNT);
       filteredAccounts.push(accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
-      await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: filteredAccounts });
+      await AccountLocalStorage._set(filteredAccounts);
     });
   }
 
@@ -106,8 +135,10 @@ class AccountLocalStorage {
         console.error(new Error("The account to update is not stored as the active account"));
         return;
       }
-      accounts[index] = accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN);
-      await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: accounts });
+      // Build a new array to not alter the cache if the write fails
+      const updatedAccounts = [...accounts];
+      updatedAccounts[index] = accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+      await AccountLocalStorage._set(updatedAccounts);
     });
   }
 
@@ -121,7 +152,7 @@ class AccountLocalStorage {
       const accounts = await AccountLocalStorage.get();
       if (accounts) {
         const filteredAccounts = accounts.filter((item) => item.user_id !== userId || item.type !== type);
-        await browser.storage.local.set({ [ACCOUNTS_LOCAL_STORAGE_KEY]: filteredAccounts });
+        await AccountLocalStorage._set(filteredAccounts);
       }
     });
   }

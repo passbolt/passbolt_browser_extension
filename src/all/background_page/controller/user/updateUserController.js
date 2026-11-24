@@ -14,6 +14,7 @@
 
 import UserEntity from "../../model/entity/user/userEntity";
 import UserModel from "../../model/user/userModel";
+import UpdateAccountService from "../../service/account/updateAccountService";
 
 class UpdateUserController {
   /**
@@ -26,7 +27,9 @@ class UpdateUserController {
   constructor(worker, requestId, apiClientOptions, account) {
     this.worker = worker;
     this.requestId = requestId;
+    this.account = account;
     this.userModel = new UserModel(apiClientOptions, account);
+    this.updateAccountService = new UpdateAccountService();
   }
 
   /**
@@ -50,7 +53,12 @@ class UpdateUserController {
    */
   async exec(userDto) {
     const userEntity = new UserEntity(userDto);
-    return await this.userModel.update(userEntity, true);
+    const updatedUser = await this.userModel.update(userEntity, true);
+    // An admin can update other users, only the signed-in user's names belong to the account
+    if (updatedUser.id === this.account.userId) {
+      await this.updateAccountService.updateNames(updatedUser.profile.firstName, updatedUser.profile.lastName);
+    }
+    return updatedUser;
   }
 }
 

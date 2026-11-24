@@ -22,9 +22,30 @@ class UpdateAccountService {
    * @returns {Promise<void>}
    */
   async updateServerPublicKey(serverPublicArmoredKey) {
+    // updateServer public key calls this method:
+    // 1. schema and write errors reach ReplaceServerKeyController -> emits ERROR -> UI shows UNEXPECTED_ERROR
+    // 2. No account stored -> logged silently (legacy fallback)
     await this.updateActiveAccount((accountEntity) => {
       accountEntity.serverPublicArmoredKey = serverPublicArmoredKey;
     });
+  }
+
+  /**
+   * Update the first name and last name of the active account.
+   * @param {string} firstName The user first name
+   * @param {string} lastName The user last name
+   * @returns {Promise<void>}
+   */
+  async updateNames(firstName, lastName) {
+    try {
+      await this.updateActiveAccount((accountEntity) => {
+        accountEntity.firstName = firstName;
+        accountEntity.lastName = lastName;
+      });
+    } catch (error) {
+      // Log silently and continue
+      console.error(error);
+    }
   }
 
   /**
@@ -34,9 +55,6 @@ class UpdateAccountService {
    * @private
    */
   async updateActiveAccount(update) {
-    // updateServer public key calls this method:
-    // 1. schema and write errors reach ReplaceServerKeyController -> emits ERROR -> UI shows UNEXPECTED_ERROR
-    // 2. No account stored -> logged silently (legacy fallback)
     const accountDto = await AccountLocalStorage.getActiveAccount();
     if (!accountDto) {
       console.error(new Error("No active account is stored"));

@@ -96,4 +96,65 @@ describe("UpdateAccountService", () => {
       await expect(service.updateServerPublicKey(pgpKeys.ada.public)).rejects.toThrow("Write error");
     });
   });
+
+  describe("::updateNames", () => {
+    it("Should update the names of the active account", async () => {
+      expect.assertions(1);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateNames("Grace", "Hopper");
+      // expectations
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        first_name: "Grace",
+        last_name: "Hopper",
+      });
+    });
+
+    it("Should log an error and not throw if no active account is stored", async () => {
+      expect.assertions(2);
+      // data
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateNames("Grace", "Hopper");
+      // expectations
+      expect(console.error).toHaveBeenCalledWith(new Error("No active account is stored"));
+      expect(await AccountLocalStorage.get()).toStrictEqual([]);
+    });
+
+    it("Should log an error, not throw and not update the local storage if the names are not valid", async () => {
+      expect.assertions(2);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateNames(42, "Hopper");
+      // expectations
+      expect(console.error).toHaveBeenCalled();
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
+        account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      );
+    });
+
+    it("Should log an error and not throw if the local storage cannot be written", async () => {
+      expect.assertions(1);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account);
+      const error = new Error("Write error");
+      jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(error));
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateNames("Grace", "Hopper");
+      // expectations
+      expect(console.error).toHaveBeenCalledWith(error);
+    });
+  });
 });

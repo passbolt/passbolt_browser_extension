@@ -58,7 +58,8 @@ class CreatePasskeyController {
 
   /**
    * Register the passkey and answer the site: the registration response, InvalidStateError when the site excludes a
-   * passkey the user holds, NotAllowedError on any other failure.
+   * passkey the user holds, NotAllowedError on any other failure. When the user cancels the passphrase prompt, the
+   * request keeps waiting for another choice.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
    * @returns {Promise<void>}
    * @throws {Error} If the request is no longer pending or the passkey could not be registered.
@@ -73,6 +74,10 @@ class CreatePasskeyController {
         result: { action: PASSKEY_ACTION.ANSWER, credential },
       });
     } catch (error) {
+      // QuickAccess reports the cancel as a plain {name, message} object over the port.
+      if (error?.name === "UserAbortsOperationError") {
+        throw error;
+      }
       const name =
         error instanceof PasskeyCredentialExcludedError
           ? PASSKEY_ERROR_NAME.INVALID_STATE

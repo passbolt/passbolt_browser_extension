@@ -161,7 +161,7 @@ describe("CreatePasskeyController", () => {
       expect(CreatePasskeyResourceService.prototype.create).not.toHaveBeenCalled();
     });
 
-    it("should answer NotAllowedError without creating a passkey when the user cancels the passphrase", async () => {
+    it("should keep the request waiting without creating a passkey when the user cancels the passphrase", async () => {
       expect.assertions(3);
       mockPendingRequest("required");
       const error = new UserAbortsOperationError("The dialog has been closed.");
@@ -169,10 +169,16 @@ describe("CreatePasskeyController", () => {
       jest.spyOn(PasskeyAuthenticatorService, "makeCredential");
       await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
       expect(PasskeyAuthenticatorService.makeCredential).not.toHaveBeenCalled();
-      expect(PendingPasskeyRequestService.settle).toHaveBeenCalledWith(pendingRequestId, {
-        success: false,
-        result: { name: "NotAllowedError" },
-      });
+      expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
+    });
+
+    it("should keep the request waiting when QuickAccess reports the cancel as a plain object", async () => {
+      expect.assertions(2);
+      mockPendingRequest("required");
+      const error = { name: "UserAbortsOperationError", message: "The dialog has been closed." };
+      GetPassphraseService.prototype.requestPassphrase.mockRejectedValue(error);
+      await expect(createController().exec(pendingRequestId)).rejects.toBe(error);
+      expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
 
     it("should answer NotAllowedError when the passkey cannot be saved", async () => {

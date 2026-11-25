@@ -17,7 +17,7 @@ import ResourceEntity from "../../model/entity/resource/resourceEntity";
 import { assertType } from "../../utils/assertions";
 import { assertArrayUUID, assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import AccountEntity from "../../model/entity/account/accountEntity";
-import OPFSJSONStore from "passbolt-styleguide/src/shared/utils/opfs/OPFSJsonStore";
+import OPFSJSONStore from "./OPFSJsonStore";
 import FavoriteEntity from "../../model/entity/favorite/favoriteEntity";
 import TagEntity from "../../model/entity/tag/tagEntity";
 import TagsCollection from "../../model/entity/tag/tagsCollection";

@@ -16,7 +16,7 @@ import SecretEntity from "passbolt-styleguide/src/shared/models/entity/secret/se
 import { assertType } from "../../utils/assertions";
 import { assertArrayUUID, assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import AccountEntity from "../../model/entity/account/accountEntity";
-import OPFSJSONStore from "passbolt-styleguide/src/shared/utils/opfs/OPFSJsonStore";
+import OPFSJSONStore from "./OPFSJsonStore";
 import SecretsCollection from "passbolt-styleguide/src/shared/models/entity/secret/secretsCollection";
 
 export const OFFLINE_SECRETS_OPFS_STORAGE_KEY = "secrets_offline";

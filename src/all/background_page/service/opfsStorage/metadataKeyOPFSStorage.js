@@ -17,7 +17,7 @@ import MetadataKeysCollection from "passbolt-styleguide/src/shared/models/entity
 import { assertType } from "../../utils/assertions";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import AccountEntity from "../../model/entity/account/accountEntity";
-import OPFSJSONStore from "passbolt-styleguide/src/shared/utils/opfs/OPFSJsonStore";
+import OPFSJSONStore from "./OPFSJsonStore";
 
 export const OFFLINE_METADATA_KEYS_OPFS_STORAGE_KEY = "metadata_keys_offline";
 

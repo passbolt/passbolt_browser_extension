@@ -21,6 +21,7 @@ import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import VerifyMessageService from "../crypto/verifyMessageSign";
 import InvalidMasterPasswordError from "../../error/invalidMasterPasswordError";
+import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -334,6 +335,88 @@ describe("AbstractLocalStorage", () => {
       expect(browser.storage.local.store[storage.storageDataKey]).toBeUndefined();
       expect(TestLocalStorage._runtimeCachedData[storage.storageDataKey]).toBeUndefined();
       expect(browser.storage.local.store[storage.storageMetadataKey]).toBeUndefined();
+    });
+  });
+
+  describe("::getAndVerifyData", () => {
+    it("returns the data signed and stored in the runtime cache.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      const result = await storage.getAndVerifyData();
+      expect(result).toEqual(dto);
+    });
+
+    it("returns the data signed and stored in the local storage.", async () => {
+      expect.assertions(2);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      // Force the read from the local storage.
+      delete TestLocalStorage._runtimeCachedData[storage.storageDataKey];
+      const result = await storage.getAndVerifyData();
+      expect(result).toEqual(dto);
+      // Expect the runtime cache to be set again.
+      expect(TestLocalStorage._runtimeCachedData[storage.storageDataKey]).toEqual(dto);
+    });
+
+    it("returns undefined if nothing is stored in the local storage.", async () => {
+      expect.assertions(1);
+      const result = await storage.getAndVerifyData();
+      expect(result).toBeUndefined();
+    });
+
+    it("throws if the stored data does not match the signature.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      // Tamper the local storage and force the read from it.
+      browser.storage.local.store[storage.storageDataKey] = { ...dto, name: "tampered" };
+      delete TestLocalStorage._runtimeCachedData[storage.storageDataKey];
+      await expect(() => storage.getAndVerifyData()).rejects.toThrow("Signed digest did not match");
+    });
+
+    it("throws if the stored data is not signed.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setData(new TestEntityLocalStorage(dto));
+      await expect(() => storage.getAndVerifyData()).rejects.toThrow("The signature should be of type string.");
+    });
+
+    it("throws if the stored metadata is invalid.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      // Tamper the metadata in the local storage and force the read from it.
+      browser.storage.local.store[storage.storageMetadataKey] = { signature: 42 };
+      delete TestLocalStorage._runtimeCachedMetadata[storage.storageMetadataKey];
+      await expect(() => storage.getAndVerifyData()).rejects.toThrow(EntityValidationError);
+    });
+
+    it("throws if the data was not signed with the account key.", async () => {
+      expect.assertions(1);
+      const accountDto = defaultAccountDto({ user_private_armored_key: pgpKeys.admin.private });
+      const otherKeyStorage = new TestLocalStorage(new AccountEntity(accountDto));
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await otherKeyStorage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.admin.passphrase);
+      await expect(() => otherKeyStorage.getAndVerifyData()).rejects.toThrow("Could not find signing key with key ID");
     });
   });
 

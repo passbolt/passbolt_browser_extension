@@ -18,6 +18,7 @@ import AbstractAccountEntity from "../../model/entity/account/abstractAccountEnt
 import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import SignMessageService from "../crypto/signMessageService";
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import VerifyMessageService from "../crypto/verifyMessageSign";
 
 class AbstractLocalStorage {
   /**
@@ -110,6 +111,25 @@ class AbstractLocalStorage {
     }
 
     return AbstractLocalStorage._runtimeCachedData[this.storageDataKey];
+  }
+
+  /**
+   * Get the data from the local storage after verifying its signature with the user public key.
+   * @return {Promise<object|Array|undefined>}
+   * @throws {EntityValidationError} If the stored metadata is invalid.
+   * @throws {Error} If the signature is missing or does not verify the stored data.
+   */
+  async getAndVerifyData() {
+    const data = await this.getData();
+    if (!data) {
+      return;
+    }
+    const metadata = new LocalStorageMetadataEntity(await this.getMetadata());
+    const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(data));
+    const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
+    const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([this.account.userPublicArmoredKey]);
+    await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, verificationKeys);
+    return data;
   }
 
   /**

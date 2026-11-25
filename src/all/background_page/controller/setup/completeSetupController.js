@@ -18,6 +18,7 @@ import AccountEntity from "../../model/entity/account/accountEntity";
 import AccountSetupEntity from "../../model/entity/account/accountSetupEntity";
 import FindAccountTemporaryService from "../../service/account/findAccountTemporaryService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 class CompleteSetupController {
   /**
@@ -50,6 +51,7 @@ class CompleteSetupController {
   /**
    * Complete the setup:
    * - Complete the setup.
+   * - Flush the offline OPFS storages of any previously installed account.
    * - Set the extension account in the local storage.
    * @returns {Promise<void>}
    */
@@ -57,6 +59,8 @@ class CompleteSetupController {
     const temporaryAccount = await FindAccountTemporaryService.exec(this.worker.port._port.name);
     const accountSetup = new AccountEntity(temporaryAccount.account.toDto(AccountSetupEntity.ALL_CONTAIN_OPTIONS));
     await this.setupModel.completeSetup(temporaryAccount.account);
+    // Remove the offline data any previously installed account left on the browser profile.
+    await FlushAllOfflineOPFSStoreService.exec();
     await this.accountModel.add(accountSetup);
 
     // For Edge to avoid a double click on the QA icon when the account is set

@@ -41,6 +41,9 @@ import OfflineRetentionDataFlushService from "../offline/offlineRetentionDataFlu
 import BuildApiClientOptionsService from "../account/buildApiClientOptionsService";
 import SessionTimestampsLocalStorage from "../local_storage/sessionTimestampsLocalStorage";
 import GetActiveAccountService from "../account/getActiveAccountService";
+import MetadataKeyOPFSStorage from "../opfsStorage/metadataKeyOPFSStorage";
+import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
+import OfflineSecretsOPFSStorage from "../opfsStorage/offlineSecretsOPFSStorage";
 
 /**
  * Flush storage data when:
@@ -126,6 +129,9 @@ class LocalStorageService {
         new UserMeLocalStorage(account).flush(),
         new SiteSettingsLocalStorage(account).flush(),
         new OfflineSettingsLocalStorage(account).flush(),
+        new MetadataKeyOPFSStorage(account).flush(),
+        new OfflineResourcesOPFSStorage(account).flush(),
+        new OfflineSecretsOPFSStorage(account).flush(),
       );
     } else {
       const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);

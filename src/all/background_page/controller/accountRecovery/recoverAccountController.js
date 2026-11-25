@@ -27,6 +27,7 @@ import SsoDataStorage from "../../service/indexedDB_storage/ssoDataStorage";
 import AccountTemporarySessionStorageService from "../../service/sessionStorage/accountTemporarySessionStorageService";
 import FindAccountTemporaryService from "../../service/account/findAccountTemporaryService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 class RecoverAccountController {
   /**
@@ -179,6 +180,8 @@ class RecoverAccountController {
    */
   async _addRecoveredAccountToStorage(accountAccountRecovery) {
     const account = new AccountEntity(accountAccountRecovery.toDto(AccountAccountRecoveryEntity.ALL_CONTAIN_OPTIONS));
+    // Remove the offline data any previously installed account left on the browser profile.
+    await FlushAllOfflineOPFSStoreService.exec();
     await this.accountModel.add(account);
 
     // For Edge to avoid a double click on the QA icon when the account is set

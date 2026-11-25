@@ -40,6 +40,9 @@ import ActiveSessionSessionStorage, {
 import SiteSettingsLocalStorage, { SITE_SETTINGS } from "../local_storage/siteSettingsLocalStorage";
 import CanUseOfflineStorageService from "../offline/canUseOfflineStorageService";
 import OfflineRetentionDataFlushService from "../offline/offlineRetentionDataFlushService";
+import MetadataKeyOPFSStorage from "../opfsStorage/metadataKeyOPFSStorage";
+import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
+import OfflineSecretsOPFSStorage from "../opfsStorage/offlineSecretsOPFSStorage";
 import { SESSION_TIMESTAMPS_LOCAL_STORAGE_KEY } from "../local_storage/sessionTimestampsLocalStorage";
 
 beforeEach(() => {
@@ -97,7 +100,7 @@ describe("LocalStorageService", () => {
 
   describe("LocalStorageService::flushAccountBasedStorages", () => {
     it("Should retain the offline-related storages when the user can use offline storage while flushing others", async () => {
-      expect.assertions(18);
+      expect.assertions(21);
       // mock data
       await MockExtension.withConfiguredAccount();
       const account = new AccountEntity(defaultAccountDto());
@@ -106,6 +109,9 @@ describe("LocalStorageService", () => {
       jest.spyOn(browser.storage.session, "remove");
       jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => account);
       jest.spyOn(OfflineRetentionDataFlushService.prototype, "flushIfExceeded").mockImplementationOnce(jest.fn());
+      jest.spyOn(MetadataKeyOPFSStorage.prototype, "flush");
+      jest.spyOn(OfflineResourcesOPFSStorage.prototype, "flush");
+      jest.spyOn(OfflineSecretsOPFSStorage.prototype, "flush");
       // The user is eligible for offline access, resolved from the local storages only.
       jest
         .spyOn(CanUseOfflineStorageService, "canUseOfflineStorageFromLocalStorage")
@@ -151,11 +157,14 @@ describe("LocalStorageService", () => {
         `${SESSION_TIMESTAMPS_LOCAL_STORAGE_KEY}-${account.id}`,
       );
       expect(browser.storage.local.remove).not.toHaveBeenCalledWith(`${SITE_SETTINGS}-${account.id}`);
+      expect(MetadataKeyOPFSStorage.prototype.flush).not.toHaveBeenCalled();
+      expect(OfflineResourcesOPFSStorage.prototype.flush).not.toHaveBeenCalled();
+      expect(OfflineSecretsOPFSStorage.prototype.flush).not.toHaveBeenCalled();
       expect(OfflineRetentionDataFlushService.prototype.flushIfExceeded).toHaveBeenCalledWith();
     });
 
     it("Should flush the offline-related storages when the user cannot use offline storage", async () => {
-      expect.assertions(10);
+      expect.assertions(13);
       // mock data
       await MockExtension.withConfiguredAccount();
       const account = new AccountEntity(defaultAccountDto());
@@ -163,6 +172,9 @@ describe("LocalStorageService", () => {
       jest.spyOn(browser.storage.local, "remove");
       jest.spyOn(browser.storage.session, "remove");
       jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => account);
+      jest.spyOn(MetadataKeyOPFSStorage.prototype, "flush");
+      jest.spyOn(OfflineResourcesOPFSStorage.prototype, "flush");
+      jest.spyOn(OfflineSecretsOPFSStorage.prototype, "flush");
       // The user is not eligible for offline access: the org did not configure it, or its role is denied.
       jest
         .spyOn(CanUseOfflineStorageService, "canUseOfflineStorageFromLocalStorage")
@@ -184,10 +196,14 @@ describe("LocalStorageService", () => {
       expect(browser.storage.local.remove).toHaveBeenCalledWith(`${RESOURCE_TYPES_LOCAL_STORAGE_KEY}-${account.id}`);
       expect(browser.storage.local.remove).toHaveBeenCalledWith(`${USER_ME_STORAGE_KEY_PREFIX}-metadata-${account.id}`);
       expect(browser.storage.local.remove).toHaveBeenCalledWith(`${USER_ME_STORAGE_KEY_PREFIX}-${account.id}`);
+      // The offline vault held in OPFS is flushed too.
+      expect(MetadataKeyOPFSStorage.prototype.flush).toHaveBeenCalledTimes(1);
+      expect(OfflineResourcesOPFSStorage.prototype.flush).toHaveBeenCalledTimes(1);
+      expect(OfflineSecretsOPFSStorage.prototype.flush).toHaveBeenCalledTimes(1);
     });
 
     it("Should flush the offline-related storages when the offline capability cannot be resolved", async () => {
-      expect.assertions(7);
+      expect.assertions(10);
       // mock data
       await MockExtension.withConfiguredAccount();
       const account = new AccountEntity(defaultAccountDto());
@@ -200,6 +216,9 @@ describe("LocalStorageService", () => {
       jest
         .spyOn(CanUseOfflineStorageService, "canUseOfflineStorageFromLocalStorage")
         .mockImplementation(() => Promise.reject(error));
+      jest.spyOn(MetadataKeyOPFSStorage.prototype, "flush");
+      jest.spyOn(OfflineResourcesOPFSStorage.prototype, "flush");
+      jest.spyOn(OfflineSecretsOPFSStorage.prototype, "flush");
       // process
       await LocalStorageService.flushAccountBasedStorages();
       // expectations: nothing is retained, and the failure does not interrupt the flush.
@@ -215,6 +234,9 @@ describe("LocalStorageService", () => {
       expect(browser.storage.local.remove).toHaveBeenCalledWith(`${RBACS_LOCAL_STORAGE_KEY}-${account.id}`);
       expect(browser.storage.local.remove).toHaveBeenCalledWith(`${RESOURCE_TYPES_LOCAL_STORAGE_KEY}-${account.id}`);
       expect(browser.storage.local.remove).toHaveBeenCalledWith(`${USER_ME_STORAGE_KEY_PREFIX}-${account.id}`);
+      expect(MetadataKeyOPFSStorage.prototype.flush).toHaveBeenCalledTimes(1);
+      expect(OfflineResourcesOPFSStorage.prototype.flush).toHaveBeenCalledTimes(1);
+      expect(OfflineSecretsOPFSStorage.prototype.flush).toHaveBeenCalledTimes(1);
     });
 
     it("Should log a failing storage flush and carry on with the other ones", async () => {

@@ -21,7 +21,7 @@ class SignMessageService {
    * Sign a text message with the private key.
    *
    * @param {openpgp.Message} message The message to sign.
-   * @param {openpgp.PrivateKey} signingKeys The private key to use to sign the message.
+   * @param {Array<openpgp.PrivateKey>} signingKeys The private key to use to sign the message.
    * @param {boolean} detached The signature in detached mode.
    * @returns {Promise<string>}
    * @throws {TypeError}  If the message is not a valid openpgp.Message
@@ -40,7 +40,7 @@ class SignMessageService {
    * Sign a clear text message with the private key.
    *
    * @param {openpgp.CleartextMessage} message The cleartext message to sign.
-   * @param {openpgp.PrivateKey} signingKeys The private key to use to sign the message.
+   * @param {Array<openpgp.PrivateKey>} signingKeys The private key to use to sign the message.
    * @returns {Promise<string>}
    * @throws {TypeError}  If the message is not a valid openpgp.Message
    * @throws {TypeError}  If one of the provided key is not a valid openpgp.PrivateKey

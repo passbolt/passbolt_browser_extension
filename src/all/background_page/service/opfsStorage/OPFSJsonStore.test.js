@@ -13,14 +13,17 @@
  */
 
 import OPFSJSONStore from "./OPFSJsonStore";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import VerifyMessageService from "../crypto/verifyMessageSign";
 
 beforeEach(() => {
   jest.clearAllMocks();
 });
 
 describe("OPFSJSONStore", () => {
-  describe("::readAll", () => {
-    it("Store data and read all.", async () => {
+  describe("::readText", () => {
+    it("Store data and read text.", async () => {
       expect.assertions(2);
       const opfsJsonStore = new OPFSJSONStore("test.json");
       const dummyData = {
@@ -39,23 +42,16 @@ describe("OPFSJSONStore", () => {
       expect(emptyResult).toStrictEqual(undefined);
     });
 
-    it("Store data with a key as an object should overwrite data.", async () => {
-      expect.assertions(2);
+    it("Throw an error if the key is not a string.", async () => {
+      expect.assertions(1);
       const opfsJsonStore = new OPFSJSONStore("test.json");
       const dummyData = {
         test: "This is a test",
       };
 
-      await opfsJsonStore.set({ test: "should be updated" }, dummyData);
-
-      const result = await opfsJsonStore.get();
-
-      expect(result).toStrictEqual({ test: "should be updated" });
-
-      await opfsJsonStore.clear();
-
-      const emptyResult = await opfsJsonStore.get();
-      expect(emptyResult).toStrictEqual({});
+      expect(opfsJsonStore.set({ test: "should be updated" }, dummyData)).rejects.toThrow(
+        "The given parameter is not a valid string",
+      );
     });
   });
 
@@ -80,80 +76,63 @@ describe("OPFSJSONStore", () => {
     });
   });
 
-  describe("::keys", () => {
-    it("Get all keys.", async () => {
+  describe("::signAndSet", () => {
+    it("Store data with detach signature.", async () => {
       expect.assertions(3);
       const opfsJsonStore = new OPFSJSONStore("test.json");
-      const dummyData1 = {
-        data: {},
+      const dummyData = {
+        test: "This is a test",
       };
-      const dummyData2 = {
-        data: {},
-      };
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
 
-      await opfsJsonStore.set("key1", dummyData1);
-      await opfsJsonStore.set("key2", dummyData2);
+      await opfsJsonStore.signAndSet("opfs-json-test", dummyData, [adminDecryptedKey]);
 
-      const result = await opfsJsonStore.keys();
+      const result = await opfsJsonStore._readText(opfsJsonStore.filename);
+      const resultMessage = await OpenpgpAssertion.createMessageOrFail(result);
 
-      expect(result.length).toBe(2);
-      expect(result).toStrictEqual(["key1", "key2"]);
+      const metadata = JSON.parse(await opfsJsonStore._readText(opfsJsonStore.metdatadaFilename));
+      const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
+
+      const adminPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.public);
+
+      const dataNotVerified = await opfsJsonStore.get("opfs-json-test");
+      expect(dataNotVerified).toStrictEqual(dummyData);
+
+      const resultSignature = await VerifyMessageService.verifyDetachedSignatureMessage(resultMessage, signature, [
+        adminPublicKey,
+      ]);
+
+      expect(resultSignature).toStrictEqual(result);
 
       await opfsJsonStore.destroy();
 
-      const emptyResult = await opfsJsonStore.get();
-      expect(emptyResult).toStrictEqual({});
+      const emptyResult = await opfsJsonStore.get("opfs-json-test");
+      expect(emptyResult).toStrictEqual(undefined);
     });
-  });
 
-  describe("::keys", () => {
-    it("Get all keys.", async () => {
-      expect.assertions(3);
+    it("Throw an error if the key is not a string.", async () => {
+      expect.assertions(1);
       const opfsJsonStore = new OPFSJSONStore("test.json");
-      const dummyData1 = {
-        data: {},
-      };
-      const dummyData2 = {
-        data: {},
+      const dummyData = {
+        test: "This is a test",
       };
 
-      await opfsJsonStore.set("key1", dummyData1);
-      await opfsJsonStore.set("key2", dummyData2);
-
-      const result = await opfsJsonStore.keys();
-
-      expect(result.length).toBe(2);
-      expect(result).toStrictEqual(["key1", "key2"]);
-
-      await opfsJsonStore.destroy();
-
-      const emptyResult = await opfsJsonStore.get();
-      expect(emptyResult).toStrictEqual({});
+      expect(opfsJsonStore.signAndSet({ test: "should be updated" }, dummyData, [])).rejects.toThrow(
+        "The given parameter is not a valid string",
+      );
     });
-  });
 
-  describe("::update", () => {
-    it("Update according to the previous value with concurrency.", async () => {
-      expect.assertions(3);
+    it("Throw an error if the signing keys is not an array of decrypted private key.", async () => {
+      expect.assertions(1);
       const opfsJsonStore = new OPFSJSONStore("test.json");
-      const counter = 1;
+      const dummyData = {
+        test: "This is a test",
+      };
+      const adminEncryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private);
 
-      await opfsJsonStore.set("key", counter);
-      opfsJsonStore.update("key", (counter) => counter + 1);
-      opfsJsonStore.update("key", (counter) => counter + 1);
-      const promise3 = opfsJsonStore.update("key", (counter) => counter + 1);
-
-      let result = await opfsJsonStore.get("key");
-
-      expect(result).toBe(1);
-      await promise3;
-      result = await opfsJsonStore.get("key");
-      expect(result).toBe(4);
-
-      await opfsJsonStore.destroy();
-
-      const emptyResult = await opfsJsonStore.get();
-      expect(emptyResult).toStrictEqual({});
+      expect(opfsJsonStore.signAndSet("opfs-json-test", dummyData, [adminEncryptedKey])).rejects.toThrow(
+        "The private key should be decrypted.",
+      );
     });
   });
 });

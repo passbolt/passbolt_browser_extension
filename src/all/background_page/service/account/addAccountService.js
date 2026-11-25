@@ -25,14 +25,14 @@ class AddAccountService {
     this.keyring = new Keyring();
   }
   /**
-   * Add an account type "Account" in the local storage and import the keyring
+   * Sign an accoutn type "Account", add it in the local storage and import the keyring
    * @param {AccountEntity} account The account
+   * @param {string} passphrase The passphrase of the account private key
    * @returns {Promise<void>}
    */
-  async addAccountAndImportKeyring(account) {
+  async addAccountAndImportKeyring(account, passphrase) {
     assertType(account, AccountEntity);
-    // Add account into account local storage
-    await AccountLocalStorage.addActiveAccount(account);
+    await AccountLocalStorage.addActiveAccount(account, passphrase);
     // Import keyring
     this.keyring.flush(Keyring.PUBLIC);
     this.keyring.flush(Keyring.PRIVATE);

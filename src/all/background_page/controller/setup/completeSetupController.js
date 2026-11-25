@@ -61,7 +61,7 @@ class CompleteSetupController {
     await this.setupModel.completeSetup(temporaryAccount.account);
     // Remove the offline data any previously installed account left on the browser profile.
     await FlushAllOfflineOPFSStoreService.exec();
-    await this.addAccountService.addAccountAndImportKeyring(accountSetup);
+    await this.addAccountService.addAccountAndImportKeyring(accountSetup, temporaryAccount.passphrase);
 
     // For Edge to avoid a double click on the QA icon when the account is set
     ToolbarService.setQuickaccessPopup();

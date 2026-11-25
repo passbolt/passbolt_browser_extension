@@ -38,6 +38,7 @@ import ToolbarService from "../../service/toolbar/toolbarService";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
 import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
+import { verifyStoredAccountSignature } from "../../service/local_storage/accountLocalStorage.test.data";
 
 beforeEach(() => {
   enableFetchMocks();
@@ -90,9 +91,12 @@ describe("RecoverAccountController", () => {
       const expectedAccount = new AccountEntity(
         accountRecovery.toDto(AccountAccountRecoveryEntity.ALL_CONTAIN_OPTIONS),
       );
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
-        expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-      );
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto).toStrictEqual({
+        ...expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: expect.any(String),
+      });
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
       expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       // The keyring should contain the user recovered key.

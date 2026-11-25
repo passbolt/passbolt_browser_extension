@@ -18,10 +18,13 @@ import AccountLocalStorage from "../local_storage/accountLocalStorage";
 import AccountAccountRecoveryEntity from "../../model/entity/account/accountAccountRecoveryEntity";
 import { defaultAccountAccountRecoveryDto } from "../../model/entity/account/accountAccountRecoveryEntity.test.data";
 import { Config } from "../../model/config";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import InvalidMasterPasswordError from "../../error/invalidMasterPasswordError";
+import { verifyStoredAccountSignature } from "../local_storage/accountLocalStorage.test.data";
 
 describe("AddAccountService", () => {
   it("AddAccountService:addAccountAndImportKeyring", async () => {
-    expect.assertions(5);
+    expect.assertions(6);
     // data
     const accountEntity = new AccountEntity(defaultAccountDto());
     const service = new AddAccountService();
@@ -30,11 +33,14 @@ describe("AddAccountService", () => {
     jest.spyOn(service.keyring, "importServerPublicKey");
     jest.spyOn(Config, "flushUser");
     // execution
-    await service.addAccountAndImportKeyring(accountEntity);
+    await service.addAccountAndImportKeyring(accountEntity, pgpKeys.ada.passphrase);
     // expectations
-    expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
-      accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-    );
+    const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+    expect(storedAccountDto).toStrictEqual({
+      ...defaultAccountDto(),
+      signature: expect.any(String),
+    });
+    expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     expect(service.keyring.importPrivate).toHaveBeenCalledWith(accountEntity.userPrivateArmoredKey);
     expect(service.keyring.importPublic).toHaveBeenCalledWith(accountEntity.userPublicArmoredKey, accountEntity.userId);
     expect(service.keyring.importServerPublicKey).toHaveBeenCalledWith(
@@ -50,6 +56,23 @@ describe("AddAccountService", () => {
     const accountAccountRecoveryEntity = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
     // execution
     const service = new AddAccountService();
-    expect(service.addAccountAndImportKeyring(accountAccountRecoveryEntity)).rejects.toThrow(TypeError);
+    expect(service.addAccountAndImportKeyring(accountAccountRecoveryEntity, pgpKeys.ada.passphrase)).rejects.toThrow(
+      TypeError,
+    );
+  });
+
+  it("AddAccountService:addAccountAndImportKeyring should not store the account nor import the keyring if the passphrase is wrong", async () => {
+    expect.assertions(3);
+    // data
+    const accountEntity = new AccountEntity(defaultAccountDto());
+    const service = new AddAccountService();
+    jest.spyOn(service.keyring, "importPrivate");
+    // execution
+    await expect(service.addAccountAndImportKeyring(accountEntity, "wrong passphrase")).rejects.toThrow(
+      InvalidMasterPasswordError,
+    );
+    // expectations
+    expect(await AccountLocalStorage.getActiveAccount()).toBeUndefined();
+    expect(service.keyring.importPrivate).not.toHaveBeenCalled();
   });
 });

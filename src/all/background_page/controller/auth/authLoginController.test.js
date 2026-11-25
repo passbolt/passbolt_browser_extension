@@ -109,7 +109,7 @@ describe("AuthLoginController", () => {
         } else {
           expect(browser.tabs.update).not.toHaveBeenCalled();
         }
-        expect(MigrateUserAccountService.migrate).toHaveBeenNthCalledWith(1, account);
+        expect(MigrateUserAccountService.migrate).toHaveBeenNthCalledWith(1, account, test.passphrase);
         expect(PostLoginService.exec).toHaveBeenCalledTimes(1);
       });
     });

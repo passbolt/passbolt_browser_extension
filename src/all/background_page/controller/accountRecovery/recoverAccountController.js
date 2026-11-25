@@ -83,7 +83,7 @@ class RecoverAccountController {
       passphrase,
     );
     await this._completeRecover(recoveredArmoredPrivateKey);
-    const account = await this._addRecoveredAccountToStorage(this.temporaryAccount.account);
+    const account = await this._addRecoveredAccountToStorage(this.temporaryAccount.account, passphrase);
     this._updateWorkerAccount(account);
     await this._refreshSsoKit(passphrase);
     // Update all data in the temporary account stored
@@ -175,14 +175,15 @@ class RecoverAccountController {
   /**
    * Add account to local storage.
    * @param {AccountAccountRecoveryEntity} accountAccountRecovery The recovered account.
+   * @param {string} passphrase The passphrse of the recovered private key.
    * @return {Promise<AccountEntity>}
    * @private
    */
-  async _addRecoveredAccountToStorage(accountAccountRecovery) {
+  async _addRecoveredAccountToStorage(accountAccountRecovery, passphrase) {
     const account = new AccountEntity(accountAccountRecovery.toDto(AccountAccountRecoveryEntity.ALL_CONTAIN_OPTIONS));
     // Remove the offline data any previously installed account left on the browser profile.
     await FlushAllOfflineOPFSStoreService.exec();
-    await this.addAccountService.addAccountAndImportKeyring(account);
+    await this.addAccountService.addAccountAndImportKeyring(account, passphrase);
 
     // For Edge to avoid a double click on the QA icon when the account is set
     ToolbarService.setQuickaccessPopup();

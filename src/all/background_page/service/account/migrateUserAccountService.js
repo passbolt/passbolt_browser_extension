@@ -24,11 +24,12 @@ class MigrateUserAccountService {
   /**
    * Migrate a user account from passbolt data to an account type "Account" in the local storage
    * @param {AccountEntity} account The account
+   * @param {string} passphrase The passphrase
    * @returns {Promise<void>}
    */
-  static async migrate(account) {
+  static async migrate(account, passphrase) {
     assertType(account, AccountEntity);
-    await AccountLocalStorage.addActiveAccount(account);
+    await AccountLocalStorage.addActiveAccount(account, passphrase);
     await MigrateUserAccountService.migrateTheme(account);
     await MigrateUserAccountService.migrateLocale(account);
     // Flush the user passbolt_data

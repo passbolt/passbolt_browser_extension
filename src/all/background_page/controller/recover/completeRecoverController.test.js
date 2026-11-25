@@ -25,6 +25,8 @@ import AccountTemporarySessionStorageService from "../../service/sessionStorage/
 import ToolbarService from "../../service/toolbar/toolbarService";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import { verifyStoredAccountSignature } from "../../service/local_storage/accountLocalStorage.test.data";
 import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 // Reset the modules before each test.
@@ -37,7 +39,9 @@ describe("CompleteRecoverController", () => {
   describe("CompleteRecoverController::exec", () => {
     it("Should complete the recover.", async () => {
       const account = new AccountRecoverEntity(withSecurityTokenAccountRecoverDto());
-      jest.spyOn(AccountTemporarySessionStorageService, "get").mockImplementationOnce(() => ({ account: account }));
+      jest
+        .spyOn(AccountTemporarySessionStorageService, "get")
+        .mockImplementationOnce(() => ({ account: account, passphrase: pgpKeys.ada.passphrase }));
       const controller = new CompleteRecoverController(
         { port: { _port: { name: "test" } } },
         null,
@@ -53,9 +57,12 @@ describe("CompleteRecoverController", () => {
       await controller.exec();
       // The user account should have been configured in account no storage and not in legacy storage.
       const expectedAccount = new AccountEntity(account.toDto(AccountRecoverEntity.ALL_CONTAIN_OPTIONS));
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
-        expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-      );
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto).toStrictEqual({
+        ...expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: expect.any(String),
+      });
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
       expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       const keyring = new Keyring();
@@ -77,7 +84,9 @@ describe("CompleteRecoverController", () => {
 
     it("Should not add the account to the local storage if the complete API request fails.", async () => {
       const account = new AccountRecoverEntity(withSecurityTokenAccountRecoverDto());
-      jest.spyOn(AccountTemporarySessionStorageService, "get").mockImplementationOnce(() => ({ account: account }));
+      jest
+        .spyOn(AccountTemporarySessionStorageService, "get")
+        .mockImplementationOnce(() => ({ account: account, passphrase: pgpKeys.ada.passphrase }));
       const controller = new CompleteRecoverController(
         { port: { _port: { name: "test" } } },
         null,

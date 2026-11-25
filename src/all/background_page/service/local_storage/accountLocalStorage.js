@@ -14,6 +14,9 @@
 import AbstractAccountEntity from "../../model/entity/account/abstractAccountEntity";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { generateAccountId } from "../../utils/accountId";
+import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
+import SignMessageService from "../crypto/signMessageService";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 
 const ACCOUNTS_LOCAL_STORAGE_KEY = "accounts";
 
@@ -98,19 +101,24 @@ class AccountLocalStorage {
   }
 
   /**
-   * Add an active account in the local storage
-   * @param {AbstractAccountEntity} accountEntity
+   * Sign and add an active account in the local storage, its detached signature stored next to it.
+   * @param {AccountEntity} accountEntity The account
+   * @param {string} passphrase The passphrase of the account private key
+   * @returns {Promise<void>}
+   * @throws {TypeError} If the account is not an AccountEntity
+   * @throws {InvalidMasterPasswordError} If the passphrase does not decrypt the account private key
    */
-  static async addActiveAccount(accountEntity) {
+  static async addActiveAccount(accountEntity, passphrase) {
     if (!(accountEntity instanceof AccountEntity)) {
       throw new TypeError("AccountLocalStorage::addActiveAccount expects an AccountEntity");
     }
+    const signedAccountDto = await AccountLocalStorage._signAccount(accountEntity, passphrase);
 
     await navigator.locks.request(ACCOUNTS_LOCAL_STORAGE_KEY, async () => {
       const accounts = await AccountLocalStorage.get();
       // Accounts filtered to remove all type Account to keep only one active account (TODO: should be remove when multi-Account)
       const filteredAccounts = accounts.filter((item) => item.type !== AccountEntity.TYPE_ACCOUNT);
-      filteredAccounts.push(accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+      filteredAccounts.push(signedAccountDto);
       await AccountLocalStorage._set(filteredAccounts);
     });
   }
@@ -140,6 +148,26 @@ class AccountLocalStorage {
       updatedAccounts[index] = accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN);
       await AccountLocalStorage._set(updatedAccounts);
     });
+  }
+
+  /**
+   * Build the account entry: the account dto with its detached signature appended.
+   *
+   * @param {AccountEntity} accountEntity The account
+   * @param {string} passphrase The passphrase of the account private key
+   * @returns {Promise<object>} The account dto with its signature
+   * @throws {InvalidMasterPasswordError} If the passphrase does not decrypt the account private key
+   * @private
+   */
+  static async _signAccount(accountEntity, passphrase) {
+    const privateKey = await DecryptPrivateKeyService.decryptArmoredKey(
+      accountEntity.userPrivateArmoredKey,
+      passphrase,
+    );
+    const accountDto = accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+    const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(accountDto));
+    const signature = await SignMessageService.signMessage(message, [privateKey], true);
+    return { ...accountDto, signature };
   }
 
   /**

@@ -119,7 +119,7 @@ class AuthLoginController {
       const activeAccount = await AccountLocalStorage.getActiveAccount();
       if (!activeAccount) {
         // Migrate legacy account
-        await MigrateUserAccountService.migrate(this.account);
+        await MigrateUserAccountService.migrate(this.account, passphrase);
       }
 
       await PostLoginService.exec(this.account, this.apiClientOptions);

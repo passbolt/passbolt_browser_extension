@@ -13,9 +13,9 @@
  */
 import GetLegacyUserSettingsController from "./getLegacyUserSettingsController";
 import GetLegacyUserSettingsService from "../../service/account/getLegacyUserSettingsService";
-import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import { storeActiveAccount } from "../../service/local_storage/accountLocalStorage.test.data";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -27,7 +27,7 @@ describe("GetLegacyUserSettingsController", () => {
   describe("::exec", () => {
     it("Should return the user settings of the active account.", async () => {
       expect.assertions(2);
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       jest.spyOn(GetLegacyUserSettingsService, "get");
       const controller = new GetLegacyUserSettingsController(null, null);
 
@@ -41,7 +41,7 @@ describe("GetLegacyUserSettingsController", () => {
   describe("::_exec", () => {
     it("Should emit the user settings on success.", async () => {
       expect.assertions(1);
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       const worker = { port: { emit: jest.fn() } };
       const controller = new GetLegacyUserSettingsController(worker, "requestId");
 

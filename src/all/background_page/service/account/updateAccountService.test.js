@@ -20,6 +20,7 @@ import AccountLocalStorage from "../local_storage/accountLocalStorage";
 import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import SecurityTokenEntity from "../../model/entity/securityToken/securityTokenEntity";
 import { defaultSecurityTokenDto } from "../../model/entity/securityToken/SecurityTokenEntity.test.data";
+import { defaultAccountSignature, storeActiveAccount } from "../local_storage/accountLocalStorage.test.data";
 
 beforeEach(async () => {
   await browser.storage.local.clear();
@@ -32,7 +33,7 @@ describe("UpdateAccountService", () => {
       expect.assertions(1);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       const service = new UpdateAccountService();
       // execution
       await service.updateServerPublicKey(pgpKeys.ada.public);
@@ -77,21 +78,22 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       const service = new UpdateAccountService();
       // execution
       await expect(service.updateServerPublicKey(42)).rejects.toThrow();
       // expectations
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
-        account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-      );
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: defaultAccountSignature(),
+      });
     });
 
     it("Should throw if the local storage cannot be written", async () => {
       expect.assertions(1);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("Write error")));
       const service = new UpdateAccountService();
       // execution
@@ -104,7 +106,7 @@ describe("UpdateAccountService", () => {
       expect.assertions(1);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       const service = new UpdateAccountService();
       // execution
       await service.updateNames("Grace", "Hopper");
@@ -132,23 +134,24 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
       await service.updateNames(42, "Hopper");
       // expectations
       expect(console.error).toHaveBeenCalled();
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
-        account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-      );
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: defaultAccountSignature(),
+      });
     });
 
     it("Should log an error and not throw if the local storage cannot be written", async () => {
       expect.assertions(1);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       const error = new Error("Write error");
       jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(error));
       jest.spyOn(console, "error").mockImplementation(jest.fn());
@@ -165,7 +168,7 @@ describe("UpdateAccountService", () => {
       expect.assertions(1);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       const securityToken = new SecurityTokenEntity(defaultSecurityTokenDto({ code: "ZZZ", color: "#ff0000" }));
       const service = new UpdateAccountService();
       // execution
@@ -176,7 +179,6 @@ describe("UpdateAccountService", () => {
         security_token: securityToken.toDto(),
       });
     });
-
     it("Should log an error and not throw if no active account is stored", async () => {
       expect.assertions(2);
       // data
@@ -193,23 +195,25 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
+      // execution
       // execution
       await service.updateSecurityToken({ code: 42 });
       // expectations
       expect(console.error).toHaveBeenCalled();
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
-        account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-      );
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: defaultAccountSignature(),
+      });
     });
 
     it("Should log an error and not throw if the local storage cannot be written", async () => {
       expect.assertions(1);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await AccountLocalStorage.addActiveAccount(account);
+      await storeActiveAccount(account);
       const error = new Error("Write error");
       jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(error));
       jest.spyOn(console, "error").mockImplementation(jest.fn());

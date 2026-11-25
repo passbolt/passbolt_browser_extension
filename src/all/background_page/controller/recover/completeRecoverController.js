@@ -63,7 +63,7 @@ class CompleteRecoverController {
     await this.setupModel.completeRecover(temporaryAccount.account);
     // Remove the offline data any previously installed account left on the browser profile.
     await FlushAllOfflineOPFSStoreService.exec();
-    await this.addAccountService.addAccountAndImportKeyring(accountRecovered);
+    await this.addAccountService.addAccountAndImportKeyring(accountRecovered, temporaryAccount.passphrase);
 
     // For Edge to avoid a double click on the QA icon when the account is set
     ToolbarService.setQuickaccessPopup();

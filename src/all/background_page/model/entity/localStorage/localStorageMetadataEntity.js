@@ -27,6 +27,10 @@ class LocalStorageMetadataEntity extends EntityV2 {
           type: "string",
           format: "date-time",
         },
+        signature: {
+          type: "string",
+          nullable: true,
+        },
       },
     };
   }
@@ -43,6 +47,14 @@ class LocalStorageMetadataEntity extends EntityV2 {
    */
   get lastUpdated() {
     return this._props.last_updated;
+  }
+
+  /**
+   * Get the detached signature of the stored data
+   * @returns {string|null}
+   */
+  get signature() {
+    return this._props.signature || null;
   }
 }
 

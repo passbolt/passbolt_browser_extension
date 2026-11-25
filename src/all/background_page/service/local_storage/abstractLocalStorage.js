@@ -15,6 +15,9 @@ import Log from "../../model/log";
 import { assertType } from "../../utils/assertions";
 import LocalStorageMetadataEntity from "../../model/entity/localStorage/localStorageMetadataEntity";
 import AbstractAccountEntity from "../../model/entity/account/abstractAccountEntity";
+import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
+import SignMessageService from "../crypto/signMessageService";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 
 class AbstractLocalStorage {
   /**
@@ -143,6 +146,28 @@ class AbstractLocalStorage {
     });
     const date = new Date().toISOString();
     const metadata = new LocalStorageMetadataEntity({ last_updated: date });
+    await this.setMetadata(metadata);
+  }
+
+  /**
+   * Set the data in the local storage and store its detached signature in the metadata.
+   * @param {EntityV2|EntityV2Collection} data The data to insert in the local storage.
+   * @param {string} passphrase The user passphrase to decrypt the private key.
+   * @return {Promise<void>}
+   * @throws {TypeError} If parameter data is not of type entityClass.
+   * @throws {InvalidMasterPasswordError} If the passphrase is invalid.
+   */
+  async setAndSignData(data, passphrase) {
+    assertType(data, this.entityClass, `Parameter "data" should be of type ${this.entityClass.constructor.name}`);
+    const privateKey = await DecryptPrivateKeyService.decryptArmoredKey(this.account.userPrivateArmoredKey, passphrase);
+    const dataDto = data.toDto(this.constructor.DEFAULT_CONTAIN);
+    const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(dataDto));
+    const signature = await SignMessageService.signMessage(message, [privateKey], true);
+    await navigator.locks.request(this.storageDataKey, async () => {
+      await this._setBrowserStorage({ [this.storageDataKey]: dataDto });
+      AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = dataDto;
+    });
+    const metadata = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString(), signature });
     await this.setMetadata(metadata);
   }
 

@@ -1,12 +1,7 @@
-Release song - TBD
+# Passbolt 5.18.1 Stumblin' In
 
-# v5.17.&
-Passbolt 5.17.1 bumps the passbolt-styleguide dependency to the v5.17.2 to improve autofill performances and improve error messaging relative to passkeys.
+Passbolt 5.18.1 fixes a visual regression on the folder tree in the resource workspace.
 
 ## Changelogs
 ### Fixed
-PB-55748 Upgrade passbolt-styleguide to v5.17.2
-
-### Maintenance
-PB-55514 Improve autofill performances and skip disabled inputs
-PB-55543 Clarify WebAuthn error on the MFA organisation settings page
+- PB-56388 - Fix folder and subfolder alignment in the resource workspace

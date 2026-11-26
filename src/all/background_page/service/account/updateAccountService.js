@@ -25,6 +25,7 @@ class UpdateAccountService {
     // updateServer public key calls this method:
     // 1. schema and write errors reach ReplaceServerKeyController -> emits ERROR -> UI shows UNEXPECTED_ERROR
     // 2. No account stored -> logged silently (legacy fallback)
+    // TODO: pass the passphrase to sign the updated account after https://app.clickup.com/t/2593179/PB-56751 work.
     await this.updateActiveAccount((accountEntity) => {
       accountEntity.serverPublicArmoredKey = serverPublicArmoredKey;
     });
@@ -34,14 +35,15 @@ class UpdateAccountService {
    * Update the first name and last name of the active account.
    * @param {string} firstName The user first name
    * @param {string} lastName The user last name
+   * @param {string} passphrase The passphrase
    * @returns {Promise<void>}
    */
-  async updateNames(firstName, lastName) {
+  async updateNames(firstName, lastName, passphrase) {
     try {
       await this.updateActiveAccount((accountEntity) => {
         accountEntity.firstName = firstName;
         accountEntity.lastName = lastName;
-      });
+      }, passphrase);
     } catch (error) {
       // Log silently and continue
       console.error(error);
@@ -52,25 +54,27 @@ class UpdateAccountService {
    * Update the security token of the active account.
    * Errors are logged, never thrown.
    * @param {SecurityTokenEntity} securityToken The security token
+   * @param {string} passphrase The passphrase
    * @returns {Promise<void>}
    */
-  async updateSecurityToken(securityToken) {
+  async updateSecurityToken(securityToken, passphrase) {
     try {
       await this.updateActiveAccount((accountEntity) => {
         accountEntity.securityToken = securityToken;
-      });
+      }, passphrase);
     } catch (error) {
       console.error(error);
     }
   }
 
   /**
-   * Get the active account, apply the update and store it.
+   * Get the active account, apply the update and store it signed.
    * @param {function(AccountEntity)} update The function updating the account entity
+   * @param {string} passphrase The passphrase
    * @returns {Promise<void>}
    * @private
    */
-  async updateActiveAccount(update) {
+  async updateActiveAccount(update, passphrase) {
     const accountDto = await AccountLocalStorage.getActiveAccount();
     if (!accountDto) {
       console.error(new Error("No active account is stored"));
@@ -78,7 +82,7 @@ class UpdateAccountService {
     }
     const accountEntity = new AccountEntity(accountDto, { validateUsername: false });
     update(accountEntity);
-    await AccountLocalStorage.updateActiveAccount(accountEntity);
+    await AccountLocalStorage.updateActiveAccount(accountEntity, passphrase);
   }
 }
 

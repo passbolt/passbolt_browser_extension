@@ -106,7 +106,7 @@ class AccountLocalStorage {
    * @param {string} passphrase The passphrase of the account private key
    * @returns {Promise<void>}
    * @throws {TypeError} If the account is not an AccountEntity
-   * @throws {InvalidMasterPasswordError} If the passphrase does not decrypt the account private key
+   * @throws {InvalidMasterPasswordError} If passphrase is invalid
    */
   static async addActiveAccount(accountEntity, passphrase) {
     if (!(accountEntity instanceof AccountEntity)) {
@@ -124,14 +124,18 @@ class AccountLocalStorage {
   }
 
   /**
-   * Update the active account of the given user in the local storage
+   * Sign and update the active account of the given user in the local storage, its detached signature stored next to it.
    * @param {AccountEntity} accountEntity The updated account
+   * @param {string} passphrase The passphrase
    * @returns {Promise<void>}
+   * @throws {TypeError} If the account is not an AccountEntity
+   * @throws {InvalidMasterPasswordError} If passphrase is invalid
    */
-  static async updateActiveAccount(accountEntity) {
+  static async updateActiveAccount(accountEntity, passphrase) {
     if (!(accountEntity instanceof AccountEntity)) {
       throw new TypeError("AccountLocalStorage::updateActiveAccount expects an AccountEntity");
     }
+    const signedAccountDto = await AccountLocalStorage._signAccount(accountEntity, passphrase);
 
     return navigator.locks.request(ACCOUNTS_LOCAL_STORAGE_KEY, async () => {
       const accounts = await AccountLocalStorage.get();
@@ -145,7 +149,7 @@ class AccountLocalStorage {
       }
       // Build a new array to not alter the cache if the write fails
       const updatedAccounts = [...accounts];
-      updatedAccounts[index] = accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+      updatedAccounts[index] = signedAccountDto;
       await AccountLocalStorage._set(updatedAccounts);
     });
   }

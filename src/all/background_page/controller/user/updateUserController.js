@@ -15,6 +15,7 @@
 import UserEntity from "../../model/entity/user/userEntity";
 import UserModel from "../../model/user/userModel";
 import UpdateAccountService from "../../service/account/updateAccountService";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 
 class UpdateUserController {
   /**
@@ -30,6 +31,7 @@ class UpdateUserController {
     this.account = account;
     this.userModel = new UserModel(apiClientOptions, account);
     this.updateAccountService = new UpdateAccountService();
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -56,9 +58,25 @@ class UpdateUserController {
     const updatedUser = await this.userModel.update(userEntity, true);
     // An admin can update other users, only the signed-in user's names belong to the account
     if (updatedUser.id === this.account.userId) {
-      await this.updateAccountService.updateNames(updatedUser.profile.firstName, updatedUser.profile.lastName);
+      await this.updateAccountNames(updatedUser);
     }
     return updatedUser;
+  }
+
+  /**
+   * Update the names of the active account, signed with the user passphrase.
+   * Errors are logged as the user is already updated on the API.
+   * @param {UserEntity} user The updated user
+   * @returns {Promise<void>}
+   * @private
+   */
+  async updateAccountNames(user) {
+    try {
+      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+      await this.updateAccountService.updateNames(user.profile.firstName, user.profile.lastName, passphrase);
+    } catch (error) {
+      console.error(error);
+    }
   }
 }
 

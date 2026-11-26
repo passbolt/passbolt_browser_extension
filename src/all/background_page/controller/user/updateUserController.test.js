@@ -23,6 +23,14 @@ import { defaultUserDto } from "passbolt-styleguide/src/shared/models/entity/use
 import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/PassboltApiFetchError";
 import UserEntity from "../../model/entity/user/userEntity";
+import { defaultProfileDto } from "passbolt-styleguide/src/shared/models/entity/profile/ProfileEntity.test.data";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
+import {
+  defaultAccountSignature,
+  verifyStoredAccountSignature,
+  storeActiveAccount,
+} from "../../service/local_storage/accountLocalStorage.test.data";
 
 beforeEach(() => {
   enableFetchMocks();
@@ -54,6 +62,72 @@ describe("UpdateUserController", () => {
       const controller = new UpdateUserController(null, null, defaultApiClientOptions(), account);
       const resultingEntity = await controller.exec(expectedDto);
       expect(resultingEntity).toStrictEqual(new UserEntity(expectedDto));
+    });
+
+    it("Should update the names of the active account and sign it when the signed-in user is updated", async () => {
+      expect.assertions(3);
+
+      await storeActiveAccount(account);
+      const userDto = defaultUserDto({
+        id: account.userId,
+        profile: defaultProfileDto({ user_id: account.userId, first_name: "Grace", last_name: "Hopper" }),
+      });
+      fetch.doMockOnceIf(new RegExp(`/users/${userDto.id}.json`), async () => mockApiResponse(userDto));
+
+      const worker = { port: { request: jest.fn() } };
+      const controller = new UpdateUserController(worker, null, defaultApiClientOptions(), account);
+      jest
+        .spyOn(controller.getPassphraseService, "getPassphrase")
+        .mockImplementation(async () => pgpKeys.ada.passphrase);
+      await controller.exec(userDto);
+
+      expect(controller.getPassphraseService.getPassphrase).toHaveBeenCalledWith(worker);
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        first_name: "Grace",
+        last_name: "Hopper",
+        signature: expect.any(String),
+      });
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+    });
+
+    it("Should return the updated user and leave the active account unchanged if the passphrase cannot be obtained", async () => {
+      expect.assertions(3);
+
+      await storeActiveAccount(account);
+      const userDto = defaultUserDto({
+        id: account.userId,
+        profile: defaultProfileDto({ user_id: account.userId, first_name: "Grace", last_name: "Hopper" }),
+      });
+      fetch.doMockOnceIf(new RegExp(`/users/${userDto.id}.json`), async () => mockApiResponse(userDto));
+
+      const error = new Error("The user aborted the passphrase request");
+      const controller = new UpdateUserController(null, null, defaultApiClientOptions(), account);
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => {
+        throw error;
+      });
+      const resultingEntity = await controller.exec(userDto);
+
+      expect(resultingEntity).toStrictEqual(new UserEntity(userDto));
+      expect(console.error).toHaveBeenCalledWith(error);
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: defaultAccountSignature(),
+      });
+    });
+
+    it("Should not request the passphrase when another user is updated", async () => {
+      expect.assertions(1);
+
+      const userDto = defaultUserDto();
+      fetch.doMockOnceIf(new RegExp(`/users/${userDto.id}.json`), async () => mockApiResponse(userDto));
+
+      const controller = new UpdateUserController(null, null, defaultApiClientOptions(), account);
+      jest.spyOn(controller.getPassphraseService, "getPassphrase");
+      await controller.exec(userDto);
+
+      expect(controller.getPassphraseService.getPassphrase).not.toHaveBeenCalled();
     });
 
     it("Should throw an error if the user entity cannot validate", async () => {

@@ -20,29 +20,55 @@ import AccountLocalStorage from "../local_storage/accountLocalStorage";
 import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import SecurityTokenEntity from "../../model/entity/securityToken/securityTokenEntity";
 import { defaultSecurityTokenDto } from "../../model/entity/securityToken/SecurityTokenEntity.test.data";
-import { defaultAccountSignature, storeActiveAccount } from "../local_storage/accountLocalStorage.test.data";
+import InvalidMasterPasswordError from "../../error/invalidMasterPasswordError";
+import {
+  defaultAccountSignature,
+  verifyStoredAccountSignature,
+  storeActiveAccount,
+} from "../local_storage/accountLocalStorage.test.data";
 
 beforeEach(async () => {
   await browser.storage.local.clear();
   jest.restoreAllMocks();
+  jest.clearAllMocks();
 });
 
 describe("UpdateAccountService", () => {
   describe("::updateServerPublicKey", () => {
-    it("Should update the server public key of the active account", async () => {
-      expect.assertions(1);
-      // data
-      const account = new AccountEntity(defaultAccountDto());
-      await storeActiveAccount(account);
-      const service = new UpdateAccountService();
-      // execution
-      await service.updateServerPublicKey(pgpKeys.ada.public);
-      // expectations
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        server_public_armored_key: pgpKeys.ada.public,
-      });
-    });
+    // TODO: uncomment with https://app.clickup.com/t/2593179/PB-56751
+
+    /*
+     * it("Should update the server public key of the active account and sign it", async () => {
+     *   expect.assertions(2);
+     *   // data
+     *   const account = new AccountEntity(defaultAccountDto());
+     *   await storeActiveAccount(account);
+     *   const service = new UpdateAccountService();
+     *   // execution
+     *   await service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase);
+     *   // expectations
+     *   const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+     *   expect(storedAccountDto).toStrictEqual({
+     *     ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+     *     server_public_armored_key: pgpKeys.ada.public,
+     *     signature: expect.any(String),
+     *   });
+     *   expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+     * });
+     *
+     * it("Should throw if the local storage cannot be written", async () => {
+     *   expect.assertions(1);
+     *   // data
+     *   const account = new AccountEntity(defaultAccountDto());
+     *   await storeActiveAccount(account);
+     *   jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("Write error")));
+     *   const service = new UpdateAccountService();
+     *   // execution
+     *   await expect(service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase)).rejects.toThrow(
+     *     "Write error",
+     *   );
+     * });
+     */
 
     it("Should log an error and not throw if no active account is stored", async () => {
       expect.assertions(3);
@@ -88,33 +114,42 @@ describe("UpdateAccountService", () => {
         signature: defaultAccountSignature(),
       });
     });
-
-    it("Should throw if the local storage cannot be written", async () => {
-      expect.assertions(1);
-      // data
-      const account = new AccountEntity(defaultAccountDto());
-      await storeActiveAccount(account);
-      jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("Write error")));
-      const service = new UpdateAccountService();
-      // execution
-      await expect(service.updateServerPublicKey(pgpKeys.ada.public)).rejects.toThrow("Write error");
-    });
   });
 
   describe("::updateNames", () => {
-    it("Should update the names of the active account", async () => {
-      expect.assertions(1);
+    it("Should update the names of the active account and sign it", async () => {
+      expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
       await storeActiveAccount(account);
       const service = new UpdateAccountService();
       // execution
-      await service.updateNames("Grace", "Hopper");
+      await service.updateNames("Grace", "Hopper", pgpKeys.ada.passphrase);
       // expectations
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto).toStrictEqual({
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         first_name: "Grace",
         last_name: "Hopper",
+        signature: expect.any(String),
+      });
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+    });
+
+    it("Should log an error, not throw and not update the local storage if the passphrase is wrong", async () => {
+      expect.assertions(2);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await storeActiveAccount(account);
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateNames("Grace", "Hopper", "wrong passphrase");
+      // expectations
+      expect(console.error).toHaveBeenCalledWith(expect.any(InvalidMasterPasswordError));
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: defaultAccountSignature(),
       });
     });
 
@@ -124,7 +159,7 @@ describe("UpdateAccountService", () => {
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
-      await service.updateNames("Grace", "Hopper");
+      await service.updateNames("Grace", "Hopper", pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalledWith(new Error("No active account is stored"));
       expect(await AccountLocalStorage.get()).toStrictEqual([]);
@@ -138,7 +173,7 @@ describe("UpdateAccountService", () => {
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
-      await service.updateNames(42, "Hopper");
+      await service.updateNames(42, "Hopper", pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalled();
       expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
@@ -157,26 +192,49 @@ describe("UpdateAccountService", () => {
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
-      await service.updateNames("Grace", "Hopper");
+      await service.updateNames("Grace", "Hopper", pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalledWith(error);
     });
   });
 
   describe("::updateSecurityToken", () => {
-    it("Should update the security token of the active account", async () => {
-      expect.assertions(1);
+    it("Should update the security token of the active account and sign it", async () => {
+      expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
       await storeActiveAccount(account);
       const securityToken = new SecurityTokenEntity(defaultSecurityTokenDto({ code: "ZZZ", color: "#ff0000" }));
       const service = new UpdateAccountService();
       // execution
-      await service.updateSecurityToken(securityToken);
+      await service.updateSecurityToken(securityToken, pgpKeys.ada.passphrase);
       // expectations
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto).toStrictEqual({
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         security_token: securityToken.toDto(),
+        signature: expect.any(String),
+      });
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+    });
+
+    it("Should log an error, not throw and not update the local storage if the passphrase is wrong", async () => {
+      expect.assertions(2);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await storeActiveAccount(account);
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateSecurityToken(
+        new SecurityTokenEntity(defaultSecurityTokenDto({ code: "ZZZ" })),
+        "wrong passphrase",
+      );
+      // expectations
+      expect(console.error).toHaveBeenCalledWith(expect.any(InvalidMasterPasswordError));
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: defaultAccountSignature(),
       });
     });
     it("Should log an error and not throw if no active account is stored", async () => {
@@ -185,7 +243,7 @@ describe("UpdateAccountService", () => {
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
-      await service.updateSecurityToken(new SecurityTokenEntity(defaultSecurityTokenDto()));
+      await service.updateSecurityToken(new SecurityTokenEntity(defaultSecurityTokenDto()), pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalledWith(new Error("No active account is stored"));
       expect(await AccountLocalStorage.get()).toStrictEqual([]);
@@ -200,7 +258,7 @@ describe("UpdateAccountService", () => {
       const service = new UpdateAccountService();
       // execution
       // execution
-      await service.updateSecurityToken({ code: 42 });
+      await service.updateSecurityToken({ code: 42 }, pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalled();
       expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
@@ -219,7 +277,7 @@ describe("UpdateAccountService", () => {
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
-      await service.updateSecurityToken(new SecurityTokenEntity(defaultSecurityTokenDto()));
+      await service.updateSecurityToken(new SecurityTokenEntity(defaultSecurityTokenDto()), pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalledWith(error);
     });

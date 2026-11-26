@@ -108,7 +108,9 @@ describe("AccountLocalStorage", () => {
       const updatedAccount = new AccountEntity(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
       updatedAccount.firstName = "Grace";
       jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("update error")));
-      await expect(AccountLocalStorage.updateActiveAccount(updatedAccount)).rejects.toThrow("update error");
+      await expect(AccountLocalStorage.updateActiveAccount(updatedAccount, pgpKeys.ada.passphrase)).rejects.toThrow(
+        "update error",
+      );
       expect(await AccountLocalStorage.getActiveAccount()).toEqual({
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         signature: defaultAccountSignature(),
@@ -308,11 +310,14 @@ describe("AccountLocalStorage", () => {
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         server_public_armored_key: pgpKeys.ada.public,
       });
-      await AccountLocalStorage.updateActiveAccount(updatedAccount);
+      await AccountLocalStorage.updateActiveAccount(updatedAccount, pgpKeys.ada.passphrase);
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accounts).toEqual([
         accountRecovery.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        {
+          ...updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+          signature: defaultAccountSignature(),
+        },
       ]);
     });
 
@@ -328,11 +333,11 @@ describe("AccountLocalStorage", () => {
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         server_public_armored_key: pgpKeys.ada.public,
       });
-      await AccountLocalStorage.updateActiveAccount(updatedAccount);
+      await AccountLocalStorage.updateActiveAccount(updatedAccount, pgpKeys.ada.passphrase);
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accounts).toEqual([
         otherDomainAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        { ...updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN), signature: defaultAccountSignature() },
       ]);
     });
 
@@ -341,7 +346,7 @@ describe("AccountLocalStorage", () => {
       jest.spyOn(console, "error").mockImplementationOnce(jest.fn());
       const accountRecovery = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
       await AccountLocalStorage.add(accountRecovery);
-      await AccountLocalStorage.updateActiveAccount(new AccountEntity(defaultAccountDto()));
+      await AccountLocalStorage.updateActiveAccount(new AccountEntity(defaultAccountDto()), pgpKeys.ada.passphrase);
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(console.error).toHaveBeenCalledWith(
         new Error("The account to update is not stored as the active account"),
@@ -355,7 +360,7 @@ describe("AccountLocalStorage", () => {
       const replacedAccount = new AccountEntity(defaultAccountDto());
       const newAccount = new AccountEntity(defaultAccountDto({ user_id: uuidv4() }));
       await AccountLocalStorage.addActiveAccount(newAccount, pgpKeys.ada.passphrase);
-      await AccountLocalStorage.updateActiveAccount(replacedAccount);
+      await AccountLocalStorage.updateActiveAccount(replacedAccount, pgpKeys.ada.passphrase);
       expect(console.error).toHaveBeenCalledWith(
         new Error("The account to update is not stored as the active account"),
       );
@@ -368,7 +373,9 @@ describe("AccountLocalStorage", () => {
     it("Should throw an error if the account is not an AccountEntity", async () => {
       expect.assertions(1);
       const accountRecovery = new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto());
-      await expect(AccountLocalStorage.updateActiveAccount(accountRecovery)).rejects.toThrow(TypeError);
+      await expect(AccountLocalStorage.updateActiveAccount(accountRecovery, pgpKeys.ada.passphrase)).rejects.toThrow(
+        TypeError,
+      );
     });
   });
 
@@ -391,6 +398,19 @@ describe("AccountLocalStorage", () => {
       const storedAccountDto = { ...(await AccountLocalStorage.getActiveAccount()) };
       delete storedAccountDto.signature;
       expect(storedAccountDto).toStrictEqual(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+    });
+
+    it("Should store a new signature when the active account is updated", async () => {
+      expect.assertions(2);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      const updatedAccount = new AccountEntity(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
+      updatedAccount.firstName = "Grace";
+      await AccountLocalStorage.updateActiveAccount(updatedAccount, pgpKeys.ada.passphrase);
+      AccountLocalStorage.flushCache();
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto.first_name).toStrictEqual("Grace");
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     });
 
     it("Should store a signature that does not verify once a signed property changes", async () => {
@@ -417,6 +437,19 @@ describe("AccountLocalStorage", () => {
         InvalidMasterPasswordError,
       );
       expect(await AccountLocalStorage.get()).toEqual([]);
+    });
+
+    it("Should not update the active account if the passphrase does not decrypt its private key", async () => {
+      expect.assertions(2);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      const updatedAccount = new AccountEntity(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
+      updatedAccount.firstName = "Grace";
+      await expect(AccountLocalStorage.updateActiveAccount(updatedAccount, "wrong passphrase")).rejects.toThrow(
+        InvalidMasterPasswordError,
+      );
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
   });
 

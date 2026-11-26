@@ -84,7 +84,7 @@ class PasskeyRequestController {
    * passkeys in the in-form menu or in QuickAccess; any other mediation opens QuickAccess. Either way nothing is
    * signed without the user's consent.
    * @param {PasskeyBridgeRequestEntity} request The request of the page.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
+   * @param {{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
    *   The request as the policy prepared it.
    * @param {AccountEntity} account The user account.
    * @param {ApiClientOptions} apiClientOptions The api client options.

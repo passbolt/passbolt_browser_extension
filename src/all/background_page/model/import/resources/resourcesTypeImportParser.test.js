@@ -47,9 +47,8 @@ describe("ResourcesTypeImportParser", () => {
       expect.assertions(1);
       const externalResourceDto = defaultExternalResourceImportMinimalDto({
         secret_clear: "Password",
-        rp_id: "example.com",
-        credential_id: "yuDS1TCepE-VXzAgRc2VJw",
-        private_key: "key",
+        username: "ada@example.com",
+        passkey: { rp_id: "example.com", credential_id: "yuDS1TCepE-VXzAgRc2VJw", private_key: "key" },
       });
       const resourceTypesCollection = new ResourceTypesCollection(resourceTypesCollectionDto());
 

@@ -82,11 +82,11 @@ else bridge port closed (page abort, navigation, hook timeout)
 else Save (user presence)
     QA->>+Create: passbolt.passkey.create(requestId)
     Note over Create: PasskeyUserVerificationService. UV required: org policy, else the user preference (choice screen once);<br/>strict = passkey prompt every time, non strict = stored passphrase or unlock prompt; UV = 1.<br/>Otherwise the stored passphrase, else the usual prompt; UV = prompted (never for discouraged)
-    Create->>Svc: assertNotExcluded (metadata credential_id, no secret decrypted)
+    Create->>Svc: assertNotExcluded (metadata passkey.credential_id, no secret decrypted)
     Create->>Create: VerifyOrTrustMetadataKeyService
     Create->>Pending: get(requestId) again: the page may have ended the request meanwhile
     Create->>Svc: create(preparedRequest, userVerified, passphrase)
-    Note over Svc: makeCredential, SecretDataV5PasskeyEntity, ResourceCreateService (root folder),<br/>then extension results and RegistrationResponseJSON
+    Note over Svc: makeCredential, SecretDataV5PasskeyEntity, metadata passkey {rp_id, credential_id, user_handle, prf_support}<br/>and uris [page origin], ResourceCreateService (root folder), then extension results and RegistrationResponseJSON
     Create->>Pending: settle {success, result: {action: "answer", credential}}<br/>or {success: false, result: {name: InvalidStateError | NotAllowedError}}
     Create-->>-QA: SUCCESS (window closes) or ERROR ("already saved", error message)
     Pending-->>-Ctrl: the settled answer
@@ -107,7 +107,7 @@ participant QA as QuickAccess PasskeySelectPage
 participant Auth as AuthenticateWithPasskeyController (QuickAccess worker)
 
 Ctrl->>Lookup: getOrFindByRpId(rpId, allowCredentialIds)
-Note over Lookup: cached resources, metadata only: v5-passkey, exact rp id of the website,<br/>metadata credential_id listed in a non-empty allowCredentials
+Note over Lookup: cached resources, metadata only: v5-passkey, metadata passkey.rp_id equal to the rp id,<br/>metadata passkey.credential_id listed in a non-empty allowCredentials
 alt no passkey, or resources not cached and no passphrase remembered
     Ctrl-->>BridgeSvc: {success, result: {action: "step-aside"}} (no window opened)
 else
@@ -123,7 +123,7 @@ else
         Note over Auth: only a passkey the request offered, with the metadata the user picked from
         Note over Auth: passphrase as for create (UV policy); a cancelled prompt leaves the request pending,<br/>QuickAccess shows the list again
         Auth->>Auth: DecryptPasskeySecretService.findAndDecrypt (passkey marker, secret entity)
-        Auth->>Auth: ValidatePasskeySecretService.validate(secret, picked metadata, rpId)
+        Auth->>Auth: ValidatePasskeySecretService.validate(secret, picked metadata, rpId)<br/>(passkey rp_id and credential_id, username; userHandle from the metadata)
         Auth->>Auth: getAssertion, getGetExtensionResults (prf), buildAuthenticationResponse
         Auth->>Pending: settle {success, result: {action: "answer", credential}}<br/>or {success: false, result: {name: NotAllowedError}}
         Auth-->>-QA: SUCCESS (window closes) or ERROR (error message)

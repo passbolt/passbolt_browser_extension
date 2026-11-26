@@ -15,6 +15,7 @@ import { ApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/a
 import SecretEntity from "passbolt-styleguide/src/shared/models/entity/secret/secretEntity";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
 import { defaultSecretDataV5PasskeyDto } from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity.test.data";
+import { defaultPasskeySecretDto } from "passbolt-styleguide/src/shared/models/entity/passkey/passkeySecretEntity.test.data";
 import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import PasskeyCredentialUnavailableError from "../../error/passkeyCredentialUnavailableError";
 import AccountEntity from "../../model/entity/account/accountEntity";
@@ -78,9 +79,14 @@ describe("DecryptPasskeySecretService", () => {
       ],
       [
         "a secret with a malformed key",
-        JSON.stringify(defaultSecretDataV5PasskeyDto({ private_key: "not base64url!" })),
+        JSON.stringify(
+          defaultSecretDataV5PasskeyDto({ passkey: defaultPasskeySecretDto({ private_key: "not base64url!" }) }),
+        ),
       ],
-      ["a secret of an unknown algorithm", JSON.stringify(defaultSecretDataV5PasskeyDto({ algorithm: -257 }))],
+      [
+        "a secret of an unknown algorithm",
+        JSON.stringify(defaultSecretDataV5PasskeyDto({ passkey: defaultPasskeySecretDto({ algorithm: -257 }) })),
+      ],
     ])("should refuse %s as an unavailable passkey", async (_, plaintext) => {
       expect.assertions(1);
       await mockSecret(plaintext);

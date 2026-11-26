@@ -81,27 +81,28 @@ class CreatePasskeyResourceService {
   /**
    * Create the passkey with its PRF secrets, save it in the root folder, then build the registration response. The
    * site gets the response only once the passkey is saved, so it never registers a key passbolt does not hold.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
+   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
    *   The prepared request.
    * @param {boolean} userVerified Whether the user verified in this ceremony.
    * @param {string} passphrase The user passphrase.
    * @returns {Promise<object>} The RegistrationResponseJSON.
    */
-  async create({ options, rpId, clientDataJson }, userVerified, passphrase) {
+  async create({ options, rpId, clientDataJson, origin }, userVerified, passphrase) {
     const credential = await PasskeyAuthenticatorService.makeCredential({ rpId, userVerified });
     const names = CreatePasskeyResourceService.getNames(options, rpId);
     const secret = SecretDataV5PasskeyEntity.createFromDefault({
-      rp_id: rpId,
-      credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
-      user_handle: Base64UrlConvert.toBase64Url(options.userId),
       username: names.username,
-      user_display_name: names.displayName,
-      algorithm: COSE_ALGORITHM_ES256,
-      private_key: Base64UrlConvert.toBase64Url(credential.privateKey),
-      hmac_credentials: {
-        algorithm: PASSKEY_HMAC_ALGORITHM,
-        cred_with_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithUv),
-        cred_without_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithoutUv),
+      passkey: {
+        rp_id: rpId,
+        credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
+        algorithm: COSE_ALGORITHM_ES256,
+        private_key: Base64UrlConvert.toBase64Url(credential.privateKey),
+        user_display_name: names.displayName,
+        hmac_credentials: {
+          algorithm: PASSKEY_HMAC_ALGORITHM,
+          cred_with_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithUv),
+          cred_without_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithoutUv),
+        },
       },
     });
     const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
@@ -114,9 +115,14 @@ class CreatePasskeyResourceService {
         resource_type_id: resourceTypeId,
         name: names.name,
         username: names.username,
-        uris: [`https://${rpId}`],
-        // The secret binds a passkey to its metadata through this copy of its credential id.
-        credential_id: secret.credentialId,
+        uris: [origin],
+        // The secret binds a passkey to its metadata through these copies of its rp id and credential id.
+        passkey: {
+          rp_id: secret.rpId,
+          credential_id: secret.credentialId,
+          user_handle: Base64UrlConvert.toBase64Url(options.userId),
+          prf_support: true,
+        },
       },
     };
     await this.resourceCreateService.create(resourceDto, secret.toDto(), passphrase);

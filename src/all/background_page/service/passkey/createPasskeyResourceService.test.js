@@ -40,11 +40,11 @@ describe("CreatePasskeyResourceService", () => {
   /**
    * A create request as the policy prepared it.
    * @param {object} data Options fields to override.
-   * @returns {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array}}
+   * @returns {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}}
    */
   const preparedCreateRequest = (data = {}) => {
     const options = new PasskeyCredentialCreationOptionsEntity(defaultPasskeyCredentialCreationOptionsDto(data));
-    return { options, ...WebauthnClientService.prepareCreate(origin, options) };
+    return { options, ...WebauthnClientService.prepareCreate(origin, options), origin };
   };
 
   /**
@@ -68,7 +68,7 @@ describe("CreatePasskeyResourceService", () => {
      */
     const mockPasskey = (credentialId) => {
       const passkey = resourcePasskeyDto();
-      passkey.metadata.credential_id = credentialId;
+      passkey.metadata.passkey.credential_id = credentialId;
       jest
         .spyOn(GetOrFindResourcesService.prototype, "getOrFindAll")
         .mockResolvedValue(new ResourcesCollection([passkey]));
@@ -131,24 +131,30 @@ describe("CreatePasskeyResourceService", () => {
           resource_type_id: TEST_RESOURCE_TYPE_V5_PASSKEY,
           name: "Example",
           username: "ada@example.com",
-          uris: ["https://example.com"],
-          credential_id: response.id,
+          uris: ["https://www.example.com"],
+          passkey: {
+            rp_id: "example.com",
+            credential_id: response.id,
+            user_handle: "dXNlci1oYW5kbGUtMQ",
+            prf_support: true,
+          },
         },
       });
       expect(secretDto).toStrictEqual({
         object_type: "PASSBOLT_SECRET_DATA",
         resource_type_slug: "v5-passkey",
-        rp_id: "example.com",
-        credential_id: response.id,
-        user_handle: "dXNlci1oYW5kbGUtMQ",
         username: "ada@example.com",
-        user_display_name: "Ada Lovelace",
-        algorithm: -7,
-        private_key: expect.any(String),
-        hmac_credentials: {
-          algorithm: "hmac-sha256",
-          cred_with_uv: expect.any(String),
-          cred_without_uv: expect.any(String),
+        passkey: {
+          rp_id: "example.com",
+          credential_id: response.id,
+          algorithm: -7,
+          private_key: expect.any(String),
+          user_display_name: "Ada Lovelace",
+          hmac_credentials: {
+            algorithm: "hmac-sha256",
+            cred_with_uv: expect.any(String),
+            cred_without_uv: expect.any(String),
+          },
         },
       });
       expect(passphrase).toStrictEqual("passphrase");

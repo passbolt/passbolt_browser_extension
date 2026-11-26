@@ -13,7 +13,6 @@
  */
 import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
-import { parseRpIdFromUris } from "passbolt-styleguide/src/shared/utils/passkeyRpIdUtils";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PasskeyCredentialUnavailableError from "../../error/passkeyCredentialUnavailableError";
 import { assertType } from "../../utils/assertions";
@@ -44,9 +43,9 @@ class ValidatePasskeySecretService {
     // A server can deliver one passkey's secret with another resource or forge the metadata username: it must not sign
     // or answer prf for it.
     if (
-      secret.rpId !== parseRpIdFromUris(metadata.uris) ||
+      secret.rpId !== metadata.passkey?.rpId ||
       secret.rpId !== requestRpId ||
-      secret.credentialId !== metadata.credentialId ||
+      secret.credentialId !== metadata.passkey.credentialId ||
       secret.username !== metadata.username
     ) {
       throw new PasskeyCredentialUnavailableError("The passkey secret is not bound to the metadata and the request.");
@@ -55,7 +54,8 @@ class ValidatePasskeySecretService {
     try {
       return {
         credentialId: Base64UrlConvert.fromBase64Url(secret.credentialId),
-        userHandle: Base64UrlConvert.fromBase64Url(secret.userHandle),
+        // The user handle is not bound: a forged one is refused by the site.
+        userHandle: Base64UrlConvert.fromBase64Url(metadata.passkey.userHandle),
         privateKey: await crypto.subtle.importKey(
           "pkcs8",
           Base64UrlConvert.fromBase64Url(secret.privateKey),

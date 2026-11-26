@@ -161,22 +161,28 @@ describe("PasskeyAuthenticatorService", () => {
       });
       // The secret passbolt stores, built as the registration will build it.
       const secret = SecretDataV5PasskeyEntity.createFromDefault({
-        rp_id: rpId,
-        algorithm: COSE_ALGORITHM_ES256,
-        credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
-        user_handle: optionsJson.user.id,
         username: optionsJson.user.name,
-        private_key: Base64UrlConvert.toBase64Url(credential.privateKey),
-        hmac_credentials: {
-          algorithm: "hmac-sha256",
-          cred_with_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithUv),
-          cred_without_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithoutUv),
+        passkey: {
+          rp_id: rpId,
+          credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
+          algorithm: COSE_ALGORITHM_ES256,
+          private_key: Base64UrlConvert.toBase64Url(credential.privateKey),
+          hmac_credentials: {
+            algorithm: "hmac-sha256",
+            cred_with_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithUv),
+            cred_without_uv: Base64UrlConvert.toBase64Url(credential.hmacCredentials.credWithoutUv),
+          },
         },
       });
       const metadata = new ResourceMetadataEntity({
         ...resourcePasskeyDto().metadata,
-        uris: [`https://${rpId}`],
-        credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
+        uris: [ORIGIN],
+        passkey: {
+          rp_id: rpId,
+          credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
+          user_handle: optionsJson.user.id,
+          prf_support: true,
+        },
       });
       return { verification, secret, metadata, clientExtensionResults };
     };
@@ -276,7 +282,7 @@ describe("PasskeyAuthenticatorService", () => {
       expect(verification.authenticationInfo.newCounter).toStrictEqual(0);
       expect(verification.authenticationInfo.userVerified).toStrictEqual(userVerified);
       expect(verification.authenticationInfo.credentialBackedUp).toStrictEqual(true);
-      expect(response.response.userHandle).toStrictEqual(secret.userHandle);
+      expect(response.response.userHandle).toStrictEqual(metadata.passkey.userHandle);
     });
 
     it("should give the same prf results at registration and at sign in", async () => {

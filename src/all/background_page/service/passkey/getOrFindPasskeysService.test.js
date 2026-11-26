@@ -19,6 +19,7 @@ import {
   resourcePasskeyDto,
 } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import { defaultResourceMetadataDto } from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity.test.data";
+import { defaultPasskeyMetadataDto } from "passbolt-styleguide/src/shared/models/entity/passkey/passkeyMetadataEntity.test.data";
 import { TEST_RESOURCE_TYPE_V5_PASSKEY } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
 import { metadata } from "passbolt-styleguide/test/fixture/encryptedMetadata/metadata";
 import AccountEntity from "../../model/entity/account/accountEntity";
@@ -34,17 +35,18 @@ describe("GetOrFindPasskeysService", () => {
 
   /**
    * A passkey resource with the given metadata.
+   * @param {object} passkeyData Metadata passkey fields to override.
    * @param {object} metadataData Metadata fields to override.
    * @returns {object}
    */
-  const passkeyDto = (metadataData = {}) =>
+  const passkeyDto = (passkeyData = {}, metadataData = {}) =>
     resourcePasskeyDto({
       metadata: defaultResourceMetadataDto({
         resource_type_id: TEST_RESOURCE_TYPE_V5_PASSKEY,
         name: "Example passkey",
         username: "ada@example.com",
         uris: ["https://example.com"],
-        credential_id: "yuDS1TCepE-VXzAgRc2VJw",
+        passkey: defaultPasskeyMetadataDto(passkeyData),
         ...metadataData,
       }),
     });
@@ -70,10 +72,17 @@ describe("GetOrFindPasskeysService", () => {
     it("should find the passkeys of the rp id", async () => {
       expect.assertions(2);
       const passkey = passkeyDto();
-      mockResources([passkey, passkeyDto({ uris: ["https://other.example.com"] })]);
+      mockResources([passkey, passkeyDto({ rp_id: "other.example.com" })]);
       const passkeys = await new GetOrFindPasskeysService(account, apiClientOptions).getOrFindByRpId("example.com");
       expect(passkeys).toHaveLength(1);
       expect(passkeys.items[0].id).toStrictEqual(passkey.id);
+    });
+
+    it("should find a passkey whatever its uris", async () => {
+      expect.assertions(1);
+      mockResources([passkeyDto({}, { uris: ["https://other.com/login"] }), passkeyDto({}, { uris: [] })]);
+      const passkeys = await new GetOrFindPasskeysService(account, apiClientOptions).getOrFindByRpId("example.com");
+      expect(passkeys).toHaveLength(2);
     });
 
     it("should keep only the passkeys whose credential id the site lists", async () => {
@@ -106,9 +115,9 @@ describe("GetOrFindPasskeysService", () => {
     });
 
     it.each([
-      ["a website with a path", passkeyDto({ uris: ["https://example.com/login"] })],
-      ["a website of a parent domain", passkeyDto({ uris: ["https://com"] })],
-      ["no credential id", passkeyDto({ credential_id: undefined })],
+      ["the rp id of a subdomain", passkeyDto({ rp_id: "login.example.com" })],
+      ["the rp id of a parent domain", passkeyDto({ rp_id: "com" })],
+      ["no passkey", passkeyDto({}, { passkey: undefined })],
       ["encrypted metadata", resourcePasskeyDto({ metadata: metadata.withAdaKey.encryptedMetadata[0] })],
       [
         "another resource type",

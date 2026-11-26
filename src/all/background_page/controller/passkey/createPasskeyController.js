@@ -86,7 +86,7 @@ class CreatePasskeyController {
    * Register the passkey. The user's choice to save it in QuickAccess is the user presence the authenticator data
    * reports, so nothing here runs before it.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array}} preparedRequest
+   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
    *   The prepared request.
    * @returns {Promise<object>} The RegistrationResponseJSON.
    * @private

@@ -42,7 +42,7 @@ class PasskeyRequestPolicyService {
    * Check that passbolt may serve the request, and prepare it. The checks that need no network come first.
    * @param {string} origin The origin of the calling document, verified from the port sender.
    * @param {PasskeyBridgeRequestEntity} request The request of the page.
-   * @returns {Promise<{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array}>}
+   * @returns {Promise<{options: PasskeyCredentialCreationOptionsEntity|PasskeyCredentialRequestOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}>}
    * @throws {PasskeyStepAsideError} If passbolt may not serve the request.
    * @throws {EntityValidationError} If the options of the page are not valid.
    */
@@ -65,7 +65,7 @@ class PasskeyRequestPolicyService {
     await this.assertSignedIn();
     await this.assertInterceptionEnabled();
     await this.assertPasskeyTypeEnabled();
-    return { options, rpId, clientDataJson };
+    return { options, rpId, clientDataJson, origin };
   }
 
   /**

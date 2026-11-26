@@ -17,6 +17,8 @@ import { defaultResourceMetadataDto } from "passbolt-styleguide/src/shared/model
 import { TEST_RESOURCE_TYPE_V5_PASSKEY } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
 import { defaultSecretDataV5PasskeyDto } from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity.test.data";
+import { defaultPasskeySecretDto } from "passbolt-styleguide/src/shared/models/entity/passkey/passkeySecretEntity.test.data";
+import { defaultPasskeyMetadataDto } from "passbolt-styleguide/src/shared/models/entity/passkey/passkeyMetadataEntity.test.data";
 import PasskeyCredentialUnavailableError from "../../error/passkeyCredentialUnavailableError";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
@@ -50,7 +52,7 @@ describe("AuthenticateWithPasskeyController", () => {
         name: "Example passkey",
         username: "ada@example.com",
         uris: ["https://example.com"],
-        credential_id: "yuDS1TCepE-VXzAgRc2VJw",
+        passkey: defaultPasskeyMetadataDto(),
         ...metadataData,
       }),
     });
@@ -83,12 +85,13 @@ describe("AuthenticateWithPasskeyController", () => {
 
   /**
    * Make the passkey secret decrypt to the given secret.
-   * @param {object} secretData Secret fields to override.
+   * @param {object} passkeyData Secret passkey fields to override.
    */
-  const mockSecret = (secretData = {}) => {
+  const mockSecret = (passkeyData = {}) => {
+    const secretDto = defaultSecretDataV5PasskeyDto({ passkey: defaultPasskeySecretDto(passkeyData) });
     jest
       .spyOn(DecryptPasskeySecretService.prototype, "findAndDecrypt")
-      .mockResolvedValue(new SecretDataV5PasskeyEntity(defaultSecretDataV5PasskeyDto(secretData)));
+      .mockResolvedValue(new SecretDataV5PasskeyEntity(secretDto));
   };
 
   /**
@@ -171,8 +174,13 @@ describe("AuthenticateWithPasskeyController", () => {
 
     it.each([
       [
-        "its website another client changed",
-        () => mockPendingRequest({}, passkeyDto({ uris: ["https://other.example.com"] }), "other.example.com"),
+        "the metadata of another relying party",
+        () =>
+          mockPendingRequest(
+            {},
+            passkeyDto({ passkey: defaultPasskeyMetadataDto({ rp_id: "other.example.com" }) }),
+            "other.example.com",
+          ),
         () => {},
       ],
       [

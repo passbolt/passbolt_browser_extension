@@ -105,10 +105,11 @@ describe("PasskeyRequestPolicyService", () => {
     });
 
     it("should prepare a create request passbolt may serve", async () => {
-      expect.assertions(3);
+      expect.assertions(4);
       const preparedRequest = await policyOf().prepare(origin, createRequest());
       expect(preparedRequest.options).toBeInstanceOf(PasskeyCredentialCreationOptionsEntity);
       expect(preparedRequest.rpId).toBe("example.com");
+      expect(preparedRequest.origin).toBe(origin);
       expect(JSON.parse(new TextDecoder().decode(preparedRequest.clientDataJson))).toMatchObject({
         type: "webauthn.create",
         origin: origin,

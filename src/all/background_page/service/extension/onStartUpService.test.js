@@ -14,7 +14,6 @@
 
 import OnStartUpService from "./onStartUpService";
 import MockExtension from "../../../../../test/mocks/mockExtension";
-import User from "../../model/user";
 import LocalStorageService from "../localStorage/localStorageService";
 import { BrowserExtensionIconService } from "../ui/browserExtensionIcon.service";
 import GetActiveAccountService from "../account/getActiveAccountService";
@@ -30,12 +29,13 @@ beforeEach(() => {
 
 describe("OnStartUpService", () => {
   describe("OnStartUpService::exec", () => {
-    it("Should exec start up process if the user is not valid", async () => {
+    it("Should exec start up process if no account is configured", async () => {
       expect.assertions(2);
-      // data mocked
-      await MockExtension.withConfiguredAccount();
       // mock function
-      jest.spyOn(User.getInstance(), "isValid").mockImplementation(() => false);
+      jest
+        .spyOn(GetActiveAccountService, "get")
+        .mockImplementation(() => Promise.reject(new Error("The user is not set")));
+      jest.spyOn(console, "error").mockImplementation(() => {});
       jest.spyOn(LocalStorageService, "flush");
       jest.spyOn(BrowserExtensionIconService, "deactivate");
       // process
@@ -45,12 +45,11 @@ describe("OnStartUpService", () => {
       expect(BrowserExtensionIconService.deactivate).toHaveBeenCalledTimes(0);
     });
 
-    it("Should exec start up process if the user is valid", async () => {
+    it("Should exec start up process if an account is configured", async () => {
       expect.assertions(3);
       // data mocked
       await MockExtension.withConfiguredAccount();
       // mock function
-      jest.spyOn(User.getInstance(), "isValid").mockImplementation(() => true);
       jest.spyOn(LocalStorageService, "flush");
       jest.spyOn(BrowserExtensionIconService, "deactivate");
       jest.spyOn(GetActiveAccountService, "get").mockImplementation(() => new AccountEntity(defaultAccountDto()));

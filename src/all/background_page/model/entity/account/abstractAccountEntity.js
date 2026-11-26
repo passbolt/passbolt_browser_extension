@@ -15,14 +15,15 @@ import ProfileEntity from "passbolt-styleguide/src/shared/models/entity/profile/
 import UserEntity from "../user/userEntity";
 import SecurityTokenEntity from "../securityToken/securityTokenEntity";
 import EntitySchema from "passbolt-styleguide/src/shared/models/entity/abstract/entitySchema";
-import { v5 as uuidv5 } from "uuid";
+// import { v5 as uuidv5 } from "uuid";
+import { generateAccountId } from "../../../utils/accountId";
 
 const ENTITY_NAME = "AbstractAccount";
 
 const FINGERPRINT_MIN_LENGTH = 40;
 const FINGERPRINT_MAX_LENGTH = 40;
 
-const UUID_PASSBOLT_NAMESPACE = "d5447ca1-950f-459d-8b20-86ddfdd0f922";
+// const UUID_PASSBOLT_NAMESPACE = "d5447ca1-950f-459d-8b20-86ddfdd0f922";
 
 class AbstractAccountEntity extends EntityV2 {
   /**
@@ -103,7 +104,8 @@ class AbstractAccountEntity extends EntityV2 {
       return null;
     }
 
-    return uuidv5(`${this.domain}${this.userId}`, UUID_PASSBOLT_NAMESPACE);
+    return generateAccountId(this.domain, this.userId);
+    // return uuidv5(`${this.domain}${this.userId}`, UUID_PASSBOLT_NAMESPACE);
   }
 
   /**

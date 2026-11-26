@@ -17,6 +17,8 @@ import ChangeThemeEntity from "../../model/entity/theme/change/ChangeThemeEntity
 import { midgarThemeDto } from "../../model/entity/theme/themeEntity.test.data";
 import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -29,7 +31,12 @@ describe("UpdateThemeController", () => {
 
   beforeEach(() => {
     worker = { port: { emit: jest.fn() } };
-    controller = new UpdateThemeController(worker, requestId, defaultApiClientOptions());
+    controller = new UpdateThemeController(
+      worker,
+      requestId,
+      defaultApiClientOptions(),
+      new AccountEntity(defaultAccountDto()),
+    );
     jest.spyOn(controller.updateThemeService, "update").mockResolvedValue();
   });
 

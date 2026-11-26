@@ -18,6 +18,7 @@ import PostLogoutService from "../../service/auth/postLogoutService";
 import FindAndUpdateActiveSessionSessionStorageService from "../../service/activeSession/findAndUpdateActiveSessionSessionStorageService";
 import AccountEntity from "../entity/account/accountEntity";
 import { defaultAccountDto } from "../entity/account/accountEntity.test.data";
+import PasswordDraftsSessionStorageService from "../../service/sessionStorage/passwordDraftsSessionStorageService";
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -42,6 +43,16 @@ describe("AuthModel", () => {
       expect(logoutServiceSpy).toHaveBeenCalledTimes(1);
       expect(resetAuthenticationSpy).toHaveBeenCalledTimes(1);
       expect(postLogoutSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("Should flush the password drafts even if the server logout fails", async () => {
+      expect.assertions(2);
+      const model = new AuthModel(defaultApiClientOptions(), new AccountEntity(defaultAccountDto()));
+      jest.spyOn(AuthLogoutService.prototype, "logout").mockRejectedValue(new Error("Server error"));
+      jest.spyOn(PasswordDraftsSessionStorageService, "flush");
+
+      await expect(model.logout()).rejects.toThrow("Server error");
+      expect(PasswordDraftsSessionStorageService.flush).toHaveBeenCalledTimes(1);
     });
   });
 });

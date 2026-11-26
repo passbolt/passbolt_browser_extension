@@ -21,7 +21,7 @@
     "kdbxweb": "2.1.1",
     "openpgp": "^6.1.1",
     "papaparse": "^5.5.2",
-    "passbolt-styleguide": "^5.18.2",
+    "passbolt-styleguide": "^5.19.0-alpha.2",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "uuid": "^14.0.0",
@@ -97,6 +97,9 @@
     "minimatch": "11.0.1",
     "multimatch@6.0.0": {
       "minimatch": "3.1.5"
+    },
+    "qrcode": {
+      "yargs": "^18.1.0"
     }
   }
 }

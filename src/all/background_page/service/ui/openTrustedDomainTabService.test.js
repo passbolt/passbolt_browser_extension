@@ -13,7 +13,8 @@
  */
 import OpenTrustedDomainTabService from "./openTrustedDomainTabService";
 import BrowserTabService from "./browserTab.service";
-import User from "../../model/user";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -24,34 +25,24 @@ describe("OpenTrustedDomainTabService", () => {
     it("Should open a new tab with the trusted domain", async () => {
       expect.assertions(1);
       // mock data
-      const domain = "https://passbolt.local";
-      // mock functions
-      jest.spyOn(User, "getInstance").mockImplementation(() => ({
-        settings: {
-          getDomain: () => domain,
-        },
-      }));
+      const account = new AccountEntity(defaultAccountDto());
       jest.spyOn(BrowserTabService, "openTab").mockImplementation(() => {});
       // process
-      const service = new OpenTrustedDomainTabService();
+      const service = new OpenTrustedDomainTabService(account);
       await service.openTab();
       // expectations
-      expect(BrowserTabService.openTab).toHaveBeenCalledWith(domain);
+      expect(BrowserTabService.openTab).toHaveBeenCalledWith(account.domain);
     });
 
     it("Should open a new tab with the trusted domain including port", async () => {
       expect.assertions(1);
       // mock data
       const domain = "https://passbolt.local:4443";
+      const account = new AccountEntity(defaultAccountDto({ domain }));
       // mock functions
-      jest.spyOn(User, "getInstance").mockImplementation(() => ({
-        settings: {
-          getDomain: () => domain,
-        },
-      }));
       jest.spyOn(BrowserTabService, "openTab").mockImplementation(() => {});
       // process
-      const service = new OpenTrustedDomainTabService();
+      const service = new OpenTrustedDomainTabService(account);
       await service.openTab();
       // expectations
       expect(BrowserTabService.openTab).toHaveBeenCalledWith(domain);
@@ -59,18 +50,10 @@ describe("OpenTrustedDomainTabService", () => {
 
     it("Should propagate errors from User.getInstance", async () => {
       expect.assertions(1);
-      // mock functions
-      jest.spyOn(User, "getInstance").mockImplementation(() => ({
-        settings: {
-          getDomain: () => {
-            throw new Error("Trusted domain is not set");
-          },
-        },
-      }));
       // process
       const service = new OpenTrustedDomainTabService();
       // expectations
-      await expect(service.openTab()).rejects.toThrow("Trusted domain is not set");
+      await expect(service.openTab()).rejects.toThrow("Cannot read properties of undefined (reading 'domain')");
     });
   });
 });

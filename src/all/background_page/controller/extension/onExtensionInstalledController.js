@@ -17,7 +17,6 @@ import PagemodManager from "../../pagemod/pagemodManager";
 import WebNavigationService from "../../service/webNavigation/webNavigationService";
 import ParseSetupUrlService from "../../service/setup/parseSetupUrlService";
 import ParseRecoverUrlService from "../../service/recover/parseRecoverUrlService";
-import User from "../../model/user";
 import Log from "../../model/log";
 import { BrowserExtensionIconService } from "../../service/ui/browserExtensionIcon.service";
 import storage from "../../sdk/storage";
@@ -31,6 +30,7 @@ import ActiveSessionSessionStorage from "../../service/session_storage/activeSes
 import AuthenticationStatusService from "../../service/authenticationStatusService";
 import MfaAuthenticationRequiredError from "../../error/mfaAuthenticationRequiredError";
 import LocalLogoutService from "../../service/auth/localLogoutService";
+import getActiveAccountService from "../../service/account/getActiveAccountService";
 
 class OnExtensionInstalledController {
   /**
@@ -157,15 +157,18 @@ class OnExtensionInstalledController {
    * @returns {Promise<void>}
    */
   static async updateToolbarIcon() {
-    const user = User.getInstance();
-    // Check if user is valid
-    if (!user.isValid()) {
+    let account;
+    try {
+      // Throws if no account is associated with the extension.
+      account = await getActiveAccountService.get();
+    } catch (error) {
+      // No account configured, nothing to update
+      console.error(error);
       return;
     }
 
     let activeSessionEntity;
     try {
-      const account = await GetActiveAccountService.get();
       const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
       const getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
       // use the cached data as the worker could wake up every 30 secondes.

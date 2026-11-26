@@ -38,6 +38,8 @@ import { defaultResourceMetadataDto } from "passbolt-styleguide/src/shared/model
 import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
+import PasswordDraftsService from "../../service/passwordDraft/passwordDraftsService";
+import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
 import ResourceLocalStorage from "../../service/local_storage/resourceLocalStorage";
 import ResourceTypeLocalStorage from "../../service/local_storage/resourceTypeLocalStorage";
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
@@ -416,6 +418,11 @@ describe("InformMenuController", () => {
   });
 
   describe("InformMenuController::fillPassword", () => {
+    beforeEach(() => {
+      jest.spyOn(PassphraseStorageService, "get").mockResolvedValue(null);
+      jest.spyOn(PasswordDraftsService.prototype, "create").mockResolvedValue();
+    });
+
     it("Should emit fill-password event with password to web integration worker", async () => {
       expect.assertions(4);
 
@@ -434,6 +441,42 @@ describe("InformMenuController", () => {
       jest.spyOn(WorkerService, "get").mockRejectedValue(error);
 
       await expect(() => controller.fillPassword(requestId, "my-password")).rejects.toThrow(error.message);
+    });
+
+    it("Should create an unsigned draft before filling when the passphrase is not remembered", async () => {
+      expect.assertions(3);
+
+      await controller.fillPassword(requestId, "my-password");
+
+      expect(PasswordDraftsService.prototype.create).toHaveBeenCalledWith(worker.tab, "my-password", null);
+      expect(PasswordDraftsService.prototype.create.mock.invocationCallOrder[0]).toBeLessThan(
+        webIntegrationPort.emit.mock.invocationCallOrder[0],
+      );
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS");
+    });
+
+    it("Should create a signed draft when the passphrase is remembered", async () => {
+      expect.assertions(1);
+      jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("ada@passbolt.com");
+
+      await controller.fillPassword(requestId, "my-password");
+
+      expect(PasswordDraftsService.prototype.create).toHaveBeenCalledWith(
+        worker.tab,
+        "my-password",
+        "ada@passbolt.com",
+      );
+    });
+
+    it("Should fill the password even if the draft cannot be created", async () => {
+      expect.assertions(2);
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      jest.spyOn(PasswordDraftsService.prototype, "create").mockRejectedValue(new Error("Cannot create the draft"));
+
+      await controller.fillPassword(requestId, "my-password");
+
+      expect(webIntegrationPort.emit).toHaveBeenCalledWith("passbolt.web-integration.fill-password", "my-password");
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS");
     });
   });
 

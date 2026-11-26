@@ -35,7 +35,7 @@ class InformCallToActionController {
     this.apiClientOptions = apiClientOptions;
     this.resourceModel = new ResourceModel(apiClientOptions, account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
-    this.openTrustedDomainTabService = new OpenTrustedDomainTabService();
+    this.openTrustedDomainTabService = new OpenTrustedDomainTabService(account);
   }
 
   /**

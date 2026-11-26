@@ -19,11 +19,13 @@ export default class OpenTrustedDomainTabController {
    * @constructor
    * @param {Worker} worker The associated worker.
    * @param {string} requestId The associated request id.
+   * @param {AccountEntity} account The account.
    */
-  constructor(worker, requestId) {
+  constructor(worker, requestId, account) {
     this.worker = worker;
     this.requestId = requestId;
-    this.openTrustedDomainTabService = new OpenTrustedDomainTabService();
+    this.account = account;
+    this.openTrustedDomainTabService = new OpenTrustedDomainTabService(account);
   }
 
   /**

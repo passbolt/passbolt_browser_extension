@@ -31,8 +31,8 @@ describe("LocalStorageMetadata", () => {
 
     it("validates signature property", () => {
       assertEntityProperty.string(LocalStorageMetadataEntity, "signature");
-      assertEntityProperty.nullable(LocalStorageMetadataEntity, "signature");
       assertEntityProperty.notRequired(LocalStorageMetadataEntity, "signature");
+      assertEntityProperty.armoredSignature(LocalStorageMetadataEntity, "signature");
     });
   });
 
@@ -59,7 +59,7 @@ describe("LocalStorageMetadata", () => {
   describe("::signature", () => {
     it("get signature property value", () => {
       expect.assertions(1);
-      const signature = "-----BEGIN PGP SIGNATURE-----\n\nabcd\n-----END PGP SIGNATURE-----";
+      const signature = "-----BEGIN PGP SIGNATURE-----\n\nwsBzBAABCgAnBOJpJQ==\n=abcd\n-----END PGP SIGNATURE-----";
       const entity = new LocalStorageMetadataEntity(defaultLocalStorageMetadataDto({ signature }));
       expect(entity.signature).toStrictEqual(signature);
     });

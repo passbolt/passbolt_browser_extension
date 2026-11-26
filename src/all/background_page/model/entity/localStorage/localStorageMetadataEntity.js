@@ -29,7 +29,8 @@ class LocalStorageMetadataEntity extends EntityV2 {
         },
         signature: {
           type: "string",
-          nullable: true,
+          pattern:
+            /^-----BEGIN PGP SIGNATURE-----\r?\n((?:[!-9;-~]+: [^\r\n]*\r?\n)*\r?\n)((?:[A-Za-z/-9+]{1,76}\r?\n)*)([A-Za-z/-9+]{1,76}={0,2}\r?\n)(=[A-Za-z/-9+]{4}\r?\n)-----END PGP SIGNATURE-----\s*$/,
         },
       },
     };

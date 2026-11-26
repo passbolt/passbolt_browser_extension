@@ -16,6 +16,7 @@ import SignMessageService from "../crypto/signMessageService";
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import { assertString } from "../../utils/assertions";
 import LocalStorageMetadataEntity from "../../model/entity/localStorage/localStorageMetadataEntity";
+import VerifyMessageService from "../crypto/verifyMessageSign";
 
 /**
  * OPFS JSON Object Store for Browser Extensions (MV3 service-worker safe)
@@ -261,6 +262,36 @@ class OPFSJSONStore {
       // Write data and metadata
       await this._writeText(this.filename, text);
       await this._writeText(this.metdatadaFilename, metadataText);
+    });
+  }
+
+  /**
+   * Verify the signature of the data file, then read it. Data and signature
+   * are read under the same lock, so what is returned is exactly what was
+   * verified. Only public keys are needed: no passphrase required.
+   *
+   * @param {string} [key] Return only this property; the whole object if omitted.
+   * @param {Array<openpgp.PublicKey>} verificationKeys The user public key(s).
+   * @return {Promise<any>}
+   * @throws {Error} If the metadata is not valid or the signature is missing, or the signature is invalid.
+   */
+  async getAndVerify(key, verificationKeys) {
+    assertString(key);
+    OpenpgpAssertion.assertPublicKeys(verificationKeys);
+    return this._withSharedLock(async () => {
+      const text = await this._readText(this.filename);
+      if (text == null) {
+        return {};
+      }
+      const metadataDto = await this._readText(this.metdatadaFilename);
+      const metadataEntity = new LocalStorageMetadataEntity(this._parse(metadataDto));
+      // Create message
+      const message = await OpenpgpAssertion.createMessageOrFail(text);
+      // Read signature
+      const signature = await OpenpgpAssertion.readSignatureOrFail(metadataEntity.signature);
+      await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, verificationKeys);
+      const data = this._parse(text);
+      return key === undefined ? data : data[key];
     });
   }
 }

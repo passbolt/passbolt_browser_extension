@@ -135,4 +135,54 @@ describe("OPFSJSONStore", () => {
       );
     });
   });
+
+  describe("::getAndVerify", () => {
+    it("Get data and verify signature.", async () => {
+      expect.assertions(2);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+      const dummyData = {
+        test: "This is a test",
+      };
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+
+      await opfsJsonStore.signAndSet("opfs-json-test", dummyData, [adminDecryptedKey]);
+
+      const adminPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.public);
+      const dataVerified = await opfsJsonStore.getAndVerify("opfs-json-test", [adminPublicKey]);
+      expect(dataVerified).toStrictEqual(dummyData);
+
+      await opfsJsonStore.destroy();
+
+      const emptyResult = await opfsJsonStore.get("opfs-json-test");
+      expect(emptyResult).toStrictEqual(undefined);
+    });
+
+    it("Throw an error if the key is not a string.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+
+      expect(opfsJsonStore.getAndVerify({ test: "should be updated" }, null)).rejects.toThrow(
+        "The given parameter is not a valid string",
+      );
+    });
+
+    it("Throw an error if the signing keys is not an array.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+
+      expect(opfsJsonStore.getAndVerify("opfs-json-test", null)).rejects.toThrow(
+        "The keys should be an array of valid openpgp public keys.",
+      );
+    });
+
+    it("Throw an error if the signing keys is not an array of public keys.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+
+      expect(opfsJsonStore.getAndVerify("opfs-json-test", [adminDecryptedKey])).rejects.toThrow(
+        "The key should be a valid openpgp public key.",
+      );
+    });
+  });
 });

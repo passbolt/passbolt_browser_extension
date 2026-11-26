@@ -260,8 +260,6 @@ describe("AbstractLocalStorage", () => {
         promisesResolvers.push(resolve);
         return promise;
       });
-      jest.spyOn(storage, "setMetadata").mockImplementation(() => {});
-
       const dto1 = {
         id: uuidv4(),
         name: "test",
@@ -272,11 +270,17 @@ describe("AbstractLocalStorage", () => {
         name: "test2",
       };
       const resultPromise2 = storage.setData(new TestEntityLocalStorage(dto2));
-      expect(storage._setBrowserStorage).toHaveBeenCalledWith({ [storage.storageDataKey]: dto1 });
-      expect(storage._setBrowserStorage).not.toHaveBeenCalledWith({ [storage.storageDataKey]: dto2 });
+      expect(storage._setBrowserStorage).toHaveBeenCalledWith(
+        expect.objectContaining({ [storage.storageDataKey]: dto1 }),
+      );
+      expect(storage._setBrowserStorage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ [storage.storageDataKey]: dto2 }),
+      );
       promisesResolvers[0]();
       await resultPromise1;
-      expect(storage._setBrowserStorage).toHaveBeenCalledWith({ [storage.storageDataKey]: dto2 });
+      expect(storage._setBrowserStorage).toHaveBeenCalledWith(
+        expect.objectContaining({ [storage.storageDataKey]: dto2 }),
+      );
       promisesResolvers[1]();
       await resultPromise2;
     });
@@ -284,13 +288,16 @@ describe("AbstractLocalStorage", () => {
 
   describe("::setAndSignData", () => {
     it("stores content in the local storage and a verifiable signature in the metadata.", async () => {
-      expect.assertions(4);
+      expect.assertions(5);
       const dto = {
         id: uuidv4(),
         name: "test",
       };
       const entity = new TestEntityLocalStorage(dto);
+      jest.spyOn(storage, "_setBrowserStorage");
       await storage.setAndSignData(entity, pgpKeys.ada.passphrase);
+      // Expect the data and the metadata to be written in a single call.
+      expect(storage._setBrowserStorage).toHaveBeenCalledTimes(1);
       // Expect the local storage (mocked here) to be set.
       expect(browser.storage.local.store[storage.storageDataKey]).toEqual(dto);
       // Expect the runtime cache to be set.

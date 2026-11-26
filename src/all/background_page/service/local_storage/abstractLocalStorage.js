@@ -120,6 +120,7 @@ class AbstractLocalStorage {
    * @throws {Error} If the signature is missing or does not verify the stored data.
    */
   async getAndVerifyData() {
+    // No lock on read: do not read while a write of this storage is in flight, or data and metadata can mismatch.
     const data = await this.getData();
     if (!data) {
       return;
@@ -160,13 +161,12 @@ class AbstractLocalStorage {
   async setData(data) {
     assertType(data, this.entityClass, `Parameter "data" should be of type ${this.entityClass.constructor.name}`);
     await navigator.locks.request(this.storageDataKey, async () => {
+      const metadataDto = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString() }).toDto();
       const dataDto = data.toDto(this.constructor.DEFAULT_CONTAIN);
-      await this._setBrowserStorage({ [this.storageDataKey]: dataDto });
+      await this._setBrowserStorage({ [this.storageDataKey]: dataDto, [this.storageMetadataKey]: metadataDto });
       AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = dataDto;
+      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
     });
-    const date = new Date().toISOString();
-    const metadata = new LocalStorageMetadataEntity({ last_updated: date });
-    await this.setMetadata(metadata);
   }
 
   /**
@@ -184,11 +184,11 @@ class AbstractLocalStorage {
     const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(dataDto));
     const signature = await SignMessageService.signMessage(message, [privateKey], true);
     await navigator.locks.request(this.storageDataKey, async () => {
-      await this._setBrowserStorage({ [this.storageDataKey]: dataDto });
+      const metadataDto = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString(), signature }).toDto();
+      await this._setBrowserStorage({ [this.storageDataKey]: dataDto, [this.storageMetadataKey]: metadataDto });
       AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = dataDto;
+      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
     });
-    const metadata = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString(), signature });
-    await this.setMetadata(metadata);
   }
 
   /**

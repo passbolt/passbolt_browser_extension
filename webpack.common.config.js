@@ -16,6 +16,8 @@ const CopyWebpackPlugin = require("copy-webpack-plugin");
 const { svgRule, reactAlias, baseConfigPath } = require("./webpack/common-blocks");
 const I18nextExtractionPlugin = require("./webpack/i18nextExtractionPlugin");
 
+const isCi = process.env.CI === "true"; // Skip the translations extraction in CI pipelines
+
 const resolveSrc = (relPath) => path.resolve(__dirname, relPath);
 const styleguidePath = (relPath) => resolveSrc(path.join("node_modules/passbolt-styleguide", relPath));
 const warBuildPath = (relPath) => resolveSrc(path.join("build/all/webAccessibleResources", relPath));
@@ -54,7 +56,7 @@ const buildConfig = ({
 // Built fresh on each `buildCommonConfigs()` call so that mutations applied by the
 // per-browser entry configs (`applyOutputClean`, etc.) stay scoped to that browser.
 const buildSharedExtraPlugins = () => [
-  new I18nextExtractionPlugin(),
+  ...(isCi ? [] : [new I18nextExtractionPlugin()]),
   new CopyWebpackPlugin({
     patterns: [
       {

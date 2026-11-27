@@ -17,10 +17,14 @@ import MockExtension from "../../../../../test/mocks/mockExtension";
 import UserModel from "../../model/user/userModel";
 import AccountLocalStorage from "../local_storage/accountLocalStorage";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import { storeActiveAccount, writeStoredAccounts } from "../local_storage/accountLocalStorage.test.data";
 
 describe("GetActiveAccountService", () => {
   beforeEach(async () => {
     jest.clearAllMocks();
+    jest.restoreAllMocks();
     await MockExtension.withConfiguredAccount();
   });
 
@@ -54,13 +58,52 @@ describe("GetActiveAccountService", () => {
     const accountDto = defaultAccountDto();
     // spy function
     jest.spyOn(GetLegacyAccountService, "get");
-    jest.spyOn(AccountLocalStorage, "getActiveAccount").mockImplementation(() => accountDto);
+    jest.spyOn(AccountLocalStorage, "getAndVerifyActiveAccount").mockImplementation(() => accountDto);
     // execution
     const account = await getActiveAccountService.get();
     const account2 = await getActiveAccountService.get();
     // expectations
     expect(GetLegacyAccountService.get).not.toHaveBeenCalled();
-    expect(AccountLocalStorage.getActiveAccount).toHaveBeenCalledTimes(2);
+    expect(AccountLocalStorage.getAndVerifyActiveAccount).toHaveBeenCalledTimes(2);
     expect(account).toStrictEqual(account2);
   });
+
+  it("GetActiveAccountService:get should return the account stored in the account local storage once its signature is verified", async () => {
+    expect.assertions(2);
+    const storedAccount = new AccountEntity(defaultAccountDto());
+    await storeActiveAccount(storedAccount);
+    jest.spyOn(GetLegacyAccountService, "get");
+    // execution
+    const account = await getActiveAccountService.get();
+    // expectations
+    expect(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN)).toStrictEqual(
+      storedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+    );
+    expect(GetLegacyAccountService.get).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    {
+      scenario: "has been tampered",
+      tamper: (dto) => ({ ...dto, server_public_armored_key: pgpKeys.admin.public }),
+      error: "Signed digest did not match",
+    },
+    {
+      scenario: "is not signed",
+      tamper: (dto) => ({ ...dto, signature: undefined }),
+      error: "The signature should be of type string.",
+    },
+  ])(
+    "GetActiveAccountService:get should throw and not fall back to the legacy account if the stored account $scenario",
+    async ({ tamper, error }) => {
+      expect.assertions(2);
+      const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
+      await writeStoredAccounts([tamper(storedAccountDto)]);
+      jest.spyOn(GetLegacyAccountService, "get");
+      // execution
+      await expect(getActiveAccountService.get()).rejects.toThrow(error);
+      // expectations
+      expect(GetLegacyAccountService.get).not.toHaveBeenCalled();
+    },
+  );
 });

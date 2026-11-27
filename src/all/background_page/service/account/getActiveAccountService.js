@@ -24,11 +24,12 @@ class GetActiveAccountService {
    * Get the active account associated with this extension.
    * @return {Promise<AccountEntity>}
    * @throw {Error} if no account yet associated with this extension.
+   * @throw {Error} if the stored account cannot be verified (AccountLocalStorage::getAndVerifyActiveAccount).
+   * It is not caught: falling back to the legacy passbolt data for now.
    */
   get() {
     return navigator.locks.request(ACTIVE_ACCOUNT_KEY, async () => {
-      // Get active account from account local storage
-      const account = await AccountLocalStorage.getActiveAccount();
+      const account = await AccountLocalStorage.getAndVerifyActiveAccount();
       if (account != null) {
         try {
           return new AccountEntity(account, { validateUsername: false });

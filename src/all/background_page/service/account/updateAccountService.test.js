@@ -22,9 +22,9 @@ import SecurityTokenEntity from "../../model/entity/securityToken/securityTokenE
 import { defaultSecurityTokenDto } from "../../model/entity/securityToken/SecurityTokenEntity.test.data";
 import InvalidMasterPasswordError from "../../error/invalidMasterPasswordError";
 import {
-  defaultAccountSignature,
   verifyStoredAccountSignature,
   storeActiveAccount,
+  writeStoredAccounts,
 } from "../local_storage/accountLocalStorage.test.data";
 
 beforeEach(async () => {
@@ -104,15 +104,31 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await storeActiveAccount(account);
+      const storedAccountDto = await storeActiveAccount(account);
       const service = new UpdateAccountService();
       // execution
       await expect(service.updateServerPublicKey(42)).rejects.toThrow();
       // expectations
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
+    });
+  });
+
+  describe("::updateActiveAccount (verification)", () => {
+    it("Should not re-sign a stored account whose signature does not verify it", async () => {
+      expect.assertions(2);
+      // data
+      const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
+      const tamperedAccountDto = { ...storedAccountDto, server_public_armored_key: pgpKeys.admin.public };
+      await writeStoredAccounts([tamperedAccountDto]);
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateNames("Grace", "Hopper", pgpKeys.ada.passphrase);
+      // expectations
+      expect(console.error).toHaveBeenCalledWith(
+        expect.objectContaining({ message: expect.stringContaining("Signed digest did not match") }),
+      );
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(tamperedAccountDto);
     });
   });
 
@@ -140,17 +156,14 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await storeActiveAccount(account);
+      const storedAccountDto = await storeActiveAccount(account);
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
       await service.updateNames("Grace", "Hopper", "wrong passphrase");
       // expectations
       expect(console.error).toHaveBeenCalledWith(expect.any(InvalidMasterPasswordError));
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
 
     it("Should log an error and not throw if no active account is stored", async () => {
@@ -169,17 +182,14 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await storeActiveAccount(account);
+      const storedAccountDto = await storeActiveAccount(account);
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
       await service.updateNames(42, "Hopper", pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalled();
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
 
     it("Should log an error and not throw if the local storage cannot be written", async () => {
@@ -222,7 +232,7 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await storeActiveAccount(account);
+      const storedAccountDto = await storeActiveAccount(account);
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
@@ -232,10 +242,7 @@ describe("UpdateAccountService", () => {
       );
       // expectations
       expect(console.error).toHaveBeenCalledWith(expect.any(InvalidMasterPasswordError));
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
     it("Should log an error and not throw if no active account is stored", async () => {
       expect.assertions(2);
@@ -253,7 +260,7 @@ describe("UpdateAccountService", () => {
       expect.assertions(2);
       // data
       const account = new AccountEntity(defaultAccountDto());
-      await storeActiveAccount(account);
+      const storedAccountDto = await storeActiveAccount(account);
       jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
@@ -261,10 +268,7 @@ describe("UpdateAccountService", () => {
       await service.updateSecurityToken({ code: 42 }, pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalled();
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
 
     it("Should log an error and not throw if the local storage cannot be written", async () => {

@@ -75,7 +75,7 @@ class UpdateAccountService {
    * @private
    */
   async updateActiveAccount(update, passphrase) {
-    const accountDto = await AccountLocalStorage.getActiveAccount();
+    const accountDto = await AccountLocalStorage.getAndVerifyActiveAccount();
     if (!accountDto) {
       console.error(new Error("No active account is stored"));
       return;

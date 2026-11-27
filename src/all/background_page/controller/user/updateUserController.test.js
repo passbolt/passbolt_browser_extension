@@ -27,7 +27,6 @@ import { defaultProfileDto } from "passbolt-styleguide/src/shared/models/entity/
 import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
 import {
-  defaultAccountSignature,
   verifyStoredAccountSignature,
   storeActiveAccount,
 } from "../../service/local_storage/accountLocalStorage.test.data";
@@ -95,7 +94,7 @@ describe("UpdateUserController", () => {
     it("Should return the updated user and leave the active account unchanged if the passphrase cannot be obtained", async () => {
       expect.assertions(3);
 
-      await storeActiveAccount(account);
+      const storedAccountDto = await storeActiveAccount(account);
       const userDto = defaultUserDto({
         id: account.userId,
         profile: defaultProfileDto({ user_id: account.userId, first_name: "Grace", last_name: "Hopper" }),
@@ -111,10 +110,7 @@ describe("UpdateUserController", () => {
 
       expect(resultingEntity).toStrictEqual(new UserEntity(userDto));
       expect(console.error).toHaveBeenCalledWith(error);
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
 
     it("Should not request the passphrase when another user is updated", async () => {

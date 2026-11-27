@@ -16,6 +16,8 @@ import AccountEntity from "../../model/entity/account/accountEntity";
 import { generateAccountId } from "../../utils/accountId";
 import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import SignMessageService from "../crypto/signMessageService";
+import VerifyMessageService from "../crypto/verifyMessageSign";
+import CompareGpgKeyService from "../crypto/compareGpgKeyService";
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 
 const ACCOUNTS_LOCAL_STORAGE_KEY = "accounts";
@@ -70,6 +72,31 @@ class AccountLocalStorage {
     const accounts = await AccountLocalStorage.get();
     // Return first type Account as active account (TODO: should be updated when multi-Account)
     return accounts.find((item) => item.type === AccountEntity.TYPE_ACCOUNT);
+  }
+
+  /**
+   * Get the active account after verifying it was not altered.
+   *
+   * @return {Promise<object|undefined>} The active account dto with its signature, undefined if none is stored
+   * @throws {Error} If the signature is missing or does not verify the stored data and public key doesn't match private key
+   */
+  static async getAndVerifyActiveAccount() {
+    const accountDto = await AccountLocalStorage.getActiveAccount();
+    if (!accountDto) {
+      return;
+    }
+    const { signature: armoredSignature, ...signedAccountDto } = accountDto;
+    const signature = await OpenpgpAssertion.readSignatureOrFail(armoredSignature);
+    const publicKey = await OpenpgpAssertion.readKeyOrFail(signedAccountDto.user_public_armored_key);
+    const privateKey = await OpenpgpAssertion.readKeyOrFail(signedAccountDto.user_private_armored_key);
+
+    // The public key must belong to private key otherwise an attacker could re-sign the account with their own key.
+    if (!(await CompareGpgKeyService.areKeysTheSame(publicKey, privateKey))) {
+      throw new Error("The account public key does not match its private key.");
+    }
+    const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(signedAccountDto));
+    await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, [publicKey]);
+    return accountDto;
   }
 
   /**

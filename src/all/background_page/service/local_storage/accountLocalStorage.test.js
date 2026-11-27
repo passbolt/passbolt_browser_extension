@@ -21,7 +21,12 @@ import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import InvalidMasterPasswordError from "../../error/invalidMasterPasswordError";
 import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import SignMessageService from "../crypto/signMessageService";
-import { defaultAccountSignature, verifyStoredAccountSignature } from "./accountLocalStorage.test.data";
+import {
+  defaultAccountSignature,
+  signAccountDto,
+  verifyStoredAccountSignature,
+  writeStoredAccounts,
+} from "./accountLocalStorage.test.data";
 
 /**
  * Replace the account signature by a placeholder, for the tests on the storage mechanics (cache, locks, entries
@@ -132,6 +137,118 @@ describe("AccountLocalStorage", () => {
       const result = await AccountLocalStorage.getActiveAccount();
       expect(result).toEqual(accounts[0]);
     });
+  });
+
+  describe("AccountLocalStorage::getAndVerifyActiveAccount", () => {
+    /**
+     * Expect the verification of the stored active account to fail with the given error.
+     * @param {Function|string} error The expected error class or message
+     * @returns {Promise<void>}
+     */
+    const expectVerificationError = (error) =>
+      expect(AccountLocalStorage.getAndVerifyActiveAccount()).rejects.toThrow(error);
+
+    it("Should return the signed account stored in the runtime cache", async () => {
+      expect.assertions(1);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(await AccountLocalStorage.getAndVerifyActiveAccount()).toStrictEqual(storedAccountDto);
+    });
+
+    it("Should return the signed account stored in the local storage", async () => {
+      expect.assertions(2);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      AccountLocalStorage.flushCache();
+      const accountDto = await AccountLocalStorage.getAndVerifyActiveAccount();
+      expect(accountDto).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        signature: expect.any(String),
+      });
+      expect(accountDto.signature).toMatch(/^-----BEGIN PGP SIGNATURE-----/);
+    });
+
+    it("Should return undefined if no active account is stored", async () => {
+      expect.assertions(1);
+      expect(await AccountLocalStorage.getAndVerifyActiveAccount()).toBeUndefined();
+    });
+
+    it("Should return undefined if only an account recovery account is stored, which is not signed", async () => {
+      expect.assertions(1);
+      await AccountLocalStorage.add(new AccountAccountRecoveryEntity(defaultAccountAccountRecoveryDto()));
+      expect(await AccountLocalStorage.getAndVerifyActiveAccount()).toBeUndefined();
+    });
+
+    it.each([
+      { scenario: "missing", signature: undefined, error: "The signature should be of type string." },
+      { scenario: "null", signature: null, error: "The signature should be of type string." },
+      { scenario: "not a string", signature: 42, error: "The signature should be of type string." },
+      { scenario: "empty", signature: "", error: "The signature should be a valid openpgp signature." },
+      {
+        scenario: "not an armored signature",
+        signature: defaultAccountSignature(),
+        error: "The signature should be a valid openpgp signature.",
+      },
+    ])("Should throw if the signature is $scenario", async ({ signature, error }) => {
+      expect.assertions(1);
+      const accountDto = new AccountEntity(defaultAccountDto()).toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+      await writeStoredAccounts([signature === undefined ? accountDto : { ...accountDto, signature }]);
+      await expectVerificationError(error);
+    });
+
+    it.each([
+      { property: "server_public_armored_key", value: pgpKeys.admin.public },
+      { property: "domain", value: "https://attacker.passbolt.local" },
+      { property: "first_name", value: "Mallory" },
+    ])("Should throw if the signed property $property changed", async ({ property, value }) => {
+      expect.assertions(1);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      await writeStoredAccounts([{ ...storedAccountDto, [property]: value }]);
+      await expectVerificationError("Signed digest did not match");
+    });
+
+    it("Should throw if the account was signed with another key", async () => {
+      expect.assertions(1);
+      const accountDto = new AccountEntity(defaultAccountDto()).toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+      await writeStoredAccounts([await signAccountDto(accountDto, pgpKeys.admin.private, pgpKeys.admin.passphrase)]);
+      await expectVerificationError("Could not find signing key with key ID");
+    });
+
+    it("Should throw if the account was re-signed with another key carrying its public key", async () => {
+      expect.assertions(2);
+      // The attacker swaps the server key and the public key, and signs with their own key: the stored public key now
+      // matches the signature, only the private key of the account does not.
+      const accountDto = new AccountEntity(defaultAccountDto()).toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+      const tamperedAccountDto = {
+        ...accountDto,
+        server_public_armored_key: pgpKeys.admin.public,
+        user_public_armored_key: pgpKeys.admin.public,
+      };
+      const signedTamperedAccountDto = await signAccountDto(
+        tamperedAccountDto,
+        pgpKeys.admin.private,
+        pgpKeys.admin.passphrase,
+      );
+      await writeStoredAccounts([signedTamperedAccountDto]);
+      // The signature alone verifies with the stored public key: only the fingerprint check catches it.
+      expect(await verifyStoredAccountSignature(signedTamperedAccountDto)).toBe(true);
+      await expectVerificationError("The account public key does not match its private key.");
+    });
+
+    it.each(["user_private_armored_key", "user_public_armored_key"])(
+      "Should throw if the account %s cannot be read",
+      async (property) => {
+        expect.assertions(1);
+        const account = new AccountEntity(defaultAccountDto());
+        await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+        const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+        await writeStoredAccounts([{ ...storedAccountDto, [property]: "not a key" }]);
+        await expectVerificationError("The key should be a valid openpgp armored key string.");
+      },
+    );
   });
 
   describe("AccountLocalStorage::getAccountByUserIdAndType", () => {

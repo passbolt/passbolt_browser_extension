@@ -77,7 +77,7 @@ describe("MarkOfflineResourceService", () => {
       jest.spyOn(service.offlineResourcesOPFSStorage, "addResource");
       jest.spyOn(service.offlineSecretsOPFSStorage, "addSecret");
 
-      const result = await service.create(resourceId);
+      const result = await service.create(resourceId, pgpKeys.ada.passphrase);
 
       expect(result).toBeInstanceOf(OfflineItemEntity);
       expect(result).toEqual(new OfflineItemEntity(apiResponse));
@@ -86,6 +86,7 @@ describe("MarkOfflineResourceService", () => {
       expect(service.offlineResourcesOPFSStorage.addResource).toHaveBeenCalledWith(expectedResourceEncryptedEntity);
       expect(service.offlineSecretsOPFSStorage.addSecret).toHaveBeenCalledWith(
         expectedResourceEncryptedEntity.secrets.items[0],
+        pgpKeys.ada.passphrase,
       );
     });
 
@@ -149,6 +150,7 @@ describe("MarkOfflineResourceService", () => {
       expect(service.offlineResourcesOPFSStorage.addResource).toHaveBeenCalledWith(expectedResourceEncryptedEntity);
       expect(service.offlineSecretsOPFSStorage.addSecret).toHaveBeenCalledWith(
         expectedResourceEncryptedEntity.secrets.items[0],
+        pgpKeys.ada.passphrase,
       );
     });
 

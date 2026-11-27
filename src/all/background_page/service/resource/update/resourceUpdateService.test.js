@@ -389,6 +389,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(entity),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       expect(resourceUpdateService.resourceService.update).toHaveBeenCalledWith(
         entity.id,
@@ -469,6 +470,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(entity),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       expect(resourceUpdateService.resourceService.update).toHaveBeenCalledWith(
         entity.id,
@@ -549,6 +551,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(entity),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       expect(resourceUpdateService.resourceService.update).toHaveBeenCalledWith(
         entity.id,
@@ -629,6 +632,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(entity),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       expect(resourceUpdateService.resourceService.update).toHaveBeenCalledWith(
         entity.id,
@@ -709,6 +713,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(resourceEntityUpdated),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       await decryptMetadataService.decryptOneWithSharedKey(resourceEntityUpdated);
 
@@ -806,6 +811,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(resourceEntityUpdated),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       await decryptMetadataService.decryptOneWithSharedKey(resourceEntityUpdated);
 
@@ -906,6 +912,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(resourceEntityUpdated),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       await decryptMetadataService.decryptOneWithSharedKey(resourceEntityUpdated);
 
@@ -1003,6 +1010,7 @@ describe("ResourceUpdateService", () => {
         expect.objectContaining(resourceEntityUpdated),
         resourceTypeEntity,
         entity.metadata,
+        passphrase,
       );
       await decryptMetadataService.decryptOneWithSharedKey(resourceEntityUpdated);
 
@@ -1150,10 +1158,10 @@ describe("ResourceUpdateService", () => {
         .spyOn(resourceUpdateService.offlineSecretsOPFSStorage, "updateSecret")
         .mockResolvedValue();
 
-      await resourceUpdateService.updateOfflineStorage(entity, true);
+      await resourceUpdateService.updateOfflineStorage(entity, true, pgpKeys.ada.passphrase);
 
       expect(updateResourceSpy).toHaveBeenCalledWith(entity);
-      expect(updateSecretSpy).toHaveBeenCalledWith(entity.secret);
+      expect(updateSecretSpy).toHaveBeenCalledWith(entity.secret, pgpKeys.ada.passphrase);
     });
 
     it("does not touch the OPFS storage for a v4 resource even when it is tagged offline", async () => {
@@ -1200,16 +1208,16 @@ describe("ResourceUpdateService", () => {
         .spyOn(resourceUpdateService.offlineSecretsOPFSStorage, "updateSecret")
         .mockResolvedValue();
 
-      await resourceUpdateService.updateOfflineStorage(entity, true);
+      await resourceUpdateService.updateOfflineStorage(entity, true, pgpKeys.ada.passphrase);
 
       expect(updateResourceSpy).toHaveBeenCalledWith(entity);
-      expect(updateSecretSpy).toHaveBeenCalledWith(entity.secret);
+      expect(updateSecretSpy).toHaveBeenCalledWith(entity.secret, pgpKeys.ada.passphrase);
     });
   });
 
   describe("ResourceUpdateService::update - offline storage wiring", () => {
     it("refreshes the offline storage flagging the secret as updated, before the metadata is decrypted", async () => {
-      expect.assertions(5);
+      expect.assertions(6);
       const resourceTypeEntity = new ResourceTypeEntity(resourceTypePasswordAndDescriptionDto());
       const resourceDto = defaultResourceDto({}, { withOffline: true });
       // A secret is set (via the constructor so it validates), so `data` carries secrets and the
@@ -1228,12 +1236,13 @@ describe("ResourceUpdateService", () => {
       const offlineSpy = jest.spyOn(resourceUpdateService, "updateOfflineStorage").mockResolvedValue();
       jest.spyOn(ResourceLocalStorage, "updateResource").mockResolvedValue();
 
-      await resourceUpdateService.update(resourceEntity, resourceTypeEntity, metadataDecrypted);
+      await resourceUpdateService.update(resourceEntity, resourceTypeEntity, metadataDecrypted, pgpKeys.ada.passphrase);
 
       expect(offlineSpy).toHaveBeenCalledTimes(1);
-      const [passedEntity, secretUpdated] = offlineSpy.mock.calls[0];
+      const [passedEntity, secretUpdated, passphrase] = offlineSpy.mock.calls[0];
       expect(passedEntity).toBeInstanceOf(ResourceEntity);
       expect(secretUpdated).toBe(true);
+      expect(passphrase).toEqual(pgpKeys.ada.passphrase);
 
       // carries the offline associations that is not returned by the API on update to OPFS
       expect(passedEntity.hasOfflineAccess()).toBe(true);

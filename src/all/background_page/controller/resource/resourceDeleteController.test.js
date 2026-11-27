@@ -17,6 +17,7 @@ import { defaultAccountDto } from "../../model/entity/account/accountEntity.test
 import ResourceDeleteController from "./resourceDeleteController";
 import { enableFetchMocks } from "jest-fetch-mock";
 import { v4 as uuidv4 } from "uuid";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 jest.mock("../../service/progress/progressService");
 
@@ -100,6 +101,30 @@ describe("ResourceDeleteController", () => {
       } catch {
         expect(controller.progressService.close).toHaveBeenCalledTimes(1);
       }
+    });
+
+    it("Should call deletion a second time with a passphrase if the first time it failed", async () => {
+      expect.assertions(4);
+      const account = new AccountEntity(defaultAccountDto());
+      const apiClientOptions = defaultApiClientOptions();
+      controller = new ResourceDeleteController(worker, null, apiClientOptions, account);
+
+      const resourceIds = [uuidv4()];
+      const passphrase = "passphrase";
+
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => passphrase);
+      jest.spyOn(controller.resourceDeleteService, "deleteResources").mockImplementation(async (_, passphrase) => {
+        if (!passphrase) {
+          throw new UserPassphraseRequiredError("Missing passphrase");
+        }
+      });
+
+      await controller.exec(resourceIds);
+
+      expect(controller.resourceDeleteService.deleteResources).toHaveBeenCalledTimes(2);
+      expect(controller.resourceDeleteService.deleteResources).toHaveBeenCalledWith(resourceIds);
+      expect(controller.resourceDeleteService.deleteResources).toHaveBeenCalledWith(resourceIds, passphrase);
+      expect(controller.progressService.close).toHaveBeenCalledTimes(1);
     });
 
     it("Should throw an error if the resource IDs are not valid UUID array", async () => {

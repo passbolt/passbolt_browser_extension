@@ -18,12 +18,17 @@ import { readSecret } from "passbolt-styleguide/src/shared/models/entity/secret/
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import SecretsCollection from "passbolt-styleguide/src/shared/models/entity/secret/secretsCollection";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 describe("OfflineSecretsOPFSStorage", () => {
   let account, storage;
   beforeEach(async () => {
     account = new AccountEntity(defaultAccountDto());
     storage = new OfflineSecretsOPFSStorage(account);
+    jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
     // flush account related storage before each.
     await storage.flush();
   });
@@ -114,6 +119,45 @@ describe("OfflineSecretsOPFSStorage", () => {
       expect(OfflineSecretsOPFSStorage._runtimeCachedData[account.id]).toHaveLength(2);
       expect(OfflineSecretsOPFSStorage._runtimeCachedData[account.id]).toEqual(
         secrets.toDto(OfflineSecretsOPFSStorage.DEFAULT_CONTAIN),
+      );
+    });
+  });
+
+  describe("::_setOPFSStorage", () => {
+    it("Should sign the data with the passphrase stored in session", async () => {
+      expect.assertions(1);
+      const secretsDto = [readSecret()];
+      await storage._setOPFSStorage(storage.storageKey, secretsDto);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
+      await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(secretsDto);
+    });
+
+    it("Should throw if no passphrase is given nor stored in session", async () => {
+      expect.assertions(1);
+      jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
+      await expect(() => storage._setOPFSStorage(storage.storageKey, [])).rejects.toThrow(UserPassphraseRequiredError);
+    });
+
+    it.each([
+      ["set", () => [new SecretsCollection([readSecret()])]],
+      ["addSecret", () => [new SecretEntity(readSecret())]],
+      ["updateSecret", (dto) => [new SecretEntity({ ...dto, modified: "2026-03-04T13:59:11+00:00" })]],
+      [
+        "updateSecretsCollection",
+        (dto) => [new SecretsCollection([{ ...dto, modified: "2026-03-04T13:59:11+00:00" }])],
+      ],
+      ["addOrReplaceSecretsCollection", () => [new SecretsCollection([readSecret()])]],
+      ["deleteByResourceId", (dto) => [dto.resource_id]],
+      ["deleteByResourceIds", (dto) => [[dto.resource_id]]],
+    ])("Should sign with the passphrase given to ::%s", async (method, getArguments) => {
+      expect.assertions(1);
+      const secretDto = readSecret();
+      await storage._setOPFSStorage(storage.storageKey, [secretDto]);
+      jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
+      await storage[method](...getArguments(secretDto), pgpKeys.ada.passphrase);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
+      await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(
+        await storage.get(),
       );
     });
   });

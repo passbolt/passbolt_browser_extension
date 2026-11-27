@@ -22,6 +22,7 @@ import OfflineSecretsOPFSStorage from "../opfsStorage/offlineSecretsOPFSStorage"
 import CanUseOfflineStorageService from "../offline/canUseOfflineStorageService";
 import SecretsCollection from "passbolt-styleguide/src/shared/models/entity/secret/secretsCollection";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
 
 const RESOURCES_UPDATE_ALL_LS_LOCK_PREFIX = "RESOURCES_UPDATE_LS_LOCK_";
 
@@ -116,7 +117,7 @@ class FindAndUpdateResourcesLocalStorage {
 
       await ResourceLocalStorage.set(updatedResourcesCollection);
 
-      await this._refreshOfflineOPFSStorage(offlineEncryptedResourcesCollection);
+      await this._refreshOfflineOPFSStorage(offlineEncryptedResourcesCollection, passphrase);
 
       FindAndUpdateResourcesLocalStorage.lastUpdateAllTimes[this.account.id] = Date.now();
 
@@ -134,15 +135,19 @@ class FindAndUpdateResourcesLocalStorage {
    *   cached snapshot. Secrets for resources that left the offline set are deleted.
    *
    * @param {ResourcesCollection} offlineEncryptedResourcesCollection Resources collection (with offline association, encrypted metadata).
+   * @param {string|null} passphrase The user passphrase, read from the session storage if null.
    * @returns {Promise<void>}
    * @private
    */
-  async _refreshOfflineOPFSStorage(offlineEncryptedResourcesCollection) {
+  async _refreshOfflineOPFSStorage(offlineEncryptedResourcesCollection, passphrase) {
     if (offlineEncryptedResourcesCollection.length === 0) {
       await this.offlineResourcesOPFSStorage.flush();
       await this.offlineSecretsOPFSStorage.flush();
       return;
     }
+
+    // Get the passphrase before the first write: a retry must find the stores untouched.
+    passphrase = passphrase || (await PassphraseStorageService.getOrFail());
 
     // Diff against the cached snapshot. Resources whose "modified" matches the cache are unchanged
     // and their secrets are still valid - skip them entirely.
@@ -158,7 +163,7 @@ class FindAndUpdateResourcesLocalStorage {
     await this.offlineResourcesOPFSStorage.set(offlineEncryptedResourcesCollection);
 
     if (removedResourceIds.length > 0) {
-      await this.offlineSecretsOPFSStorage.deleteByResourceIds(removedResourceIds);
+      await this.offlineSecretsOPFSStorage.deleteByResourceIds(removedResourceIds, passphrase);
     }
 
     if (idsRequiringSecretFetch.length === 0) {
@@ -168,7 +173,7 @@ class FindAndUpdateResourcesLocalStorage {
     const resourcesWithSecrets = await this.findResourcesServices.findAllByIdsForOffline(idsRequiringSecretFetch);
     const secretDtos = resourcesWithSecrets.items.map((resourceEntity) => resourceEntity.secrets.items[0].toDto());
     const secretsCollection = new SecretsCollection(secretDtos, { validate: false });
-    await this.offlineSecretsOPFSStorage.addOrReplaceSecretsCollection(secretsCollection);
+    await this.offlineSecretsOPFSStorage.addOrReplaceSecretsCollection(secretsCollection, passphrase);
   }
 
   /**
@@ -187,7 +192,7 @@ class FindAndUpdateResourcesLocalStorage {
       : new ResourcesCollection([]);
 
     offlineEncryptedResourcesCollection.filterOutMetadataDecrypted();
-    await this._updateOfflineOPFSStorage(offlineEncryptedResourcesCollection);
+    await this._updateOfflineOPFSStorage(offlineEncryptedResourcesCollection, passphrase);
 
     await this.decryptMetadataService.decryptAllFromForeignModels(resourcesCollection, passphrase, {
       ignoreDecryptionError: true,
@@ -250,7 +255,7 @@ class FindAndUpdateResourcesLocalStorage {
       if (canUseOffline) {
         // Delete resources and secrets store in offline if the resources have been deleted (or permissions revoked)
         await this.offlineResourcesOPFSStorage.deleteResources(remainingResourcesIds);
-        await this.offlineSecretsOPFSStorage.deleteByResourceIds(remainingResourcesIds);
+        await this.offlineSecretsOPFSStorage.deleteByResourceIds(remainingResourcesIds, passphrase);
       }
     }
 
@@ -261,7 +266,7 @@ class FindAndUpdateResourcesLocalStorage {
         : new ResourcesCollection([]);
       // Keep only resources encrypted (means these resources needs to be updated)
       offlineEncryptedResourcesCollection.filterOutMetadataDecrypted();
-      await this._updateOfflineOPFSStorage(offlineEncryptedResourcesCollection);
+      await this._updateOfflineOPFSStorage(offlineEncryptedResourcesCollection, passphrase);
     }
 
     await this.decryptMetadataService.decryptAllFromForeignModels(localStorageResourcesCollection, passphrase, {
@@ -282,13 +287,17 @@ class FindAndUpdateResourcesLocalStorage {
    *   cached snapshot. Secrets for resources that left the offline set are deleted.
    *
    * @param {ResourcesCollection} offlineEncryptedResourcesCollection Resources collection (with offline association, encrypted metadata).
+   * @param {string|null} passphrase The user passphrase, read from the session storage if null.
    * @returns {Promise<void>}
    * @private
    */
-  async _updateOfflineOPFSStorage(offlineEncryptedResourcesCollection) {
+  async _updateOfflineOPFSStorage(offlineEncryptedResourcesCollection, passphrase) {
     if (offlineEncryptedResourcesCollection.length === 0) {
       return;
     }
+
+    // Get the passphrase before the first write: a retry must find the stores untouched.
+    passphrase = passphrase || (await PassphraseStorageService.getOrFail());
 
     await this.offlineResourcesOPFSStorage.addOrReplaceResourcesCollection(offlineEncryptedResourcesCollection);
     // Get resource Ids to update the secret of the resources updated
@@ -296,7 +305,7 @@ class FindAndUpdateResourcesLocalStorage {
     const resourcesWithSecrets = await this.findResourcesServices.findAllByIdsForOffline(resourceOfflineIds);
     const secretDtos = resourcesWithSecrets.items.map((resourceEntity) => resourceEntity.secrets.items[0].toDto());
     const secretsCollection = new SecretsCollection(secretDtos, { validate: false });
-    await this.offlineSecretsOPFSStorage.addOrReplaceSecretsCollection(secretsCollection);
+    await this.offlineSecretsOPFSStorage.addOrReplaceSecretsCollection(secretsCollection, passphrase);
   }
 }
 

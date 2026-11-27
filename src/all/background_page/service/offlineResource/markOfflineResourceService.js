@@ -91,7 +91,7 @@ class MarkOfflineResourceService {
       }
     }
     await this.offlineResourcesOPFSStorage.addResource(resourceEntity);
-    await this.offlineSecretsOPFSStorage.addSecret(resourceEntity.secrets.items[0]);
+    await this.offlineSecretsOPFSStorage.addSecret(resourceEntity.secrets.items[0], passphrase);
   }
 }
 

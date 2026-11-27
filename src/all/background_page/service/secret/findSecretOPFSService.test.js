@@ -51,7 +51,7 @@ describe("FindSecretOPFSService", () => {
       resource_id: resourceId,
       data: encryptedSecretData,
     });
-    await service.offlineSecretsOPFSStorage.set(new SecretsCollection([secretDto]));
+    await service.offlineSecretsOPFSStorage.set(new SecretsCollection([secretDto]), pgpKeys.ada.passphrase);
     const resourceDto = defaultResourceDto({ id: resourceId, resource_type_id: resourceTypeId });
     await ResourceLocalStorage.set(new ResourcesCollection([resourceDto]));
 

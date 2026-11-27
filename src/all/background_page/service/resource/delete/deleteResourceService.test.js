@@ -19,6 +19,7 @@ import { defaultResourceDto } from "passbolt-styleguide/src/shared/models/entity
 import DeleteResourceService from "./deleteResourceService";
 import ResourceLocalStorage from "../../local_storage/resourceLocalStorage";
 import ProgressService from "../../progress/progressService";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 jest.mock("../../../service/progress/progressService");
 
@@ -80,6 +81,55 @@ describe("DeleteResourceService", () => {
         "Updating resources local storage",
         true,
       );
+    });
+
+    it("Should not touch the offline storages if none of the resources is offline", async () => {
+      expect.assertions(2);
+
+      const resourceDto = defaultResourceDto();
+      jest.spyOn(deleteResourceService.resourceService, "delete").mockImplementation(() => {});
+      await deleteResourceService.deleteResources([resourceDto.id]);
+
+      expect(deleteResourceService.offlineResourcesOPFSStorage.deleteResources).not.toHaveBeenCalled();
+      expect(deleteResourceService.offlineSecretsOPFSStorage.deleteByResourceIds).not.toHaveBeenCalled();
+    });
+
+    it("Should delete the offline copies with the passphrase if a resource is offline", async () => {
+      expect.assertions(4);
+
+      const resourceDto = defaultResourceDto();
+      const passphrase = "passphrase";
+      jest.spyOn(deleteResourceService.resourceService, "delete").mockImplementation(() => {});
+      jest
+        .spyOn(deleteResourceService.offlineResourcesOPFSStorage, "getOfflineResourcesByIds")
+        .mockResolvedValue([resourceDto]);
+      await deleteResourceService.deleteResources([resourceDto.id], passphrase);
+
+      expect(deleteResourceService.progressService.updateGoals).toHaveBeenCalledWith(3);
+      expect(deleteResourceService.progressService.finishStep).toHaveBeenCalledWith(
+        "Updating offline resources storage",
+        true,
+      );
+      expect(deleteResourceService.offlineResourcesOPFSStorage.deleteResources).toHaveBeenCalledWith([resourceDto.id]);
+      expect(deleteResourceService.offlineSecretsOPFSStorage.deleteByResourceIds).toHaveBeenCalledWith(
+        [resourceDto.id],
+        passphrase,
+      );
+    });
+
+    it("Should throw before deleting anything if a resource is offline and no passphrase is available", async () => {
+      expect.assertions(2);
+
+      const resourceDto = defaultResourceDto();
+      jest.spyOn(deleteResourceService.resourceService, "delete").mockImplementation(() => {});
+      jest
+        .spyOn(deleteResourceService.offlineResourcesOPFSStorage, "getOfflineResourcesByIds")
+        .mockResolvedValue([resourceDto]);
+
+      await expect(deleteResourceService.deleteResources([resourceDto.id])).rejects.toThrow(
+        UserPassphraseRequiredError,
+      );
+      expect(deleteResourceService.resourceService.delete).not.toHaveBeenCalled();
     });
   });
 });

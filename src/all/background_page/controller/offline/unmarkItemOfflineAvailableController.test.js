@@ -31,13 +31,15 @@ describe("UnmarkItemOfflineAvailableController", () => {
     it("should unmark the given item available offline onto the API through the dedicated service", async () => {
       expect.assertions(3);
       const offlineItemId = uuidv4();
+      const passphrase = "passphrase";
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => passphrase);
       jest.spyOn(controller.unmarkOfflineItemService, "delete").mockResolvedValue(null);
 
       const result = await controller.exec(offlineItemId);
 
       expect(result).toEqual(null);
       expect(controller.unmarkOfflineItemService.delete).toHaveBeenCalledTimes(1);
-      expect(controller.unmarkOfflineItemService.delete).toHaveBeenCalledWith(offlineItemId);
+      expect(controller.unmarkOfflineItemService.delete).toHaveBeenCalledWith(offlineItemId, passphrase);
     });
 
     it("should throw an error if the offline item id is not valid", async () => {
@@ -51,6 +53,7 @@ describe("UnmarkItemOfflineAvailableController", () => {
     it("should not catch errors and let them be thrown if something wrong happened", async () => {
       expect.assertions(1);
       const expectedError = new Error("Something went wrong!");
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => "passphrase");
       jest.spyOn(controller.unmarkOfflineItemService, "delete").mockRejectedValue(expectedError);
 
       await expect(controller.exec(uuidv4())).rejects.toThrow(expectedError.message);

@@ -17,6 +17,7 @@ import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
 import { v4 as uuidv4 } from "uuid";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -53,6 +54,21 @@ describe("DeleteFolderController", () => {
       await controller.exec(folderId);
 
       expect(controller.deleteFolderService.delete).toHaveBeenCalledWith(folderId, false);
+    });
+
+    it("replays the resources refresh with the passphrase if it failed for a missing passphrase", async () => {
+      expect.assertions(3);
+      const folderId = uuidv4();
+      const passphrase = "passphrase";
+      jest.spyOn(controller.deleteFolderService, "delete").mockRejectedValue(new UserPassphraseRequiredError());
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => passphrase);
+      jest.spyOn(controller.findAndUpdateResourcesLocalStorage, "findAndUpdateAll").mockResolvedValue();
+
+      const result = await controller.exec(folderId, true);
+
+      expect(controller.deleteFolderService.delete).toHaveBeenCalledTimes(1);
+      expect(controller.findAndUpdateResourcesLocalStorage.findAndUpdateAll).toHaveBeenCalledWith({}, passphrase);
+      expect(result).toEqual(folderId);
     });
   });
 

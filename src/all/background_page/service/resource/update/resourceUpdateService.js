@@ -121,7 +121,7 @@ class ResourceUpdateService {
     }
 
     // Update resource
-    return await this.update(resourceEntity, resourceTypeEntity, metadataDecrypted);
+    return await this.update(resourceEntity, resourceTypeEntity, metadataDecrypted, passphrase);
   }
 
   /**
@@ -148,10 +148,11 @@ class ResourceUpdateService {
    * @param {ResourceEntity} resourceEntity
    * @param {ResourceTypeEntity} resourceTypeEntity The resource type
    * @param {ResourceMetadataEntity} metadataDecrypted The metadata decrypted
+   * @param {string} passphrase The user passphrase
    * @returns {Promise<ResourceEntity>}
    * @private
    */
-  async update(resourceEntity, resourceTypeEntity, metadataDecrypted) {
+  async update(resourceEntity, resourceTypeEntity, metadataDecrypted, passphrase) {
     // Post data & wrap up
     await this.progressService.finishStep(i18n.t("Saving resource"), true);
     const data = resourceTypeEntity.isV5()
@@ -168,7 +169,7 @@ class ResourceUpdateService {
     // resources whose metadata is still encrypted.
     if (resourceEntity.hasOfflineAccess()) {
       updatedResourceEntity.offline = resourceEntity.offline;
-      await this.updateOfflineStorage(updatedResourceEntity, Boolean(data.secrets));
+      await this.updateOfflineStorage(updatedResourceEntity, Boolean(data.secrets), passphrase);
     }
 
     // If resource v5, metadata will be returned encrypted, replace it with the original decrypted copy.
@@ -190,10 +191,11 @@ class ResourceUpdateService {
    *
    * @param {ResourceEntity} updatedResourceEntity The resource built from the update API response.
    * @param {boolean} secretUpdated Whether the secret was re-encrypted by this update.
+   * @param {string} passphrase The user passphrase
    * @returns {Promise<void>}
    * @private
    */
-  async updateOfflineStorage(updatedResourceEntity, secretUpdated) {
+  async updateOfflineStorage(updatedResourceEntity, secretUpdated, passphrase) {
     // OPFS only caches v5 resources (encrypted metadata). A v4 resource is normalized to a decrypted
     // metadata shape the OPFS store rejects, so skip it even if it is tagged offline.
     if (updatedResourceEntity.isMetadataDecrypted()) {
@@ -205,7 +207,7 @@ class ResourceUpdateService {
     if (!secretUpdated || !secretEntity) {
       return;
     }
-    await this.offlineSecretsOPFSStorage.updateSecret(secretEntity);
+    await this.offlineSecretsOPFSStorage.updateSecret(secretEntity, passphrase);
   }
 
   /**

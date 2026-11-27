@@ -11,19 +11,19 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import { defaultPasskeyRequestDto } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
+import { defaultPasskeyRequestDto } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 
 /**
- * The window message event the bridge receives when the hook posts a request.
- * @param {MessagePort} hookPort The port the hook transferred with the request.
+ * The window message event the bridge receives when the patch posts a request.
+ * @param {MessagePort} patchPort The port the patch transferred with the request.
  * @param {object} data Fields to override.
  * @returns {object}
  */
-export const defaultHookMessageEvent = (hookPort, data = {}) => ({
+export const defaultPatchMessageEvent = (patchPort, data = {}) => ({
   isTrusted: true,
   source: window,
   origin: "https://localhost",
   data: defaultPasskeyRequestDto(),
-  ports: [hookPort],
+  ports: [patchPort],
   ...data,
 });

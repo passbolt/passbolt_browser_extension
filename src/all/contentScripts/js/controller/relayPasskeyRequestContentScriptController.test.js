@@ -20,17 +20,17 @@ import {
   PASSKEY_STEP_ASIDE_ANSWER,
 } from "../../../common/passkey/passkeyBridgeProtocol";
 import { defaultPasskeyRequestDto } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
-import { defaultHookMessageEvent } from "./relayPasskeyRequestContentScriptController.test.data";
+import { defaultPatchMessageEvent } from "../service/passkey/passkeyBridgeChannelContentScriptService.test.data";
 import { requestsLongerInJsonThanTheirValues } from "../service/passkey/passkeyRequestSerializer.test.data";
 
 describe("RelayPasskeyRequestContentScriptController", () => {
-  let channels, hookPort;
+  let channels, patchPort;
 
   /**
-   * A new port the hook could transfer with a request. Its messages are spied on.
+   * A new port the patch could transfer with a request. Its messages are spied on.
    * @returns {MessagePort}
    */
-  const newHookPort = () => {
+  const newPatchPort = () => {
     const channel = new MessageChannel();
     channels.push(channel);
     jest.spyOn(channel.port1, "postMessage");
@@ -40,7 +40,7 @@ describe("RelayPasskeyRequestContentScriptController", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     channels = [];
-    hookPort = newHookPort();
+    patchPort = newPatchPort();
     jest.spyOn(PasskeyBridgeContentScriptService, "relay").mockImplementation(async () => PASSKEY_STEP_ASIDE_ANSWER);
     window.location.origin = "https://localhost";
   });
@@ -112,31 +112,31 @@ describe("RelayPasskeyRequestContentScriptController", () => {
 
   describe("RelayPasskeyRequestContentScriptController::_exec", () => {
     /**
-     * Make the controller handle a window message posted by the hook.
-     * @param {MessagePort} port The port the hook transferred.
+     * Make the controller handle a window message posted by the patch.
+     * @param {MessagePort} port The port the patch transferred.
      * @param {object} data Fields of the event to override.
      * @returns {Promise<void>}
      */
-    const postAsTheHook = (port = hookPort, data = {}) =>
-      new RelayPasskeyRequestContentScriptController()._exec(defaultHookMessageEvent(port, data));
+    const postAsThePatch = (port = patchPort, data = {}) =>
+      new RelayPasskeyRequestContentScriptController()._exec(defaultPatchMessageEvent(port, data));
 
-    it("should tell the hook it received the request, then give it the answer", async () => {
+    it("should tell the patch it received the request, then give it the answer", async () => {
       expect.assertions(1);
-      await postAsTheHook();
-      expect(hookPort.postMessage.mock.calls).toStrictEqual([
+      await postAsThePatch();
+      expect(patchPort.postMessage.mock.calls).toStrictEqual([
         [{ success: true, result: { action: "received" } }],
         [{ success: true, result: { action: "step-aside" } }],
       ]);
     });
 
-    it("should tell the hook when passbolt shows the request to the user, before the answer", async () => {
+    it("should tell the patch when passbolt shows the request to the user, before the answer", async () => {
       expect.assertions(1);
       PasskeyBridgeContentScriptService.relay.mockImplementation(async (_, __, onTaken) => {
         onTaken();
         return PASSKEY_STEP_ASIDE_ANSWER;
       });
-      await postAsTheHook();
-      expect(hookPort.postMessage.mock.calls).toStrictEqual([
+      await postAsThePatch();
+      expect(patchPort.postMessage.mock.calls).toStrictEqual([
         [PASSKEY_RECEIVED_ANSWER],
         [{ success: true, result: { action: "taken" } }],
         [PASSKEY_STEP_ASIDE_ANSWER],
@@ -145,46 +145,36 @@ describe("RelayPasskeyRequestContentScriptController", () => {
 
     it("should step aside when the request cannot be relayed", async () => {
       expect.assertions(1);
-      await postAsTheHook(hookPort, { data: defaultPasskeyRequestDto({ version: 2 }) });
-      expect(hookPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER], [PASSKEY_STEP_ASIDE_ANSWER]]);
+      await postAsThePatch(patchPort, { data: defaultPasskeyRequestDto({ version: 2 }) });
+      expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER], [PASSKEY_STEP_ASIDE_ANSWER]]);
     });
 
-    it("should not answer the hook when it cancelled the request", async () => {
+    it("should not answer the patch when it cancelled the request", async () => {
       expect.assertions(1);
       PasskeyBridgeContentScriptService.relay.mockImplementation(async () => null);
-      await postAsTheHook();
-      expect(hookPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER]]);
+      await postAsThePatch();
+      expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER]]);
     });
 
-    it("should abort the relay when the hook cancels the request", async () => {
+    it("should abort the relay when the patch cancels the request", async () => {
       expect.assertions(2);
       let signal;
       PasskeyBridgeContentScriptService.relay.mockImplementation(async (_, relaySignal) => {
         signal = relaySignal;
         return null;
       });
-      await postAsTheHook();
-      hookPort.onmessage({ data: { type: "something-else" } });
+      await postAsThePatch();
+      patchPort.onmessage({ data: { type: "something-else" } });
       expect(signal.aborted).toBe(false);
-      hookPort.onmessage({ data: { type: PASSKEY_CANCEL_TYPE } });
+      patchPort.onmessage({ data: { type: PASSKEY_CANCEL_TYPE } });
       expect(signal.aborted).toBe(true);
     });
 
-    it.each([
-      ["that are not passkey requests", () => ({ data: { type: "something-else" } })],
-      ["dispatched by a script of the page", () => ({ isTrusted: false })],
-      ["posted from an opaque origin while the page has its URL origin", () => ({ origin: "null" })],
-      ["posted by another window", () => ({ source: {} })],
-      ["posted from another origin", () => ({ origin: "https://attacker.example" })],
-      ["without data", () => ({ data: null })],
-      ["without a port", () => ({ ports: [] })],
-      ["with two ports", () => ({ ports: [hookPort, newHookPort()] })],
-      ["with a port that is not a MessagePort", () => ({ ports: [{ postMessage: jest.fn() }] })],
-    ])("should ignore window messages %s", async (_, override) => {
+    it("should ignore window messages that are not requests of the patch", async () => {
       expect.assertions(2);
-      await postAsTheHook(hookPort, override());
+      await postAsThePatch(patchPort, { isTrusted: false });
       expect(PasskeyBridgeContentScriptService.relay).not.toHaveBeenCalled();
-      expect(hookPort.postMessage).not.toHaveBeenCalled();
+      expect(patchPort.postMessage).not.toHaveBeenCalled();
     });
   });
 });

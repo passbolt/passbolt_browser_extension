@@ -18,7 +18,7 @@ import {
   PASSKEY_STEP_ASIDE_ANSWER,
   PASSKEY_TAKEN_ANSWER,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
-import { defaultHookMessageEvent } from "../../controller/relayPasskeyRequestContentScriptController.test.data";
+import { defaultPatchMessageEvent } from "./passkeyBridgeChannelContentScriptService.test.data";
 
 describe("PasskeyBridgeChannelContentScriptService", () => {
   let channels, patchPort;
@@ -52,7 +52,7 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
   describe("::open", () => {
     it("should open the channel of a request of the patch and tell the patch it received it", () => {
       expect.assertions(2);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultHookMessageEvent(patchPort));
+      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
       expect(channel.port).toBe(patchPort);
       expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER]]);
     });
@@ -69,7 +69,7 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
       ["with a port that is not a MessagePort", () => ({ ports: [{ postMessage: jest.fn() }] })],
     ])("should not open a channel for window messages %s, nor answer them", (_, override) => {
       expect.assertions(2);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultHookMessageEvent(patchPort, override()));
+      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort, override()));
       expect(channel).toBeNull();
       expect(patchPort.postMessage).not.toHaveBeenCalled();
     });
@@ -78,7 +78,7 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
   describe("::signal", () => {
     it("should be aborted when the patch cancels the request, and only then", () => {
       expect.assertions(2);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultHookMessageEvent(patchPort));
+      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
       patchPort.onmessage({ data: { type: "something-else" } });
       expect(channel.signal.aborted).toBe(false);
       patchPort.onmessage({ data: { type: PASSKEY_CANCEL_TYPE } });
@@ -89,7 +89,7 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
   describe("::notifyTaken, ::postAnswer and ::stepAside", () => {
     it("should tell the patch that passbolt took the request, then give it the answer", () => {
       expect.assertions(1);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultHookMessageEvent(patchPort));
+      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
       const answer = { success: true, result: { action: "answer", credential: { id: "AAEC" } } };
       channel.notifyTaken();
       channel.postAnswer(answer);
@@ -102,7 +102,7 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
 
     it("should tell the patch to let the browser handle the request", () => {
       expect.assertions(1);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultHookMessageEvent(patchPort));
+      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
       channel.stepAside();
       expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER], [PASSKEY_STEP_ASIDE_ANSWER]]);
     });

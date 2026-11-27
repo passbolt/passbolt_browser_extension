@@ -58,81 +58,153 @@ class PasskeyPageChannelService {
    *   ends (epoch ms, null before the bridge received the request or without a limit). Rejects with the abort reason
    *   when the signal aborts.
    */
-  request(request, { signal, answerTimeout = null } = {}) {
-    return new Promise((resolve, reject) => {
-      if (signal?.aborted) {
-        reject(signal.reason);
+  async request(request, { signal, answerTimeout = null } = {}) {
+    if (signal?.aborted) {
+      throw signal.reason;
+    }
+
+    const channel = new MessageChannel();
+    const { promise, resolve, reject } = Promise.withResolvers();
+    const pendingRequest = {
+      port: channel.port1,
+      answerTimeout,
+      resolve,
+      timer: null,
+      taken: false,
+      answerDeadline: null,
+    };
+    // Aborting it removes the abort listener, which cannot throw even when the signal is not an AbortSignal.
+    const listening = new AbortController();
+    const onAbort = () => {
+      this.cancel(pendingRequest);
+      reject(signal.reason);
+    };
+
+    pendingRequest.port.onmessage = (event) => this.handleMessage(pendingRequest, event.data);
+    this.waitForAck(pendingRequest, ACK_WAIT_SLICES);
+
+    try {
+      signal?.addEventListener("abort", onAbort, { signal: listening.signal });
+      const message = PasskeyPageChannelService.toRequestMessage(request);
+      window.postMessage(message, window.location.origin, [channel.port2]);
+    } catch {
+      // The request cannot be cloned (DataCloneError), or the signal is not an AbortSignal: the browser decides.
+      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
+    }
+
+    try {
+      return await promise;
+    } finally {
+      clearTimeout(pendingRequest.timer);
+      pendingRequest.port.close();
+      listening.abort();
+    }
+  }
+
+  /**
+   * Handle a message of the bridge: it received the request, passbolt showed it to the user, or the final answer.
+   * @param {object} pendingRequest The request waiting for its answer.
+   * @param {{success: boolean, result: object}} answer The message.
+   * @private
+   */
+  handleMessage(pendingRequest, answer) {
+    const action = answer?.result?.action;
+    if (action === PASSKEY_ACTION.RECEIVED) {
+      this.waitForAnswer(pendingRequest);
+      return;
+    }
+
+    if (action === PASSKEY_ACTION.TAKEN) {
+      pendingRequest.taken = true;
+      return;
+    }
+
+    if (answer?.success === false) {
+      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.FAILED, { errorName: answer.result?.name ?? null });
+      return;
+    }
+
+    if (action === PASSKEY_ACTION.ANSWER) {
+      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED, { credential: answer.result.credential });
+      return;
+    }
+
+    this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
+  }
+
+  /**
+   * Wait for the bridge to say it received the request, one slice at a time; cancel the request and step aside when
+   * the last slice ends first.
+   * @param {object} pendingRequest The request waiting for its acknowledgement.
+   * @param {number} slicesLeft The slices left to wait.
+   * @private
+   */
+  waitForAck(pendingRequest, slicesLeft) {
+    pendingRequest.timer = setTimeout(() => {
+      if (slicesLeft > 1) {
+        this.waitForAck(pendingRequest, slicesLeft - 1);
         return;
       }
-      const channel = new MessageChannel();
-      const port = channel.port1;
-      // Aborting it removes the abort listener, which cannot throw even when the signal is not an AbortSignal.
-      const listening = new AbortController();
-      let timer = null;
-      let taken = false;
-      let answerDeadline = null;
 
-      const finish = (settle) => {
-        clearTimeout(timer);
-        port.close();
-        listening.abort();
-        settle();
-      };
-      const end = (outcome, fields = {}) =>
-        resolve({ outcome, credential: null, errorName: null, taken, answerDeadline, ...fields });
-      const stepAside = () => end(PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
-      // Tells the bridge to drop the request, so the background stops working on it.
-      const cancel = (settle) => {
-        port.postMessage({ type: PASSKEY_CANCEL_TYPE });
-        finish(settle);
-      };
-      const onAbort = () => cancel(() => reject(signal.reason));
-      const onAnswerTimeout = () => cancel(() => end(PASSKEY_PAGE_REQUEST_OUTCOME.TIMED_OUT));
-      const waitForAck = (slicesLeft) => {
-        timer = setTimeout(() => (slicesLeft > 1 ? waitForAck(slicesLeft - 1) : cancel(stepAside)), ACK_WAIT_SLICE_MS);
-      };
+      this.cancel(pendingRequest);
+      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
+    }, ACK_WAIT_SLICE_MS);
+  }
 
-      port.onmessage = (event) => {
-        const answer = event.data;
-        const action = answer?.result?.action;
-        if (action === PASSKEY_ACTION.RECEIVED) {
-          clearTimeout(timer);
-          if (answerTimeout !== null) {
-            answerDeadline = Date.now() + answerTimeout;
-            timer = setTimeout(onAnswerTimeout, answerTimeout);
-          }
-          return;
-        }
-        if (action === PASSKEY_ACTION.TAKEN) {
-          taken = true;
-          return;
-        }
-        if (answer?.success === false) {
-          finish(() => end(PASSKEY_PAGE_REQUEST_OUTCOME.FAILED, { errorName: answer.result?.name ?? null }));
-          return;
-        }
-        if (action === PASSKEY_ACTION.ANSWER) {
-          finish(() => end(PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED, { credential: answer.result.credential }));
-          return;
-        }
-        finish(stepAside);
-      };
-      waitForAck(ACK_WAIT_SLICES);
-      try {
-        signal?.addEventListener("abort", onAbort, { signal: listening.signal });
-        const message = {
-          type: PASSKEY_REQUEST_TYPE,
-          version: PASSKEY_PROTOCOL_VERSION,
-          requestType: request.requestType,
-          mediation: request.mediation,
-          publicKey: request.publicKey,
-        };
-        window.postMessage(message, window.location.origin, [channel.port2]);
-      } catch {
-        // The request cannot be cloned (DataCloneError), or the signal is not an AbortSignal: the browser decides.
-        finish(stepAside);
-      }
-    });
+  /**
+   * Once the bridge received the request, wait for its final answer until the answer timeout, if any; then cancel the
+   * request and end it as timed out.
+   * @param {object} pendingRequest The request the bridge received.
+   * @private
+   */
+  waitForAnswer(pendingRequest) {
+    clearTimeout(pendingRequest.timer);
+    if (pendingRequest.answerTimeout === null) {
+      return;
+    }
+
+    pendingRequest.answerDeadline = Date.now() + pendingRequest.answerTimeout;
+    pendingRequest.timer = setTimeout(() => {
+      this.cancel(pendingRequest);
+      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.TIMED_OUT);
+    }, pendingRequest.answerTimeout);
+  }
+
+  /**
+   * Tell the bridge to drop the request, so the background stops working on it.
+   * @param {object} pendingRequest The request to cancel.
+   * @private
+   */
+  cancel(pendingRequest) {
+    pendingRequest.port.postMessage({ type: PASSKEY_CANCEL_TYPE });
+  }
+
+  /**
+   * End the request with its outcome.
+   * @param {object} pendingRequest The request to end.
+   * @param {string} outcome How it ended (see PASSKEY_PAGE_REQUEST_OUTCOME).
+   * @param {{credential: (object|undefined), errorName: (string|null|undefined)}} [fields] What passbolt answered.
+   * @private
+   */
+  end(pendingRequest, outcome, fields = {}) {
+    const { taken, answerDeadline } = pendingRequest;
+    pendingRequest.resolve({ outcome, credential: null, errorName: null, taken, answerDeadline, ...fields });
+  }
+
+  /**
+   * The window message carrying the request to the bridge: only the fields of a passkey request.
+   * @param {{requestType: string, mediation: (string|undefined), publicKey: object}} request The request of the page.
+   * @returns {object}
+   * @private
+   */
+  static toRequestMessage(request) {
+    return {
+      type: PASSKEY_REQUEST_TYPE,
+      version: PASSKEY_PROTOCOL_VERSION,
+      requestType: request.requestType,
+      mediation: request.mediation,
+      publicKey: request.publicKey,
+    };
   }
 }
 

@@ -31,17 +31,27 @@ class PasskeyBridgeChannelContentScriptService {
    */
   constructor(port) {
     this.port = port;
-    const cancelled = new AbortController();
-    /**
-     * Aborted when the patch cancels the request.
-     * @type {AbortSignal}
-     */
-    this.signal = cancelled.signal;
-    this.port.onmessage = (event) => {
-      if (event.data?.type === PASSKEY_CANCEL_TYPE) {
-        cancelled.abort();
-      }
-    };
+    this.cancelled = new AbortController();
+    this.port.onmessage = (event) => this.handleMessage(event.data);
+  }
+
+  /**
+   * Aborted when the patch cancels the request.
+   * @returns {AbortSignal}
+   */
+  get signal() {
+    return this.cancelled.signal;
+  }
+
+  /**
+   * Handle a message of the patch: it only ever cancels the request.
+   * @param {{type: string}} message The message.
+   * @private
+   */
+  handleMessage(message) {
+    if (message?.type === PASSKEY_CANCEL_TYPE) {
+      this.cancelled.abort();
+    }
   }
 
   /**

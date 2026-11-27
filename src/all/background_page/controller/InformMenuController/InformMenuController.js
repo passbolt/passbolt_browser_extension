@@ -81,6 +81,7 @@ class InformMenuController {
       const heldPasskeyRequest = PendingPasskeyRequestService.findHeldForField(
         this.worker.tab.id,
         callToActionInput.type,
+        callToActionInput.isPasskeyField === true,
       );
 
       const configuration = {

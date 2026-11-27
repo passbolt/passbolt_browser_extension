@@ -56,12 +56,17 @@ class InformCallToActionController {
    * Whenever one intends to know the count of suggested resources
    * @param {string} requestId The identifier of the request
    * @param {"username"|"password"|"otp"} fieldType The type of field requesting the count
+   * @param {boolean} [isPasskeyField=false] Whether the autocomplete of the field asks for a passkey
    */
-  async getSuggestedResourcesCount(requestId, fieldType) {
+  async getSuggestedResourcesCount(requestId, fieldType, isPasskeyField = false) {
     try {
       const getOrFindResourcesService = await this._getOrFindResourcesService();
       const suggestedResources = await getOrFindResourcesService.getOrFindSuggested(this.worker.tab.url, fieldType);
-      const heldPasskeyRequest = PendingPasskeyRequestService.findHeldForField(this.worker.tab.id, fieldType);
+      const heldPasskeyRequest = PendingPasskeyRequestService.findHeldForField(
+        this.worker.tab.id,
+        fieldType,
+        isPasskeyField,
+      );
       const suggestedPasskeysCount = heldPasskeyRequest?.pendingRequest.passkeys.length ?? 0;
       this.worker.port.emit(requestId, "SUCCESS", suggestedResources.length + suggestedPasskeysCount);
     } catch (error) {

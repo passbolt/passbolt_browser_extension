@@ -188,7 +188,7 @@ describe("InformMenuController", () => {
 
       await controller.getInitialConfiguration(requestId);
 
-      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "username");
+      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "username", false);
       expect(port.emit).toHaveBeenCalledWith(
         requestId,
         "SUCCESS",
@@ -197,6 +197,40 @@ describe("InformMenuController", () => {
           suggestedPasskeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
         }),
       );
+    });
+
+    it("Should offer the passkeys of the conditional request the page holds on a password field asking for a passkey", async () => {
+      expect.assertions(2);
+      const passkey = resourcePasskeyDto();
+      jest
+        .spyOn(webIntegrationPort, "request")
+        .mockResolvedValue({ type: "password", value: "", isPasskeyField: true });
+      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValueOnce({
+        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+        pendingRequest: { passkeys: new ResourcesCollection([passkey]) },
+      });
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "password", true);
+      expect(port.emit).toHaveBeenCalledWith(
+        requestId,
+        "SUCCESS",
+        expect.objectContaining({
+          inputType: "password",
+          passkeyRequestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+          suggestedPasskeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+        }),
+      );
+    });
+
+    it("Should ask for the passkeys of a password field as not asking for a passkey when the web integration does not say", async () => {
+      expect.assertions(1);
+      jest.spyOn(PendingPasskeyRequestService, "findHeldForField");
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "password", false);
     });
 
     it("Should catch and emit ERROR when WorkerService throws an error", async () => {

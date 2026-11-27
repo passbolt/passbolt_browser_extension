@@ -292,6 +292,20 @@ describe("PendingPasskeyRequestService", () => {
       expect(PendingPasskeyRequestService.findHeldForField(42, "password")).toBeNull();
       expect(PendingPasskeyRequestService.findHeldForField(42, "otp")).toBeNull();
     });
+
+    it("should find the conditional request held for the tab on any field whose autocomplete asks for a passkey", async () => {
+      expect.assertions(4);
+      const conditionalRequest = { requestType: "get", preparedRequest, passkeys: [] };
+      expect(PendingPasskeyRequestService.findHeldForField(42, "password", true)).toBeNull();
+      PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
+      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
+        await Promise.resolve();
+      }
+      const heldRequest = { requestId: expect.any(String), pendingRequest: conditionalRequest };
+      expect(PendingPasskeyRequestService.findHeldForField(42, "password", true)).toStrictEqual(heldRequest);
+      expect(PendingPasskeyRequestService.findHeldForField(42, "otp", true)).toStrictEqual(heldRequest);
+      expect(PendingPasskeyRequestService.findHeldForField(42, "password", false)).toBeNull();
+    });
   });
 
   describe("::getPasskeyChoices", () => {

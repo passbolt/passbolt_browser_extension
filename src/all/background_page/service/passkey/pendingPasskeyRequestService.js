@@ -101,14 +101,15 @@ class PendingPasskeyRequestService {
   }
 
   /**
-   * Find the conditional request whose passkeys an in-form field offers: on a username field, the request held for the
-   * top document of the tab.
+   * Find the conditional request whose passkeys an in-form field offers: on a username field, or on a field whose
+   * autocomplete asks for a passkey, the request held for the top document of the tab.
    * @param {number} tabId The tab id.
    * @param {string} fieldType The type of the in-form field: "username", "password" or "otp".
+   * @param {boolean} [isPasskeyField=false] Whether the autocomplete of the field holds the `webauthn` token.
    * @returns {{requestId: string, pendingRequest: object}|null}
    */
-  static findHeldForField(tabId, fieldType) {
-    if (fieldType !== "username") {
+  static findHeldForField(tabId, fieldType, isPasskeyField = false) {
+    if (fieldType !== "username" && !isPasskeyField) {
       return null;
     }
     return PendingPasskeyRequestService.findHeldInTab(tabId)[0] ?? null;

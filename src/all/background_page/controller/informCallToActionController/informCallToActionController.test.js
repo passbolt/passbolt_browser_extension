@@ -93,7 +93,20 @@ describe("InformCallToActionController", () => {
 
       await controller.getSuggestedResourcesCount(requestId, "username");
 
-      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "username");
+      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "username", false);
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length + 2);
+    });
+
+    it("Should count the passkeys of the conditional request the page holds on a password field asking for a passkey", async () => {
+      expect.assertions(2);
+      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValueOnce({
+        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+        pendingRequest: { passkeys: new ResourcesCollection([resourcePasskeyDto(), resourcePasskeyDto()]) },
+      });
+
+      await controller.getSuggestedResourcesCount(requestId, "password", true);
+
+      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "password", true);
       expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length + 2);
     });
 

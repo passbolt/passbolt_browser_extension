@@ -68,6 +68,18 @@ class UpdateAccountService {
   }
 
   /**
+   * Update the private key of the active account after passphrase changed.
+   * @param {string} userPrivateArmoredKey The user private key
+   * @param {string} passphrase The new passphrase
+   * @returns {Promise<void>}
+   */
+  async updatePrivateKey(userPrivateArmoredKey, passphrase) {
+    await this.updateActiveAccount((accountEntity) => {
+      accountEntity.userPrivateArmoredKey = userPrivateArmoredKey;
+    }, passphrase);
+  }
+
+  /**
    * Get the active account, apply the update and store it signed.
    * @param {function(AccountEntity)} update The function updating the account entity
    * @param {string} passphrase The passphrase

@@ -26,6 +26,22 @@ import {
   storeActiveAccount,
   writeStoredAccounts,
 } from "../local_storage/accountLocalStorage.test.data";
+import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
+import EncryptPrivateKeyService from "../crypto/encryptPrivateKeyService";
+
+const NEW_PASSPHRASE = "ada new passphrase";
+
+/**
+ * Re-encrypt ada's private key with a new passphrase, as a passphrase change does.
+ * @returns {Promise<string>} The armored private key encrypted with NEW_PASSPHRASE
+ */
+const rotateAdaPrivateKeyPassphrase = async () => {
+  const decryptedPrivateKey = await DecryptPrivateKeyService.decryptArmoredKey(
+    pgpKeys.ada.private,
+    pgpKeys.ada.passphrase,
+  );
+  return (await EncryptPrivateKeyService.encrypt(decryptedPrivateKey, NEW_PASSPHRASE)).armor();
+};
 
 beforeEach(async () => {
   await browser.storage.local.clear();
@@ -129,6 +145,68 @@ describe("UpdateAccountService", () => {
         expect.objectContaining({ message: expect.stringContaining("Signed digest did not match") }),
       );
       expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(tamperedAccountDto);
+    });
+  });
+
+  describe("::updatePrivateKey", () => {
+    it("Should store the private key encrypted with the new passphrase and sign the account with it", async () => {
+      expect.assertions(4);
+      // data
+      await storeActiveAccount(new AccountEntity(defaultAccountDto()));
+      const newPrivateArmoredKey = await rotateAdaPrivateKeyPassphrase();
+      const service = new UpdateAccountService();
+      // execution
+      await service.updatePrivateKey(newPrivateArmoredKey, NEW_PASSPHRASE);
+      // expectations
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto.user_private_armored_key).toStrictEqual(newPrivateArmoredKey);
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+      await expect(AccountLocalStorage.getAndVerifyActiveAccount()).resolves.toStrictEqual(storedAccountDto);
+      // The stored key is the one the new passphrase decrypts, as the sign-in requires.
+      await expect(
+        DecryptPrivateKeyService.decryptArmoredKey(storedAccountDto.user_private_armored_key, NEW_PASSPHRASE),
+      ).resolves.toBeDefined();
+    });
+
+    it("Should throw and not update the local storage if the passphrase does not decrypt the new private key", async () => {
+      expect.assertions(2);
+      // data
+      const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
+      const newPrivateArmoredKey = await rotateAdaPrivateKeyPassphrase();
+      const service = new UpdateAccountService();
+      // execution
+      await expect(service.updatePrivateKey(newPrivateArmoredKey, pgpKeys.ada.passphrase)).rejects.toThrow(
+        InvalidMasterPasswordError,
+      );
+      // expectations
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
+    });
+
+    it("Should throw and not re-sign the account if its signature does not verify it", async () => {
+      expect.assertions(2);
+      // data
+      const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
+      const tamperedAccountDto = { ...storedAccountDto, server_public_armored_key: pgpKeys.admin.public };
+      await writeStoredAccounts([tamperedAccountDto]);
+      const service = new UpdateAccountService();
+      // execution
+      await expect(service.updatePrivateKey(await rotateAdaPrivateKeyPassphrase(), NEW_PASSPHRASE)).rejects.toThrow(
+        "Signed digest did not match",
+      );
+      // expectations
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(tamperedAccountDto);
+    });
+
+    it("Should log an error and not throw if no active account is stored", async () => {
+      expect.assertions(2);
+      // data
+      jest.spyOn(console, "error").mockImplementation(jest.fn());
+      const service = new UpdateAccountService();
+      // execution
+      await service.updatePrivateKey(await rotateAdaPrivateKeyPassphrase(), NEW_PASSPHRASE);
+      // expectations
+      expect(console.error).toHaveBeenCalledWith(new Error("No active account is stored"));
+      expect(await AccountLocalStorage.get()).toStrictEqual([]);
     });
   });
 

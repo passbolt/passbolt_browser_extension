@@ -36,6 +36,9 @@ import SsoKitServerPartEntity from "../../model/entity/sso/ssoKitServerPartEntit
 import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
 import InvalidMasterPasswordError from "../../error/invalidMasterPasswordError";
 import { generateSsoKitServerData } from "../../model/entity/sso/ssoKitServerPart.test.data";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
+import Keyring from "../../model/keyring";
+import { storeActiveAccount, writeStoredAccounts } from "../../service/local_storage/accountLocalStorage.test.data";
 
 const mockedSaveFile = jest.spyOn(FileService, "saveFile");
 
@@ -85,6 +88,58 @@ describe("UpdatePrivateKeyController", () => {
       const oldPassphrase = pgpKeys.ada.passphrase;
       const newPassphrase = "newPassphrase";
       await controller.exec(oldPassphrase, newPassphrase);
+    });
+
+    it("Should store the private key encrypted with the new passphrase in the account local storage, signed with it.", async () => {
+      expect.assertions(3);
+      await MockExtension.withConfiguredAccount();
+      await storeActiveAccount(account);
+      mockOrganisationSettingCall();
+      mockedSaveFile.mockImplementation(async () => {});
+      const newPassphrase = "newPassphrase";
+      const controller = new UpdatePrivateKeyController(
+        { tab: { id: uuidv4() } },
+        null,
+        defaultApiClientOptions(),
+        account,
+      );
+
+      await controller.exec(pgpKeys.ada.passphrase, newPassphrase);
+
+      // The signature verifies, and the stored key is the one the new passphrase decrypts, as the sign-in requires.
+      const storedAccountDto = await AccountLocalStorage.getAndVerifyActiveAccount();
+      await expect(
+        DecryptPrivateKeyService.decryptArmoredKey(storedAccountDto.user_private_armored_key, newPassphrase),
+      ).resolves.toBeDefined();
+      await expect(
+        DecryptPrivateKeyService.decryptArmoredKey(storedAccountDto.user_private_armored_key, pgpKeys.ada.passphrase),
+      ).rejects.toThrow(InvalidMasterPasswordError);
+      expect(storedAccountDto.user_private_armored_key).toStrictEqual(new Keyring().findPrivate().armoredKey);
+    });
+
+    it("Should leave the passphrase unchanged if the account local storage cannot be updated.", async () => {
+      expect.assertions(3);
+      await MockExtension.withConfiguredAccount();
+      const storedAccountDto = await storeActiveAccount(account);
+      await writeStoredAccounts([{ ...storedAccountDto, server_public_armored_key: pgpKeys.admin.public }]);
+      mockOrganisationSettingCall();
+      mockedSaveFile.mockImplementation(async () => {});
+      const controller = new UpdatePrivateKeyController(
+        { tab: { id: uuidv4() } },
+        null,
+        defaultApiClientOptions(),
+        account,
+      );
+
+      await expect(controller.exec(pgpKeys.ada.passphrase, "newPassphrase")).rejects.toThrow(
+        "Signed digest did not match",
+      );
+
+      // The keyring still holds the key of the old passphrase and no recovery kit was downloaded.
+      await expect(
+        DecryptPrivateKeyService.decryptArmoredKey(new Keyring().findPrivate().armoredKey, pgpKeys.ada.passphrase),
+      ).resolves.toBeDefined();
+      expect(mockedSaveFile).not.toHaveBeenCalled();
     });
 
     it("Should throw an error if no passphrase is provided.", async () => {

@@ -37,8 +37,10 @@ else passkey request passbolt may serve
                 Ctrl->>+Policy: prepare(origin, request)
                 Note over Policy: not the instance origin, options entity + WebauthnClientService.prepareCreate/prepareGet,<br/>rpId not the instance host, signed in, v5-passkey enabled
                 Policy-->>-Ctrl: {options, rpId, clientDataJson} or throws (step aside)
-                alt conditional get request, or get without a passkey the site accepts
+                alt get without a passkey the site accepts
                     Ctrl-->>BridgeSvc: {success, result: {action: "step-aside"}}, then disconnect
+                else conditional get with a passkey the site accepts: held, see the last diagram
+                    Ctrl-->>BridgeSvc: the answer once the user picks a passkey, or step-aside when the page ends it, then disconnect
                 else create or other get request: see the diagrams below
                     Ctrl-->>-BridgeSvc: the user's answer, then disconnect
                 end
@@ -129,5 +131,54 @@ else
         Auth-->>-QA: SUCCESS (window closes) or ERROR (error message)
         Pending-->>-Ctrl: the settled answer
     end
+end
+```
+
+Sign-in, once the policy prepared a get request whose mediation is conditional:
+
+```mermaid
+%%{init: {'theme':'neutral'}}%%
+sequenceDiagram
+
+participant Hook as PasskeyPagePatchService (MAIN world)
+participant BridgeSvc as PasskeyBridgeContentScriptService
+participant Ctrl as PasskeyRequestController
+participant Lookup as GetOrFindPasskeysService
+participant Pending as PendingPasskeyRequestService
+participant CTA as In-form call-to-action (InformCallToActionController)
+participant Menu as In-form menu (InformMenuController)
+participant QA as QuickAccess HomePage or UsePasskeyOnThisPage
+participant Auth as AuthenticateWithPasskeyController
+
+Note over Hook: getConditionally: the browser's own conditional get runs alongside, the first answer aborts the other
+Ctrl->>Lookup: getOrFindByRpId(rpId, allowCredentialIds)
+alt no passkey, or resources not cached and no passphrase remembered
+    Ctrl-->>BridgeSvc: {success, result: {action: "step-aside"}}
+else
+    Ctrl->>+Pending: hold(bridgePort, {requestType: "get", preparedRequest, passkeys})
+    Note over Pending: stores the request under a new requestId, held: no window opened, no "taken" sent
+    Note over BridgeSvc: pings the port every 25 s while the page is visible, sends the request again<br/>on a new port when the service worker stopped
+    Pending->>CTA: passbolt.passkey.conditional-request-changed (to the call-to-actions and menus of the tab)
+    Pending->>Menu: passbolt.passkey.conditional-request-changed
+    CTA->>Pending: passbolt.in-form-cta.suggested-resources(fieldType, isPasskeyField), then findHeldForField
+    Note over Pending: findHeldForField: the request held for the top document of the tab, bridge port open,<br/>on a username field or a field whose autocomplete holds the webauthn token
+    Pending-->>CTA: the held request, its passkeys counted with the suggested resources
+    Menu->>Pending: passbolt.in-form-menu.init, last-performed-call-to-action-input {type, value, isPasskeyField}, then findHeldForField
+    Pending-->>Menu: passkeyRequestId and suggestedPasskeys [{id, name, username}], shown under "Passkeys"
+    QA->>Pending: passbolt.passkey.get-tab-pending-requests(tabId), then findHeldInTab
+    Pending-->>QA: [{id, rp_id, passkey_ids}], the same held requests
+    alt page ends the request (abort, navigation, the browser's autofill answered)
+        BridgeSvc-->>Pending: bridge port closed, the request settles with step-aside
+    else pick a passkey in the in-form menu (user presence)
+        Menu->>+Auth: passbolt.in-form-menu.use-passkey(passkeyRequestId, resourceId)
+        Note over Auth: QuickAccess sends passbolt.passkey.authenticate(requestId, resourceId) to the same controller
+        Note over Auth: passphrase, decryption, validation and assertion as in the sign-in diagram above,<br/>a cancelled prompt leaves the request held and the menu open
+        Auth->>Pending: settle {success, result: {action: "answer", credential}}
+        Auth-->>-Menu: SUCCESS (the menu closes) or ERROR
+    end
+    Pending->>CTA: passbolt.passkey.conditional-request-changed (the passkeys go away)
+    Pending-->>-Ctrl: the settled answer
+    Ctrl-->>BridgeSvc: the answer, then the bridge port closes (nobody left to answer when the page ended it)
+    BridgeSvc-->>Hook: the credential (the browser's request is aborted)
 end
 ```

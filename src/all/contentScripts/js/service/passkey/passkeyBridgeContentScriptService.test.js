@@ -13,7 +13,11 @@
  */
 import PasskeyBridgeContentScriptService from "./passkeyBridgeContentScriptService";
 import PasskeyBridgeRateLimitContentScriptService from "./passkeyBridgeRateLimitContentScriptService";
-import { PASSKEY_BRIDGE_PORT_NAME, PASSKEY_STEP_ASIDE_ANSWER } from "../../../../common/passkey/passkeyBridgeProtocol";
+import {
+  PASSKEY_BRIDGE_PORT_NAME,
+  PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+  PASSKEY_STEP_ASIDE_ANSWER,
+} from "../../../../common/passkey/passkeyBridgeProtocol";
 import { defaultPasskeyRequestDto, mockRuntimePort } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 
 describe("PasskeyBridgeContentScriptService", () => {
@@ -69,14 +73,17 @@ describe("PasskeyBridgeContentScriptService", () => {
   });
 
   describe("PasskeyBridgeContentScriptService::relay", () => {
-    it("should send the request to the background and resolve with its answer", async () => {
+    it("should send the request to the background and resolve with its answer, in the channel's format", async () => {
       expect.assertions(3);
       const promise = relay();
       expect(chrome.runtime.connect).toHaveBeenCalledWith({ name: PASSKEY_BRIDGE_PORT_NAME });
       expect(backgroundPorts[0].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
-      const answer = { success: true, result: { action: "step-aside" } };
-      backgroundPorts[0].emitMessage(answer);
-      await expect(promise).resolves.toBe(answer);
+      backgroundPorts[0].emitMessage({ success: true, result: { action: "answer", credential: { id: "AAEC" } } });
+      await expect(promise).resolves.toStrictEqual({
+        success: true,
+        error: null,
+        data: { credential: { id: "AAEC" } },
+      });
     });
 
     it("should tell the caller when passbolt takes the request, and keep waiting for the answer", async () => {
@@ -86,9 +93,8 @@ describe("PasskeyBridgeContentScriptService", () => {
       backgroundPorts[0].emitMessage({ success: true, result: { action: "taken" } });
       expect(onTaken).toHaveBeenCalledTimes(1);
       expect(backgroundPorts[0].disconnect).not.toHaveBeenCalled();
-      const answer = { success: false, result: { name: "NotAllowedError" } };
-      backgroundPorts[0].emitMessage(answer);
-      await expect(promise).resolves.toBe(answer);
+      backgroundPorts[0].emitMessage({ success: false, result: { name: "NotAllowedError" } });
+      await expect(promise).resolves.toStrictEqual({ success: false, error: { name: "NotAllowedError" }, data: null });
     });
 
     it("should ping the background every 25 seconds once passbolt took the request, until it answers", async () => {
@@ -142,7 +148,7 @@ describe("PasskeyBridgeContentScriptService", () => {
         expect.assertions(3);
         const pending = relay(defaultPasskeyRequestDto({ mediation: pendingMediation }));
         relay(defaultPasskeyRequestDto({ mediation: newMediation }));
-        await expect(pending).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+        await expect(pending).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
         expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
         expect(backgroundPorts[1].postMessage).toHaveBeenCalledTimes(1);
       },
@@ -155,7 +161,7 @@ describe("PasskeyBridgeContentScriptService", () => {
         throw new Error("Attempting to use a disconnected port object");
       });
       relay();
-      await expect(pending).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(pending).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       expect(backgroundPorts[1].postMessage).toHaveBeenCalledTimes(1);
     });
 
@@ -164,7 +170,7 @@ describe("PasskeyBridgeContentScriptService", () => {
       for (let i = 0; i < 5; i++) {
         relay();
       }
-      await expect(relay()).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(relay()).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       expect(chrome.runtime.connect).toHaveBeenCalledTimes(5);
 
       jest.advanceTimersByTime(1000);
@@ -177,7 +183,7 @@ describe("PasskeyBridgeContentScriptService", () => {
       chrome.runtime.connect.mockImplementation(() => {
         throw new Error("Extension context invalidated.");
       });
-      await expect(relay()).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(relay()).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       expect(backgroundPorts).toHaveLength(0);
     });
 
@@ -209,16 +215,15 @@ describe("PasskeyBridgeContentScriptService", () => {
       expect.assertions(1);
       const promise = relay(defaultPasskeyRequestDto({ mediation: "optional" }));
       backgroundPorts[0].emitDisconnect();
-      await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(promise).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
     });
 
     it("should end the relay once when the background disconnects after answering", async () => {
       expect.assertions(2);
-      const answer = { success: true, result: { action: "step-aside" } };
       const promise = relay();
-      backgroundPorts[0].emitMessage(answer);
+      backgroundPorts[0].emitMessage(PASSKEY_STEP_ASIDE_ANSWER);
       backgroundPorts[0].emitDisconnect();
-      await expect(promise).resolves.toBe(answer);
+      await expect(promise).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
     });
 
@@ -227,9 +232,12 @@ describe("PasskeyBridgeContentScriptService", () => {
       const promise = relay();
       backgroundPorts[0].emitDisconnect();
       expect(backgroundPorts[1].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
-      const answer = { success: true, result: { action: "answer" } };
-      backgroundPorts[1].emitMessage(answer);
-      await expect(promise).resolves.toBe(answer);
+      backgroundPorts[1].emitMessage({ success: true, result: { action: "answer", credential: { id: "AAEC" } } });
+      await expect(promise).resolves.toStrictEqual({
+        success: true,
+        error: null,
+        data: { credential: { id: "AAEC" } },
+      });
       expect(backgroundPorts[0].disconnect).not.toHaveBeenCalled();
     });
 
@@ -275,7 +283,7 @@ describe("PasskeyBridgeContentScriptService", () => {
       backgroundPorts[0].emitDisconnect();
       setPageVisibility("hidden");
       setPageVisibility("visible");
-      await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(promise).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       expect(backgroundPorts).toHaveLength(1);
     });
 
@@ -286,7 +294,7 @@ describe("PasskeyBridgeContentScriptService", () => {
         throw new Error("Extension context invalidated.");
       });
       backgroundPorts[0].emitDisconnect();
-      await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(promise).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
     });
 
     it("should step aside when sending a conditional request again is one request too many for the last second", async () => {
@@ -296,7 +304,7 @@ describe("PasskeyBridgeContentScriptService", () => {
       }
       const promise = relay();
       backgroundPorts[4].emitDisconnect();
-      await expect(promise).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(promise).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       expect(backgroundPorts).toHaveLength(5);
     });
 

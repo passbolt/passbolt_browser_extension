@@ -14,6 +14,7 @@
 import PasskeyBridgePortContentScriptService from "./passkeyBridgePortContentScriptService";
 import {
   PASSKEY_BRIDGE_PORT_NAME,
+  PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
   PASSKEY_REPLACED_ANSWER,
   PASSKEY_STEP_ASIDE_ANSWER,
   PASSKEY_TAKEN_ANSWER,
@@ -70,14 +71,39 @@ describe("PasskeyBridgePortContentScriptService", () => {
       expect(handlers.onAnswer).not.toHaveBeenCalled();
     });
 
+    it("should send the request in the background's format, whatever the request says of it", () => {
+      expect.assertions(1);
+      const { requestType, mediation, publicKey } = defaultPasskeyRequestDto();
+      service.connect({ requestType, mediation, publicKey, type: "something-else", version: 2 });
+      expect(backgroundPort.postMessage.mock.calls).toStrictEqual([[defaultPasskeyRequestDto()]]);
+    });
+
     it.each([
-      ["a step-aside", PASSKEY_STEP_ASIDE_ANSWER],
-      ["a credential", { success: true, result: { action: "answer", credential: { id: "AAEC" } } }],
-      ["an error", { success: false, result: { name: "NotAllowedError" } }],
-    ])("should report %s of the background as its answer", (_, answer) => {
+      ["a step-aside", PASSKEY_STEP_ASIDE_ANSWER, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER],
+      [
+        "a credential",
+        { success: true, result: { action: "answer", credential: { id: "AAEC" } } },
+        { success: true, error: null, data: { credential: { id: "AAEC" } } },
+      ],
+      [
+        "an error",
+        { success: false, result: { name: "InvalidStateError" } },
+        { success: false, error: { name: "InvalidStateError" }, data: null },
+      ],
+      [
+        "an error without a name",
+        { success: false, result: {} },
+        { success: false, error: { name: "NotAllowedError" }, data: null },
+      ],
+      [
+        "an answer it does not know",
+        { success: true, result: { action: "unknown" } },
+        PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+      ],
+    ])("should report %s of the background as its answer, in the channel's format", (_, message, answer) => {
       expect.assertions(1);
       service.connect(defaultPasskeyRequestDto());
-      backgroundPort.emitMessage(answer);
+      backgroundPort.emitMessage(message);
       expect(handlers.onAnswer.mock.calls).toStrictEqual([[answer]]);
     });
 

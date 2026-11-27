@@ -11,7 +11,7 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import { PASSKEY_STEP_ASIDE_ANSWER } from "../../../../common/passkey/passkeyBridgeProtocol";
+import { PASSKEY_CHANNEL_STEP_ASIDE_ANSWER } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyBridgePortContentScriptService from "./passkeyBridgePortContentScriptService";
 import PasskeyBridgeRateLimitContentScriptService from "./passkeyBridgeRateLimitContentScriptService";
 
@@ -37,18 +37,19 @@ class PasskeyBridgeContentScriptService {
    * @param {object} request The copied, well formed request of the patch.
    * @param {AbortSignal} signal Aborted when the patch cancels the request.
    * @param {Function} onTaken Called when passbolt shows the request to the user.
-   * @returns {Promise<{success: boolean, result: object}|null>} The answer for the patch: step aside when the
-   *   background disconnects from a modal request, a newer request comes or the extension is gone; null when the patch
-   *   cancelled or another bridge of the page relays the request.
+   * @returns {Promise<{success: boolean, error: object, data: object}|null>} The answer for the patch, in the
+   *   fields of the channel's envelope: step aside when the background disconnects from a modal request, a newer
+   *   request comes or the extension is gone; null when the patch cancelled or another bridge of the page relays the
+   *   request.
    */
   async relay(request, signal, onTaken) {
     if (!this.rateLimitService.accept()) {
-      return PASSKEY_STEP_ASIDE_ANSWER;
+      return PASSKEY_CHANNEL_STEP_ASIDE_ANSWER;
     }
 
     // The background keeps one open port per document: the pending request goes back to the browser.
     if (this.pendingRelay) {
-      this.endRelay(this.pendingRelay, PASSKEY_STEP_ASIDE_ANSWER);
+      this.endRelay(this.pendingRelay, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
     }
 
     const { promise, resolve } = Promise.withResolvers();
@@ -79,7 +80,7 @@ class PasskeyBridgeContentScriptService {
     });
 
     if (!port.connect(relay.request)) {
-      this.endRelay(relay, PASSKEY_STEP_ASIDE_ANSWER);
+      this.endRelay(relay, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       return;
     }
 
@@ -118,7 +119,7 @@ class PasskeyBridgeContentScriptService {
     }
 
     if (relay.request.mediation !== "conditional") {
-      this.endRelay(relay, PASSKEY_STEP_ASIDE_ANSWER);
+      this.endRelay(relay, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       return;
     }
 
@@ -198,7 +199,7 @@ class PasskeyBridgeContentScriptService {
    */
   resend(relay) {
     if (!this.rateLimitService.accept()) {
-      this.endRelay(relay, PASSKEY_STEP_ASIDE_ANSWER);
+      this.endRelay(relay, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       return;
     }
 
@@ -208,7 +209,8 @@ class PasskeyBridgeContentScriptService {
   /**
    * End a relay, once: settle it with the answer, and disconnect from the background so it stops working on it.
    * @param {object} relay The relay to end.
-   * @param {{success: boolean, result: object}|null} answer The answer for the patch, null when the patch cancelled.
+   * @param {{success: boolean, error: object, data: object}|null} answer The answer for the patch, null when the
+   *   patch cancelled.
    * @private
    */
   endRelay(relay, answer) {

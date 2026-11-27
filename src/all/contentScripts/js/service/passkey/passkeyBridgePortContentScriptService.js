@@ -14,7 +14,11 @@
 import {
   PASSKEY_ACTION,
   PASSKEY_BRIDGE_PORT_NAME,
+  PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+  PASSKEY_ERROR_NAME,
   PASSKEY_KEEPALIVE_TYPE,
+  PASSKEY_PROTOCOL_VERSION,
+  PASSKEY_REQUEST_TYPE,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 
 /** How often the port pings the background while passbolt waits for the user: Chrome stops an idle service worker after 30 seconds. */
@@ -29,8 +33,8 @@ class PasskeyBridgePortContentScriptService {
    * @constructor
    * @param {object} handlers What to do with what the background says.
    * @param {Function} handlers.onTaken Called when passbolt shows the request to the user.
-   * @param {Function} handlers.onAnswer Called with the background's final answer for the patch, or with null when
-   *   another bridge of the page took the request over.
+   * @param {Function} handlers.onAnswer Called with the background's final answer, in the fields of the channel's
+   *   envelope, or with null when another bridge of the page took the request over.
    * @param {Function} handlers.onDisconnect Called when the port closes: the service worker stopped (idle in a hidden
    *   tab, or the page entered the back/forward cache) or crashed, or the document was not active yet.
    */
@@ -52,7 +56,8 @@ class PasskeyBridgePortContentScriptService {
 
   /**
    * Open the port to the background and send it the request.
-   * @param {object} request The copied, well formed request of the patch.
+   * @param {{requestType: string, mediation: (string|undefined), publicKey: object}} request The copied, well formed
+   *   request of the patch.
    * @returns {boolean} Whether the port opened and took the request; false when the extension is gone or the port
    *   refused the request.
    */
@@ -84,7 +89,32 @@ class PasskeyBridgePortContentScriptService {
       return;
     }
 
-    this.onAnswer(action === PASSKEY_ACTION.REPLACED ? null : message);
+    if (action === PASSKEY_ACTION.REPLACED) {
+      this.onAnswer(null);
+      return;
+    }
+
+    this.onAnswer(PasskeyBridgePortContentScriptService.toChannelAnswer(message));
+  }
+
+  /**
+   * Translate the background's final answer into the fields of the channel's envelope, so the patch never depends on
+   * the background's format.
+   * @param {{success: boolean, result: object}} message The background's final answer.
+   * @returns {{success: boolean, error: ({name: string}|null), data: ({credential: object}|null)}}
+   * @private
+   */
+  static toChannelAnswer(message) {
+    if (message?.success === false) {
+      const name = typeof message.result?.name === "string" ? message.result.name : PASSKEY_ERROR_NAME.NOT_ALLOWED;
+      return { success: false, error: { name }, data: null };
+    }
+
+    if (message?.result?.action === PASSKEY_ACTION.ANSWER) {
+      return { success: true, error: null, data: { credential: message.result.credential } };
+    }
+
+    return PASSKEY_CHANNEL_STEP_ASIDE_ANSWER;
   }
 
   /**

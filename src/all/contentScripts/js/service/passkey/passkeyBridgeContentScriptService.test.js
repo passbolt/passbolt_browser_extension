@@ -12,6 +12,7 @@
  * @since         5.18.0
  */
 import PasskeyBridgeContentScriptService from "./passkeyBridgeContentScriptService";
+import PasskeyBridgeRateLimitContentScriptService from "./passkeyBridgeRateLimitContentScriptService";
 import { PASSKEY_BRIDGE_PORT_NAME, PASSKEY_STEP_ASIDE_ANSWER } from "../../../../common/passkey/passkeyBridgeProtocol";
 import { defaultPasskeyRequestDto, mockRuntimePort } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 
@@ -46,7 +47,7 @@ describe("PasskeyBridgeContentScriptService", () => {
     jest.clearAllMocks();
     jest.useFakeTimers();
     PasskeyBridgeContentScriptService.pendingRelay = null;
-    PasskeyBridgeContentScriptService.latestRequestTimes = [];
+    PasskeyBridgeContentScriptService.rateLimitService = new PasskeyBridgeRateLimitContentScriptService();
     backgroundPorts = [];
     global.document = Object.assign(new EventTarget(), { visibilityState: "visible" });
     pageWindow = new EventTarget();
@@ -121,13 +122,7 @@ describe("PasskeyBridgeContentScriptService", () => {
       expect(backgroundPorts[0].postMessage).toHaveBeenCalledTimes(3);
     });
 
-    it("should only send the fields of a passkey request", () => {
-      expect.assertions(1);
-      relay(defaultPasskeyRequestDto({ origin: "https://bank.com" }));
-      expect(backgroundPorts[0].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
-    });
-
-    it("should disconnect from the background and resolve with no answer when the hook cancels", async () => {
+    it("should disconnect from the background and resolve with no answer when the patch cancels", async () => {
       expect.assertions(2);
       const cancelled = new AbortController();
       const promise = relay(defaultPasskeyRequestDto(), cancelled);

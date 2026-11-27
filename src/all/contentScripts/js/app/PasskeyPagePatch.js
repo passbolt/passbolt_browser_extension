@@ -11,10 +11,12 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
+import PasskeyPageCeremonyService from "../service/passkey/passkeyPageCeremonyService";
 import PasskeyPagePatchService from "../service/passkey/passkeyPagePatchService";
+import PasskeyPageChannelService from "../service/passkey/passkeyPageChannelService";
 
 /*
  * Runs in the page MAIN world at document_start, next to the passkey bridge (see
  * PasskeyContentScriptRegistrationService).
  */
-PasskeyPagePatchService.install();
+PasskeyPagePatchService.install(new PasskeyPageCeremonyService(new PasskeyPageChannelService()));

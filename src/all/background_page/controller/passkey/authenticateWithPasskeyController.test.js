@@ -196,15 +196,37 @@ describe("AuthenticateWithPasskeyController", () => {
             new PasskeyCredentialUnavailableError(),
           ),
       ],
-    ])("should answer NotAllowedError without signing for a passkey with %s", async (_, mockRequest, mockDecrypted) => {
+    ])(
+      "should keep the request waiting, without signing, for a passkey with %s",
+      async (_, mockRequest, mockDecrypted) => {
+        expect.assertions(3);
+        mockRequest();
+        mockDecrypted();
+        await expect(createController().exec(pendingRequestId, passkey.id)).rejects.toThrow(
+          PasskeyCredentialUnavailableError,
+        );
+        expect(PasskeyAuthenticatorService.getAssertion).not.toHaveBeenCalled();
+        expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
+      },
+    );
+
+    it("should keep the request waiting when the assertion cannot be built", async () => {
+      expect.assertions(2);
+      mockPendingRequest();
+      const error = new Error("The assertion could not be signed.");
+      PasskeyAuthenticatorService.getAssertion.mockRejectedValue(error);
+      await expect(createController().exec(pendingRequestId, passkey.id)).rejects.toBe(error);
+      expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
+    });
+
+    it("should sign in on a later pick after a failed one", async () => {
       expect.assertions(3);
-      mockRequest();
-      mockDecrypted();
-      await expect(createController().exec(pendingRequestId, passkey.id)).rejects.toThrow(
-        PasskeyCredentialUnavailableError,
-      );
-      expect(PasskeyAuthenticatorService.getAssertion).not.toHaveBeenCalled();
-      expect(settledAnswer()).toStrictEqual({ success: false, result: { name: "NotAllowedError" } });
+      mockPendingRequest();
+      DecryptPasskeySecretService.prototype.findAndDecrypt.mockRejectedValueOnce(new Error("Network error."));
+      await expect(createController().exec(pendingRequestId, passkey.id)).rejects.toThrow("Network error.");
+      await createController().exec(pendingRequestId, passkey.id);
+      expect(PendingPasskeyRequestService.settle).toHaveBeenCalledTimes(1);
+      expect(settledAnswer()).toMatchObject({ success: true, result: { action: "answer" } });
     });
 
     it("should leave the request waiting for another choice, without decrypting, when the user cancels the passphrase", async () => {

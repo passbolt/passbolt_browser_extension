@@ -12,7 +12,7 @@
  * @since         5.18.0
  */
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
-import { PASSKEY_ACTION, PASSKEY_ERROR_NAME } from "../../../common/passkey/passkeyBridgeProtocol";
+import { PASSKEY_ACTION } from "../../../common/passkey/passkeyBridgeProtocol";
 import DecryptPasskeySecretService from "../../service/passkey/decryptPasskeySecretService";
 import PasskeyAuthenticatorService from "../../service/passkey/passkeyAuthenticatorService";
 import PasskeyUserVerificationService from "../../service/passkey/passkeyUserVerificationService";
@@ -55,8 +55,9 @@ class AuthenticateWithPasskeyController {
   }
 
   /**
-   * Sign in with the picked passkey and answer the site: the authentication response, NotAllowedError when the sign-in
-   * fails. When the user cancels the passphrase prompt, the request keeps waiting for another choice.
+   * Sign in with the picked passkey and answer the site with the authentication response. When the sign-in fails or the
+   * user cancels the passphrase prompt, the request keeps waiting for another choice: signing writes nothing to the
+   * server, so the user can retry or pick another passkey.
    * @param {string} pendingRequestId The id of the pending request the user picks for.
    * @param {string} resourceId The id of the passkey resource the user picked.
    * @returns {Promise<void>}
@@ -71,23 +72,11 @@ class AuthenticateWithPasskeyController {
     if (!passkey) {
       throw new Error("The passkey is not one the request offered.");
     }
-    try {
-      const credential = await this.authenticate(pendingRequestId, preparedRequest, passkey);
-      PendingPasskeyRequestService.settle(pendingRequestId, {
-        success: true,
-        result: { action: PASSKEY_ACTION.ANSWER, credential },
-      });
-    } catch (error) {
-      // QuickAccess reports the cancel as a plain {name, message} object over the port.
-      if (error?.name === "UserAbortsOperationError") {
-        throw error;
-      }
-      PendingPasskeyRequestService.settle(pendingRequestId, {
-        success: false,
-        result: { name: PASSKEY_ERROR_NAME.NOT_ALLOWED },
-      });
-      throw error;
-    }
+    const credential = await this.authenticate(pendingRequestId, preparedRequest, passkey);
+    PendingPasskeyRequestService.settle(pendingRequestId, {
+      success: true,
+      result: { action: PASSKEY_ACTION.ANSWER, credential },
+    });
   }
 
   /**

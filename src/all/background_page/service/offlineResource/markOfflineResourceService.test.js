@@ -137,13 +137,14 @@ describe("MarkOfflineResourceService", () => {
         .spyOn(service.findMetadataKeysService.metadataKeysApiService, "findAll")
         .mockImplementation(() => metadataKeysDto);
 
-      const result = await service.create(resourceId);
+      const result = await service.create(resourceId, pgpKeys.ada.passphrase);
 
       expect(result).toBeInstanceOf(OfflineItemEntity);
       expect(result).toEqual(new OfflineItemEntity(apiResponse));
       expect(ResourceLocalStorage.updateResource).toHaveBeenCalledWith(resourceEntityExpected);
       expect(service.metadataKeyOPFSStorage.set).toHaveBeenCalledWith(
         new MetadataKeysCollection(expectedMetadataKeysDto),
+        pgpKeys.ada.passphrase,
       );
       expect(service.offlineResourcesOPFSStorage.addResource).toHaveBeenCalledWith(expectedResourceEncryptedEntity);
       expect(service.offlineSecretsOPFSStorage.addSecret).toHaveBeenCalledWith(

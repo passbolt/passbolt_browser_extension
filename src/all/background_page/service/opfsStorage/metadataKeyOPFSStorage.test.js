@@ -22,6 +22,10 @@ import {
   decryptedMetadataPrivateKeyDto,
   defaultMetadataPrivateKeyDto,
 } from "passbolt-styleguide/src/shared/models/entity/metadata/metadataPrivateKeyEntity.test.data";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 /**
  * Build an encrypted metadata key dto.
@@ -56,6 +60,7 @@ describe("MetadataKeyOPFSStorage", () => {
   beforeEach(async () => {
     account = new AccountEntity(defaultAccountDto());
     storage = new MetadataKeyOPFSStorage(account);
+    jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
     await storage.flush();
   });
 
@@ -159,6 +164,40 @@ describe("MetadataKeyOPFSStorage", () => {
       await storage.set(collection);
       expect(MetadataKeyOPFSStorage._runtimeCachedData[account.id]).toEqual(
         collection.toDto(MetadataKeyOPFSStorage.DEFAULT_CONTAIN),
+      );
+    });
+  });
+
+  describe("::_setOPFSStorage", () => {
+    it("signs the data with the passphrase stored in session.", async () => {
+      expect.assertions(1);
+      const dtos = [encryptedMetadataKeyDto()];
+      await storage._setOPFSStorage(storage.storageKey, dtos);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
+      await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(dtos);
+    });
+
+    it("throws if no passphrase is given nor stored in session.", async () => {
+      expect.assertions(1);
+      jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
+      await expect(() => storage._setOPFSStorage(storage.storageKey, [])).rejects.toThrow(UserPassphraseRequiredError);
+    });
+
+    it.each([
+      ["set", () => [new MetadataKeysCollection([encryptedMetadataKeyDto()])]],
+      ["addMetadataKey", () => [new MetadataKeyEntity(encryptedMetadataKeyDto())]],
+      ["updateMetadataKey", (dto) => [new MetadataKeyEntity(encryptedMetadataKeyDto({ id: dto.id }))]],
+      ["addOrReplaceMetadataKeysCollection", () => [new MetadataKeysCollection([encryptedMetadataKeyDto()])]],
+      ["delete", (dto) => [dto.id]],
+    ])("signs with the passphrase given to ::%s.", async (method, getArguments) => {
+      expect.assertions(1);
+      const dto = encryptedMetadataKeyDto();
+      await storage._setOPFSStorage(storage.storageKey, [dto]);
+      jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
+      await storage[method](...getArguments(dto), pgpKeys.ada.passphrase);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
+      await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(
+        await storage.get(),
       );
     });
   });

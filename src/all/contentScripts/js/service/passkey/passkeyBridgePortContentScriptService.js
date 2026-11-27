@@ -1,0 +1,143 @@
+/**
+ * Passbolt ~ Open source password manager for teams
+ * Copyright (c) Passbolt SA (https://www.passbolt.com)
+ *
+ * Licensed under GNU Affero General Public License version 3 of the or any later version.
+ * For full copyright and license information, please see the LICENSE.txt
+ * Redistributions of files must retain the above copyright notice.
+ *
+ * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+ * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+ * @link          https://www.passbolt.com Passbolt(tm)
+ * @since         5.18.0
+ */
+import {
+  PASSKEY_ACTION,
+  PASSKEY_BRIDGE_PORT_NAME,
+  PASSKEY_KEEPALIVE_TYPE,
+} from "../../../../common/passkey/passkeyBridgeProtocol";
+
+/** How often the port pings the background while passbolt waits for the user: Chrome stops an idle service worker after 30 seconds. */
+const KEEPALIVE_PERIOD_MS = 25_000;
+
+/**
+ * The runtime port of the passkey bridge to the background, for one passkey request: it sends the request, reports
+ * the background's answers, and pings the background when asked to keep it alive. It uses chrome.* and no
+ * node_modules, so the bridge bundle stays small and free of the browser polyfill.
+ */
+class PasskeyBridgePortContentScriptService {
+  /**
+   * @constructor
+   * @param {object} handlers What to do with what the background says.
+   * @param {Function} handlers.onTaken Called when passbolt shows the request to the user.
+   * @param {Function} handlers.onAnswer Called with the background's final answer for the patch, or with null when
+   *   another bridge of the page took the request over.
+   * @param {Function} handlers.onDisconnect Called when the port closes: the service worker stopped (idle in a hidden
+   *   tab, or the page entered the back/forward cache) or crashed, or the document was not active yet.
+   */
+  constructor({ onTaken, onAnswer, onDisconnect }) {
+    this.onTaken = onTaken;
+    this.onAnswer = onAnswer;
+    this.onDisconnect = onDisconnect;
+    /**
+     * The runtime port, null until connected.
+     * @type {Port|null}
+     */
+    this.port = null;
+    /**
+     * The interval of the keepalive pings, null when the port does not ping.
+     * @type {number|null}
+     */
+    this.keepaliveIntervalId = null;
+  }
+
+  /**
+   * Open the port to the background and send it the request.
+   * @param {object} request The copied, well formed request of the patch.
+   * @returns {boolean} Whether the port opened; false when the extension is gone.
+   */
+  connect(request) {
+    try {
+      this.port = chrome.runtime.connect({ name: PASSKEY_BRIDGE_PORT_NAME });
+    } catch {
+      // The extension is gone: connect throws "Extension context invalidated".
+      return false;
+    }
+
+    this.port.onMessage.addListener((message) => this.handleMessage(message));
+    this.port.onDisconnect.addListener(() => this.onDisconnect());
+    const { type, version, requestType, mediation, publicKey } = request;
+    this.port.postMessage({ type, version, requestType, mediation, publicKey });
+
+    return true;
+  }
+
+  /**
+   * Report a message of the background: passbolt took the request, or its final answer.
+   * @param {{success: boolean, result: object}} message The message.
+   * @private
+   */
+  handleMessage(message) {
+    const action = message?.result?.action;
+    if (action === PASSKEY_ACTION.TAKEN) {
+      this.onTaken();
+      return;
+    }
+
+    this.onAnswer(action === PASSKEY_ACTION.REPLACED ? null : message);
+  }
+
+  /**
+   * Whether the port pings the background.
+   * @returns {boolean}
+   */
+  get isKeptAlive() {
+    return this.keepaliveIntervalId !== null;
+  }
+
+  /**
+   * Ping the background every KEEPALIVE_PERIOD_MS until stopped, so the service worker stays alive while the user
+   * decides.
+   */
+  keepAlive() {
+    if (this.isKeptAlive) {
+      return;
+    }
+
+    this.keepaliveIntervalId = setInterval(() => this.ping(), KEEPALIVE_PERIOD_MS);
+  }
+
+  /**
+   * Stop pinging the background.
+   */
+  stopKeepAlive() {
+    clearInterval(this.keepaliveIntervalId);
+    this.keepaliveIntervalId = null;
+  }
+
+  /**
+   * Ping the background once.
+   */
+  ping() {
+    // Firefox throws when the port is already disconnected: its disconnect listener handles it.
+    try {
+      this.port.postMessage({ type: PASSKEY_KEEPALIVE_TYPE });
+    } catch {
+      // Already disconnected.
+    }
+  }
+
+  /**
+   * Disconnect from the background, if connected, so it stops working on the request.
+   */
+  disconnect() {
+    // Firefox throws when the port is already disconnected, and there is nothing left to do.
+    try {
+      this.port?.disconnect();
+    } catch {
+      // Already disconnected.
+    }
+  }
+}
+
+export default PasskeyBridgePortContentScriptService;

@@ -46,21 +46,24 @@ class PasskeyBridgeContentScriptService {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
 
+    // The background keeps one open port per document: the pending request goes back to the browser.
     if (this.pendingRelay) {
       this.endRelay(this.pendingRelay, PASSKEY_STEP_ASIDE_ANSWER);
     }
 
-    return new Promise((resolve) => {
-      const relay = { request, onTaken, resolve, port: null };
-      this.pendingRelay = relay;
-      signal.addEventListener("abort", () => this.endRelay(relay, null), { once: true });
-      if (request.mediation === "conditional") {
-        document.addEventListener("visibilitychange", this.handleVisibilityChange);
-        window.addEventListener("pageshow", this.handlePageShow);
-      }
+    const { promise, resolve } = Promise.withResolvers();
+    const relay = { request, onTaken, resolve, port: null };
+    this.pendingRelay = relay;
+    signal.addEventListener("abort", () => this.endRelay(relay, null), { once: true });
 
-      this.connect(relay);
-    });
+    // A conditional request waits as long as the page does, through hidden times and the back/forward cache.
+    if (request.mediation === "conditional") {
+      this.watchPageVisibility();
+    }
+
+    this.connect(relay);
+
+    return await promise;
   }
 
   /**
@@ -74,6 +77,7 @@ class PasskeyBridgeContentScriptService {
       onAnswer: (answer) => this.endRelay(relay, answer),
       onDisconnect: () => this.handleDisconnect(relay, port),
     });
+
     if (!port.connect(relay.request)) {
       this.endRelay(relay, PASSKEY_STEP_ASIDE_ANSWER);
       return;
@@ -155,6 +159,24 @@ class PasskeyBridgeContentScriptService {
   }
 
   /**
+   * Watch the page's visibility, and its return from the back/forward cache, for the pending conditional request.
+   * @private
+   */
+  watchPageVisibility() {
+    document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    window.addEventListener("pageshow", this.handlePageShow);
+  }
+
+  /**
+   * Stop watching the page's visibility.
+   * @private
+   */
+  stopWatchingPageVisibility() {
+    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    window.removeEventListener("pageshow", this.handlePageShow);
+  }
+
+  /**
    * Send the request of a relay without a port again, or ping at once for a held one, as the worker may be about to
    * stop after the hidden time.
    * @param {object} relay The pending conditional relay.
@@ -196,8 +218,7 @@ class PasskeyBridgeContentScriptService {
 
     this.pendingRelay = null;
     relay.port?.stopKeepAlive();
-    document.removeEventListener("visibilitychange", this.handleVisibilityChange);
-    window.removeEventListener("pageshow", this.handlePageShow);
+    this.stopWatchingPageVisibility();
     relay.resolve(answer);
     relay.port?.disconnect();
   }

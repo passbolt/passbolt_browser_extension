@@ -42,6 +42,7 @@ class PasskeyPagePatchService {
     Object.defineProperty(prototype, guard, { value: true });
 
     const channelService = new PasskeyPageChannelService();
+    channelService.listenForChannel();
     const ceremonyService = new PasskeyPageCeremonyService(channelService);
 
     prototype.create = PasskeyPagePatchService.wrap(prototype.create, "create", ceremonyService);

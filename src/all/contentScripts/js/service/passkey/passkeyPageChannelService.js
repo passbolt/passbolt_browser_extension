@@ -12,11 +12,11 @@
  * @since         5.19.0
  */
 import {
-  PASSKEY_ACTION,
-  PASSKEY_CANCEL_TYPE,
+  PASSKEY_CHANNEL_ERROR_NAME,
+  PASSKEY_CHANNEL_EVENT,
   PASSKEY_PROTOCOL_VERSION,
-  PASSKEY_REQUEST_TYPE,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
+import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
 
 /**
  * The channel service waits 500 ms for the bridge to say it received the request, counted in slices: a long page
@@ -24,6 +24,12 @@ import {
  */
 const ACK_WAIT_SLICE_MS = 50;
 const ACK_WAIT_SLICES = 10;
+
+/**
+ * How long the patch holds the page's requests, from its install, until the bridge offers the channel. Once it is
+ * over without a channel, the requests go to the browser for the rest of the page's life.
+ */
+const CHANNEL_HOLD_TIMEOUT_MS = 1000;
 
 /**
  * How a request to passbolt ended.
@@ -41,10 +47,52 @@ export const PASSKEY_PAGE_REQUEST_OUTCOME = Object.freeze({
 
 /**
  * Carries the passkey requests of the page patch to the passkey bridge, and their answers back. Runs in the page MAIN
- * world. Each request travels on a MessageChannel of its own: its second port goes to the bridge with the request, in
- * a window message.
+ * world. The bridge creates the channel and offers it to the patch: the patch adopts the first one, and every request
+ * travels on it in an envelope, told apart by its message id.
  */
 class PasskeyPageChannelService {
+  constructor() {
+    /**
+     * The patch's port of the channel it adopted, null until then.
+     * @type {MessagePort|null}
+     */
+    this.port = null;
+    /**
+     * Whether the requests go to the browser for the rest of the page's life: no channel came in time, or the bridge
+     * was left behind by a previous extension context.
+     * @type {boolean}
+     */
+    this.isUnavailable = false;
+    /**
+     * The requests waiting for their answer, by message id.
+     * @type {Map<string, object>}
+     */
+    this.pendingRequests = new Map();
+    this.lastMessageId = 0;
+    // Aborting it stops listening for the bridge's offers.
+    this.listening = new AbortController();
+    this.holdTimeoutId = null;
+    const { promise, resolve } = Promise.withResolvers();
+    // Settles once the patch adopted a channel, or once the hold is over.
+    this.readiness = promise;
+    this.endHold = resolve;
+  }
+
+  /**
+   * Listen for the channel the bridge offers, and adopt the first one. Requests are held until then, at most
+   * CHANNEL_HOLD_TIMEOUT_MS.
+   */
+  listenForChannel() {
+    window.addEventListener(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, (event) => this.adopt(event), {
+      signal: this.listening.signal,
+    });
+    this.holdTimeoutId = setTimeout(() => {
+      this.listening.abort();
+      this.isUnavailable = true;
+      this.endHold();
+    }, CHANNEL_HOLD_TIMEOUT_MS);
+  }
+
   /**
    * Send a passkey request to the bridge and wait until it ends. The request steps aside when it cannot be handled.
    * @param {{requestType: string, mediation: (string|undefined), publicKey: object}} request The request of the page.
@@ -63,16 +111,20 @@ class PasskeyPageChannelService {
       throw signal.reason;
     }
 
-    const channel = new MessageChannel();
+    // Held until the patch adopted a channel, at most until the hold is over.
+    await this.readiness;
+    if (signal?.aborted) {
+      throw signal.reason;
+    }
+
+    if (this.isUnavailable) {
+      const outcome = PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE;
+      return { outcome, credential: null, errorName: null, taken: false, answerDeadline: null };
+    }
+
+    const messageId = this.nextMessageId();
     const { promise, resolve, reject } = Promise.withResolvers();
-    const pendingRequest = {
-      port: channel.port1,
-      answerTimeout,
-      resolve,
-      timer: null,
-      taken: false,
-      answerDeadline: null,
-    };
+    const pendingRequest = { messageId, answerTimeout, resolve, timer: null, taken: false, answerDeadline: null };
     // Aborting it removes the abort listener, which cannot throw even when the signal is not an AbortSignal.
     const listening = new AbortController();
     const onAbort = () => {
@@ -80,13 +132,14 @@ class PasskeyPageChannelService {
       reject(signal.reason);
     };
 
-    pendingRequest.port.onmessage = (event) => this.handleMessage(pendingRequest, event.data);
+    this.pendingRequests.set(messageId, pendingRequest);
     this.waitForAck(pendingRequest, ACK_WAIT_SLICES);
 
     try {
       signal?.addEventListener("abort", onAbort, { signal: listening.signal });
-      const message = PasskeyPageChannelService.toRequestMessage(request);
-      window.postMessage(message, window.location.origin, [channel.port2]);
+      const { requestType, mediation, publicKey } = request;
+      const event = requestType === "create" ? PASSKEY_CHANNEL_EVENT.CREATE : PASSKEY_CHANNEL_EVENT.GET;
+      this.send(messageId, event, { data: { requestType, mediation, publicKey } });
     } catch {
       // The request cannot be cloned (DataCloneError), or the signal is not an AbortSignal: the browser decides.
       this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
@@ -96,40 +149,92 @@ class PasskeyPageChannelService {
       return await promise;
     } finally {
       clearTimeout(pendingRequest.timer);
-      pendingRequest.port.close();
+      this.pendingRequests.delete(messageId);
       listening.abort();
     }
   }
 
   /**
-   * Handle a message of the bridge: it received the request, passbolt showed it to the user, or the final answer.
-   * @param {object} pendingRequest The request waiting for its answer.
-   * @param {{success: boolean, result: object}} answer The message.
+   * Adopt the channel the bridge offers, and tell the bridge the patch is ready on it, with the protocol version it
+   * speaks. Only the first offer is adopted: the patch stops listening for others, whoever sends them.
+   * @param {MessageEvent} event The channel-init window event, dispatched by the bridge or by any script of the page.
    * @private
    */
-  handleMessage(pendingRequest, answer) {
-    const action = answer?.result?.action;
-    if (action === PASSKEY_ACTION.RECEIVED) {
+  adopt(event) {
+    const port = event.ports?.[0];
+    // instanceof can fail across the Firefox Xray boundary, where the tag still tells the type.
+    if (!(port instanceof MessagePort) && Object.prototype.toString.call(port) !== "[object MessagePort]") {
+      return;
+    }
+
+    clearTimeout(this.holdTimeoutId);
+    this.listening.abort();
+    this.port = port;
+    this.port.onmessage = (messageEvent) => this.handleMessage(messageEvent.data);
+    this.send(this.nextMessageId(), PASSKEY_CHANNEL_EVENT.CHANNEL_READY, {
+      data: { version: PASSKEY_PROTOCOL_VERSION },
+    });
+    this.endHold();
+  }
+
+  /**
+   * Handle a message of the bridge: it received a request, passbolt showed it to the user, or the final answer. A
+   * message that is not a well formed envelope, or not about a pending request, is dropped.
+   * @param {*} message The message, written by the bridge or by any script of the page that holds the other port.
+   * @private
+   */
+  handleMessage(message) {
+    if (!PasskeyChannelEnvelope.isValid(message)) {
+      return;
+    }
+
+    const pendingRequest = this.pendingRequests.get(message.messageId);
+    if (!pendingRequest) {
+      return;
+    }
+
+    if (message.event === PASSKEY_CHANNEL_EVENT.RECEIVED) {
       this.waitForAnswer(pendingRequest);
       return;
     }
 
-    if (action === PASSKEY_ACTION.TAKEN) {
+    if (message.event === PASSKEY_CHANNEL_EVENT.TAKEN) {
       pendingRequest.taken = true;
       return;
     }
 
-    if (answer?.success === false) {
-      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.FAILED, { errorName: answer.result?.name ?? null });
+    if (message.event === PASSKEY_CHANNEL_EVENT.ANSWER) {
+      this.handleAnswer(pendingRequest, message);
+    }
+  }
+
+  /**
+   * End a request with the bridge's final answer.
+   * @param {object} pendingRequest The request the bridge answered.
+   * @param {{success: boolean, error: ({name: string}|null), data: (object|null)}} answer The answer.
+   * @private
+   */
+  handleAnswer(pendingRequest, { success, error, data }) {
+    if (success) {
+      // A success without a credential is an answer the patch does not know: the browser decides.
+      const credential = data?.credential ?? null;
+      const outcome = credential ? PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED : PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE;
+      this.end(pendingRequest, outcome, { credential });
       return;
     }
 
-    if (action === PASSKEY_ACTION.ANSWER) {
-      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED, { credential: answer.result.credential });
+    if (error?.name === PASSKEY_CHANNEL_ERROR_NAME.CHANNEL_UNAVAILABLE) {
+      this.isUnavailable = true;
+      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
       return;
     }
 
-    this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
+    if (error?.name === PASSKEY_CHANNEL_ERROR_NAME.STEP_ASIDE) {
+      this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE);
+      return;
+    }
+
+    this.end(pendingRequest, PASSKEY_PAGE_REQUEST_OUTCOME.FAILED, { errorName: error?.name ?? null });
   }
 
   /**
@@ -176,7 +281,7 @@ class PasskeyPageChannelService {
    * @private
    */
   cancel(pendingRequest) {
-    pendingRequest.port.postMessage({ type: PASSKEY_CANCEL_TYPE });
+    this.send(pendingRequest.messageId, PASSKEY_CHANNEL_EVENT.CANCEL);
   }
 
   /**
@@ -192,19 +297,24 @@ class PasskeyPageChannelService {
   }
 
   /**
-   * The window message carrying the request to the bridge: only the fields of a passkey request.
-   * @param {{requestType: string, mediation: (string|undefined), publicKey: object}} request The request of the page.
-   * @returns {object}
+   * Send a message to the bridge on the adopted channel.
+   * @param {string} messageId The message id.
+   * @param {string} event The event (see PASSKEY_CHANNEL_EVENT).
+   * @param {object} [fields] The other fields of the envelope.
    * @private
    */
-  static toRequestMessage(request) {
-    return {
-      type: PASSKEY_REQUEST_TYPE,
-      version: PASSKEY_PROTOCOL_VERSION,
-      requestType: request.requestType,
-      mediation: request.mediation,
-      publicKey: request.publicKey,
-    };
+  send(messageId, event, fields) {
+    this.port.postMessage(PasskeyChannelEnvelope.build(messageId, event, fields));
+  }
+
+  /**
+   * A new message id, counted by the patch.
+   * @returns {string}
+   * @private
+   */
+  nextMessageId() {
+    this.lastMessageId++;
+    return String(this.lastMessageId);
   }
 }
 

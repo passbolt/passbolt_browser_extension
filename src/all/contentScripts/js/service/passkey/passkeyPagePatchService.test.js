@@ -12,12 +12,13 @@
  * @since         5.18.0
  */
 import {
+  PASSKEY_CHANNEL_EVENT,
+  PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
   PASSKEY_PATCH_GUARD_KEY,
-  PASSKEY_PROTOCOL_VERSION,
-  PASSKEY_REQUEST_TYPE,
-  PASSKEY_STEP_ASIDE_ANSWER,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
+import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
 import PasskeyPageCeremonyService from "./passkeyPageCeremonyService";
+import PasskeyPageChannelService from "./passkeyPageChannelService";
 import PasskeyPagePatchService from "./passkeyPagePatchService";
 import { defaultPasskeyCreateOptions, defaultPasskeyGetOptions } from "./passkeyPagePatchService.test.data";
 
@@ -47,6 +48,14 @@ describe("PasskeyPagePatchService", () => {
       ceremonyService = {
         handle: jest.spyOn(PasskeyPageCeremonyService.prototype, "handle").mockReturnValue(answer),
       };
+      jest.spyOn(PasskeyPageChannelService.prototype, "listenForChannel").mockImplementation(() => {});
+    });
+
+    it("should listen for the channel the bridge offers, once per page", () => {
+      expect.assertions(1);
+      PasskeyPagePatchService.install();
+      PasskeyPagePatchService.install();
+      expect(PasskeyPageChannelService.prototype.listenForChannel).toHaveBeenCalledTimes(1);
     });
 
     it.each([
@@ -101,41 +110,73 @@ describe("PasskeyPagePatchService", () => {
   });
 
   describe("::install with the services of the page", () => {
-    let bridgePorts;
+    let channels;
+
+    /**
+     * Offer a channel to the patch, as the bridge does, and collect what the patch sends on it.
+     * @returns {{port: MessagePort, messages: Array<object>}}
+     */
+    const offerChannelAsTheBridge = () => {
+      const channel = new MessageChannel();
+      channels.push(channel);
+      const messages = [];
+      channel.port1.onmessage = (event) => messages.push(event.data);
+      window.dispatchEvent(new MessageEvent(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, { ports: [channel.port2] }));
+      return { port: channel.port1, messages };
+    };
+
+    /**
+     * Let the messages already posted on the ports arrive.
+     * @returns {Promise<void>}
+     */
+    const flushPortMessages = async () => {
+      for (let i = 0; i < 10; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+    };
 
     beforeEach(() => {
       jest.useFakeTimers({ doNotFake: ["setImmediate"] });
-      bridgePorts = [];
-      window.location.origin = "https://localhost";
+      channels = [];
+      const pageWindow = new EventTarget();
+      window.addEventListener = pageWindow.addEventListener.bind(pageWindow);
+      window.dispatchEvent = pageWindow.dispatchEvent.bind(pageWindow);
       window.origin = "https://localhost";
       window.isSecureContext = true;
-      window.postMessage = jest.fn((message, targetOrigin, transfer) => bridgePorts.push(transfer[0]));
       PasskeyPagePatchService.install();
     });
 
     afterEach(() => {
-      for (const bridgePort of bridgePorts) {
-        bridgePort.close();
+      for (const channel of channels) {
+        channel.port1.close();
+        channel.port2.close();
       }
-      delete window.postMessage;
-      delete window.location.origin;
+      delete window.addEventListener;
+      delete window.dispatchEvent;
       delete window.origin;
       delete window.isSecureContext;
       jest.useRealTimers();
     });
 
-    it("should ask passbolt through the bridge, then hand the call back to the browser when passbolt steps aside", async () => {
+    it("should ask passbolt on the channel the bridge offers, then hand the call back to the browser when passbolt steps aside", async () => {
       expect.assertions(3);
+      const bridge = offerChannelAsTheBridge();
       const options = defaultPasskeyGetOptions();
       const call = navigator.credentials.get(options);
-      expect(window.postMessage.mock.calls[0][0]).toStrictEqual({
-        type: PASSKEY_REQUEST_TYPE,
-        version: PASSKEY_PROTOCOL_VERSION,
-        requestType: "get",
-        mediation: undefined,
-        publicKey: options.publicKey,
-      });
-      bridgePorts[0].postMessage(PASSKEY_STEP_ASIDE_ANSWER);
+      await flushPortMessages();
+      const request = bridge.messages.at(-1);
+      expect(request).toEqual(
+        PasskeyChannelEnvelope.build(request.messageId, PASSKEY_CHANNEL_EVENT.GET, {
+          data: { requestType: "get", mediation: undefined, publicKey: options.publicKey },
+        }),
+      );
+      bridge.port.postMessage(
+        PasskeyChannelEnvelope.build(
+          request.messageId,
+          PASSKEY_CHANNEL_EVENT.ANSWER,
+          PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+        ),
+      );
       await expect(call).resolves.toBe("got");
       expect(originalGet.mock.contexts[0]).toBe(navigator.credentials);
     });

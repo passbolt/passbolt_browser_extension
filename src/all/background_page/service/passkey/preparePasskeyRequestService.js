@@ -63,6 +63,7 @@ class PreparePasskeyRequestService {
       throw new PasskeyStepAsideError("The relying party is the passbolt instance.");
     }
     await this.assertSignedIn();
+    await this.assertPasskeyResourceTypesEnabled();
     await this.assertInterceptionEnabled();
     await this.assertPasskeyTypeEnabled();
     return { options, rpId, clientDataJson, origin };
@@ -78,6 +79,19 @@ class PreparePasskeyRequestService {
     const activeSession = await this.getOrFindActiveSessionService.getOrFind();
     if (!activeSession.isAuthenticated || activeSession.isMfaRequired || activeSession.isSessionOffline) {
       throw new PasskeyStepAsideError("The user is not signed in online.");
+    }
+  }
+
+  /**
+   * Assert the organization has the passkey resource types feature enabled.
+   * @returns {Promise<void>}
+   * @throws {PasskeyStepAsideError} If the feature is disabled, or the site settings are unavailable.
+   * @private
+   */
+  async assertPasskeyResourceTypesEnabled() {
+    const siteSettings = await this.getOrFindSiteSettingsService.getOrFind();
+    if (!siteSettings?.canIUse("passkeyResourceTypes")) {
+      throw new PasskeyStepAsideError("The passkey resource types are disabled.");
     }
   }
 

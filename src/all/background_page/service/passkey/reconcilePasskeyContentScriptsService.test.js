@@ -20,6 +20,7 @@ import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/sit
 import {
   passkeyInterceptionDisabledSiteSettings,
   passkeyInterceptionEnabledSiteSettings,
+  passkeyResourceTypesDisabledSiteSettings,
 } from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
 import ReconcilePasskeyContentScriptsService from "./reconcilePasskeyContentScriptsService";
 import AccountEntity from "../../model/entity/account/accountEntity";
@@ -163,6 +164,14 @@ describe("ReconcilePasskeyContentScriptsService", () => {
       [
         "the organisation disabled the interception",
         { siteSettings: passkeyInterceptionDisabledSiteSettings(), resourceTypes: resourceTypesCollectionDto() },
+      ],
+      [
+        "the organisation disabled the passkey resource types",
+        { siteSettings: passkeyResourceTypesDisabledSiteSettings(), resourceTypes: resourceTypesCollectionDto() },
+      ],
+      [
+        "the passkey resource types are disabled and the resource types are not fetched yet",
+        { siteSettings: passkeyResourceTypesDisabledSiteSettings() },
       ],
       [
         "the passkey type is not enabled",

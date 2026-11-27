@@ -63,7 +63,7 @@ export default class FindAndUpdateSiteSettingsLocalStorageService {
       // Anonymous sessions only set the in-memory runtime cache below.
       const activeSession = await this.getOrFindActiveSessionService.getOrFind();
       if (activeSession.isSessionOnline && activeSession.isAuthenticated) {
-        await this.siteSettingsLocalStorage.set(siteSettings);
+        await this.siteSettingsLocalStorage.setData(siteSettings);
         // The organisation switch for the passkey interception may have changed.
         await ReconcilePasskeyContentScriptsService.reconcile(this.account);
       }

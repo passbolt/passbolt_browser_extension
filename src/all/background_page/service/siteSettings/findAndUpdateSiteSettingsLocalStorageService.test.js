@@ -76,8 +76,8 @@ describe("FindAndUpdateSiteSettingsLocalStorageService", () => {
 
       await service.findAndUpdateAll();
 
-      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageKey)).toEqual(dto);
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toEqual(dto);
+      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageDataKey)).toEqual(dto);
+      expect(SiteSettingsLocalStorage._runtimeCachedData[service.siteSettingsLocalStorage.storageDataKey]).toEqual(dto);
     });
 
     it("reconciles the passkey content scripts once it stored the site settings when authenticated", async () => {
@@ -124,8 +124,10 @@ describe("FindAndUpdateSiteSettingsLocalStorageService", () => {
 
       await service.findAndUpdateAll();
 
-      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageKey)).toBeUndefined();
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toBeUndefined();
+      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageDataKey)).toBeUndefined();
+      expect(
+        SiteSettingsLocalStorage._runtimeCachedData[service.siteSettingsLocalStorage.storageDataKey],
+      ).toBeUndefined();
     });
 
     it("does not touch SiteSettingsLocalStorage when authenticated offline", async () => {
@@ -139,8 +141,10 @@ describe("FindAndUpdateSiteSettingsLocalStorageService", () => {
 
       await service.findAndUpdateAll();
 
-      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageKey)).toBeUndefined();
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toBeUndefined();
+      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageDataKey)).toBeUndefined();
+      expect(
+        SiteSettingsLocalStorage._runtimeCachedData[service.siteSettingsLocalStorage.storageDataKey],
+      ).toBeUndefined();
     });
 
     it("should handle API errors as if the user is not authenticated", async () => {
@@ -158,8 +162,10 @@ describe("FindAndUpdateSiteSettingsLocalStorageService", () => {
 
       expect(result.toDto()).toEqual(dto);
       expect(SiteSettingsRuntimeCache.get()).toEqual(dto);
-      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageKey)).toBeUndefined();
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toBeUndefined();
+      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageDataKey)).toBeUndefined();
+      expect(
+        SiteSettingsLocalStorage._runtimeCachedData[service.siteSettingsLocalStorage.storageDataKey],
+      ).toBeUndefined();
     });
   });
 
@@ -196,8 +202,10 @@ describe("FindAndUpdateSiteSettingsLocalStorageService", () => {
       jest.spyOn(service.findSiteSettingsService, "findSiteSettings").mockRejectedValue(new Error("API down"));
 
       await expect(service.findAndUpdateAll()).rejects.toThrow("API down");
-      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageKey)).toBeUndefined();
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toBeUndefined();
+      expect(await readBrowserStorage(service.siteSettingsLocalStorage.storageDataKey)).toBeUndefined();
+      expect(
+        SiteSettingsLocalStorage._runtimeCachedData[service.siteSettingsLocalStorage.storageDataKey],
+      ).toBeUndefined();
       expect(SiteSettingsRuntimeCache.get(account.id)).toBeNull();
     });
   });

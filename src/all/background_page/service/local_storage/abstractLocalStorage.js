@@ -75,8 +75,8 @@ class AbstractLocalStorage {
   async flush() {
     await browser.storage.local.remove(this.storageMetadataKey);
     await browser.storage.local.remove(this.storageDataKey);
-    delete AbstractLocalStorage._runtimeCachedData[this.storageDataKey];
-    delete AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey];
+    delete this.constructor._runtimeCachedData[this.storageDataKey];
+    delete this.constructor._runtimeCachedMetadata[this.storageMetadataKey];
     Log.write({ level: "debug", message: `${this.key} metadata flushed for (${this.account.id})` });
     Log.write({ level: "debug", message: `${this.key} flushed for (${this.account.id})` });
   }
@@ -86,15 +86,15 @@ class AbstractLocalStorage {
    * @return {Promise<object|undefined>}
    */
   async getMetadata() {
-    if (!AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey]) {
+    if (!this.constructor._runtimeCachedMetadata[this.storageMetadataKey]) {
       const data = await browser.storage.local.get([this.storageMetadataKey]);
       if (!data[this.storageMetadataKey]) {
         return;
       }
-      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = data[this.storageMetadataKey];
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = data[this.storageMetadataKey];
     }
 
-    return AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey];
+    return this.constructor._runtimeCachedMetadata[this.storageMetadataKey];
   }
 
   /**
@@ -102,15 +102,14 @@ class AbstractLocalStorage {
    * @return {Promise<object|Array|undefined>}
    */
   async getData() {
-    if (!AbstractLocalStorage._runtimeCachedData[this.storageDataKey]) {
+    if (!this.constructor._runtimeCachedData[this.storageDataKey]) {
       const data = await browser.storage.local.get([this.storageDataKey]);
       if (!data[this.storageDataKey]) {
         return;
       }
-      AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = data[this.storageDataKey];
+      this.constructor._runtimeCachedData[this.storageDataKey] = data[this.storageDataKey];
     }
-
-    return AbstractLocalStorage._runtimeCachedData[this.storageDataKey];
+    return this.constructor._runtimeCachedData[this.storageDataKey];
   }
 
   /**
@@ -164,8 +163,8 @@ class AbstractLocalStorage {
       const metadataDto = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString() }).toDto();
       const dataDto = data.toDto(this.constructor.DEFAULT_CONTAIN);
       await this._setBrowserStorage({ [this.storageDataKey]: dataDto, [this.storageMetadataKey]: metadataDto });
-      AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = dataDto;
-      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
+      this.constructor._runtimeCachedData[this.storageDataKey] = dataDto;
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
     });
   }
 
@@ -186,8 +185,8 @@ class AbstractLocalStorage {
     await navigator.locks.request(this.storageDataKey, async () => {
       const metadataDto = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString(), signature }).toDto();
       await this._setBrowserStorage({ [this.storageDataKey]: dataDto, [this.storageMetadataKey]: metadataDto });
-      AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = dataDto;
-      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
+      this.constructor._runtimeCachedData[this.storageDataKey] = dataDto;
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
     });
   }
 
@@ -206,7 +205,7 @@ class AbstractLocalStorage {
     await navigator.locks.request(this.storageMetadataKey, async () => {
       const metadataDto = metadata.toDto(this.constructor.DEFAULT_CONTAIN);
       await this._setBrowserStorage({ [this.storageMetadataKey]: metadataDto });
-      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
     });
   }
 

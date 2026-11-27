@@ -89,7 +89,7 @@ export default class GetOrFindSiteSettingsService {
    * @private
    */
   async _getFromLocalStorage() {
-    const lsDto = await this.siteSettingsLocalStorage.get();
+    const lsDto = await this.siteSettingsLocalStorage.getData();
     if (!lsDto) {
       return null;
     }

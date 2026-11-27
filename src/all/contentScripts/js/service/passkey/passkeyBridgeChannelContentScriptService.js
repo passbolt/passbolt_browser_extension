@@ -12,110 +12,191 @@
  * @since         5.19.0
  */
 import {
-  PASSKEY_CANCEL_TYPE,
-  PASSKEY_RECEIVED_ANSWER,
-  PASSKEY_REQUEST_TYPE,
-  PASSKEY_STEP_ASIDE_ANSWER,
-  PASSKEY_TAKEN_ANSWER,
+  PASSKEY_CHANNEL_EVENT,
+  PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+  PASSKEY_PROTOCOL_VERSION,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
+import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
 
 /**
- * The passkey bridge's end of the channel of one passkey request of the page patch: the MessagePort the patch
- * transferred with the request, in a window message. It acknowledges the request, reports its cancel, and gives the
- * patch passbolt's progress and answer.
+ * The bridge offers the channel to the patch every CHANNEL_INIT_PING_PERIOD_MS, at most CHANNEL_INIT_MAX_PINGS times,
+ * until the patch adopts one. Both scripts run at document_start, in an order the registration does not guarantee.
+ */
+const CHANNEL_INIT_PING_PERIOD_MS = 50;
+const CHANNEL_INIT_MAX_PINGS = 20;
+
+/**
+ * The bridge's end of the channel with the page patch: one MessageChannel per document, which the bridge creates and
+ * offers to the patch until the patch adopts it. It acknowledges the patch's requests, routes them to the handler of
+ * their event, reports their cancel, and gives the patch passbolt's progress and answers. Runs in the ISOLATED world.
  */
 class PasskeyBridgeChannelContentScriptService {
-  /**
-   * @constructor
-   * @param {MessagePort} port The port the patch transferred with its request.
-   */
-  constructor(port) {
-    this.port = port;
-    this.cancelled = new AbortController();
-    this.port.onmessage = (event) => this.handleMessage(event.data);
+  constructor() {
+    /**
+     * The bridge's ports of the channels offered to the patch, until the patch adopts one.
+     * @type {Array<MessagePort>}
+     */
+    this.offeredPorts = [];
+    /**
+     * The bridge's port of the channel the patch adopted, null until then.
+     * @type {MessagePort|null}
+     */
+    this.port = null;
+    this.pingCount = 0;
+    this.pingTimeoutId = null;
+    /**
+     * The handlers of the patch's requests, by event.
+     * @type {Map<string, Function>}
+     */
+    this.handlers = new Map();
+    /**
+     * The cancel of each request being handled, by message id.
+     * @type {Map<string, AbortController>}
+     */
+    this.cancellations = new Map();
   }
 
   /**
-   * Aborted when the patch cancels the request.
-   * @returns {AbortSignal}
+   * Handle the patch's requests of an event.
+   * @param {string} event The event (see PASSKEY_CHANNEL_EVENT).
+   * @param {Function} handler Called with the message id, the request data, still written by the page, and a signal
+   *   aborted when the patch cancels the request.
    */
-  get signal() {
-    return this.cancelled.signal;
+  on(event, handler) {
+    this.handlers.set(event, handler);
   }
 
   /**
-   * Handle a message of the patch: it only ever cancels the request.
-   * @param {{type: string}} message The message.
-   * @private
+   * Ping the patch with a channel until it adopts one.
    */
-  handleMessage(message) {
-    if (message?.type === PASSKEY_CANCEL_TYPE) {
-      this.cancelled.abort();
+  open() {
+    this.ping();
+  }
+
+  /**
+   * Give the patch passbolt's progress: passbolt shows the request to the user.
+   * @param {string} messageId The id the patch gave the request.
+   */
+  notifyTaken(messageId) {
+    this.send(messageId, PASSKEY_CHANNEL_EVENT.TAKEN);
+  }
+
+  /**
+   * Give the patch the answer to its request, if any.
+   * @param {string} messageId The id the patch gave the request.
+   * @param {{success: boolean, error: object, data: object}|null} answer The answer, in the fields of the envelope;
+   *   null when there is none to give: the patch cancelled, or another bridge of the page answers.
+   */
+  postAnswer(messageId, answer) {
+    this.cancellations.delete(messageId);
+    if (answer) {
+      this.send(messageId, PASSKEY_CHANNEL_EVENT.ANSWER, answer);
     }
-  }
-
-  /**
-   * Open the channel of a window message when it is a passkey request of the patch, and tell the patch the bridge
-   * received it.
-   * @param {MessageEvent} event The window message, posted by the patch or by any script of the page.
-   * @returns {PasskeyBridgeChannelContentScriptService|null} The channel, null when the message is not a passkey
-   *   request of the patch: it gets no answer.
-   */
-  static open(event) {
-    if (!PasskeyBridgeChannelContentScriptService.isPatchRequest(event)) {
-      return null;
-    }
-
-    const channel = new PasskeyBridgeChannelContentScriptService(event.ports[0]);
-    channel.port.postMessage(PASSKEY_RECEIVED_ANSWER);
-
-    return channel;
-  }
-
-  /**
-   * Tell the patch that passbolt shows the request to the user.
-   */
-  notifyTaken() {
-    this.port.postMessage(PASSKEY_TAKEN_ANSWER);
-  }
-
-  /**
-   * Give the patch passbolt's answer to the request.
-   * @param {{success: boolean, result: object}} answer The answer.
-   */
-  postAnswer(answer) {
-    this.port.postMessage(answer);
   }
 
   /**
    * Tell the patch to let the browser handle the request.
+   * @param {string} messageId The id the patch gave the request.
    */
-  stepAside() {
-    this.port.postMessage(PASSKEY_STEP_ASIDE_ANSWER);
+  stepAside(messageId) {
+    this.postAnswer(messageId, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
   }
 
   /**
-   * Whether the message is a passkey request the patch posted to this window, with exactly one MessagePort to answer
-   * on. It proves nothing about who wrote it: the background takes the origin from the port's sender, never from the
-   * message. A page can dispatch its own MessageEvent with any source, origin and ports: only the browser's events are
-   * trusted.
-   * @param {MessageEvent} event The window message.
-   * @returns {boolean}
+   * Ping the patch with a new channel, and ping it again later until it adopts one. The channel-init event is
+   * dispatched synchronously: a ping sent while both scripts run at document_start reaches the patch before any page
+   * script listens. A port can be transferred once, so each ping carries the port of a new channel.
    * @private
    */
-  static isPatchRequest(event) {
-    if (event.isTrusted !== true || event.source !== window || event.ports?.length !== 1) {
-      return false;
+  ping() {
+    const channel = new MessageChannel();
+    const port = channel.port1;
+    port.onmessage = (event) => this.handleMessage(port, event.data);
+    this.offeredPorts.push(port);
+    this.pingCount++;
+    window.dispatchEvent(new MessageEvent(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, { ports: [channel.port2] }));
+
+    if (this.port === null && this.pingCount < CHANNEL_INIT_MAX_PINGS) {
+      this.pingTimeoutId = setTimeout(() => this.ping(), CHANNEL_INIT_PING_PERIOD_MS);
+    }
+  }
+
+  /**
+   * Handle a message on one of the bridge's ports: the patch adopting the channel, then its requests and cancels.
+   * Anything else, or a message that is not a well formed envelope, is dropped.
+   * @param {MessagePort} port The port the message came on.
+   * @param {*} message The message, written by the patch or by any script of the page that holds the other port.
+   * @private
+   */
+  handleMessage(port, message) {
+    if (!PasskeyChannelEnvelope.isValid(message)) {
+      return;
     }
 
-    // Compare with location.origin, never window.origin: window.origin is "null" in a sandboxed document and would match.
-    if (event.origin !== window.location.origin || event.data?.type !== PASSKEY_REQUEST_TYPE) {
-      return false;
+    if (this.port === null) {
+      const isPatchReady = message.event === PASSKEY_CHANNEL_EVENT.CHANNEL_READY;
+      if (isPatchReady && message.data?.version === PASSKEY_PROTOCOL_VERSION) {
+        this.establish(port);
+      }
+      return;
     }
 
-    // instanceof can fail across the Firefox Xray boundary, where the tag still tells the type.
-    const port = event.ports[0];
-    return port instanceof MessagePort || Object.prototype.toString.call(port) === "[object MessagePort]";
+    // Only the adopted channel carries requests.
+    if (port !== this.port) {
+      return;
+    }
+
+    if (message.event === PASSKEY_CHANNEL_EVENT.CANCEL) {
+      this.cancellations.get(message.messageId)?.abort();
+      return;
+    }
+
+    const handler = this.handlers.get(message.event);
+    if (handler) {
+      this.handleRequest(handler, message);
+    }
+  }
+
+  /**
+   * Keep the channel the patch adopted, stop offering, and close the other offered channels.
+   * @param {MessagePort} port The bridge's port of the adopted channel.
+   * @private
+   */
+  establish(port) {
+    clearTimeout(this.pingTimeoutId);
+    this.port = port;
+    for (const offeredPort of this.offeredPorts) {
+      if (offeredPort !== port) {
+        offeredPort.close();
+      }
+    }
+
+    this.offeredPorts = [];
+  }
+
+  /**
+   * Tell the patch the bridge received its request, then hand the request to the handler of its event.
+   * @param {Function} handler The handler.
+   * @param {{messageId: string, data: (object|null)}} message The request.
+   * @private
+   */
+  handleRequest(handler, message) {
+    const { messageId, data } = message;
+    const cancelled = new AbortController();
+    this.cancellations.set(messageId, cancelled);
+    this.send(messageId, PASSKEY_CHANNEL_EVENT.RECEIVED);
+    handler(messageId, data, cancelled.signal);
+  }
+
+  /**
+   * Send a message to the patch.
+   * @param {string} messageId The id the patch gave the request.
+   * @param {string} event The event.
+   * @param {object} [fields] The other fields of the envelope.
+   * @private
+   */
+  send(messageId, event, fields) {
+    this.port.postMessage(PasskeyChannelEnvelope.build(messageId, event, fields));
   }
 }
 

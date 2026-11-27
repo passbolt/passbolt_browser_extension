@@ -69,3 +69,13 @@ export const mockRuntimePort = ({ name, sender } = {}) => {
     },
   };
 };
+
+/**
+ * The data of a passkey sign-in request, as the patch sends it on the channel.
+ * @param {object} data Fields to override.
+ * @returns {object}
+ */
+export const defaultPasskeyChannelRequestData = (data = {}) => {
+  const { requestType, mediation, publicKey } = defaultPasskeyRequestDto();
+  return { requestType, mediation, publicKey, ...data };
+};

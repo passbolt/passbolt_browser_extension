@@ -11,31 +11,38 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
+import {
+  PASSKEY_CHANNEL_EVENT,
+  PASSKEY_CHANNEL_UNAVAILABLE_ANSWER,
+} from "../../../common/passkey/passkeyBridgeProtocol";
 import RelayPasskeyRequestContentScriptController from "../controller/relayPasskeyRequestContentScriptController";
+import PasskeyBridgeChannelContentScriptService from "../service/passkey/passkeyBridgeChannelContentScriptService";
 import PasskeyBridgeLivenessContentScriptService from "../service/passkey/passkeyBridgeLivenessContentScriptService";
 
 /**
- * Listens to the window messages the passkey hook posts, unless a live bridge already serves the document. Registered
- * at document_start, so it runs before the page's own listeners.
+ * Serves the passkey requests of the page patch on the bridge's end of the channel, unless a live bridge already
+ * serves the document. Registered at document_start, so the bridge offers the channel before the page's scripts run.
  */
 const listen = function () {
   if (!PasskeyBridgeLivenessContentScriptService.claim()) {
     return;
   }
-  const listening = new AbortController();
-  window.addEventListener(
-    "message",
-    async (event) => {
-      // Left behind by a previous extension context: silent from now on, so it never answers before the live bridge.
-      if (!PasskeyBridgeLivenessContentScriptService.isAlive()) {
-        listening.abort();
-        return;
-      }
-      const controller = new RelayPasskeyRequestContentScriptController();
-      await controller._exec(event);
-    },
-    { capture: true, signal: listening.signal },
-  );
+
+  const channel = new PasskeyBridgeChannelContentScriptService();
+  const relay = async (messageId, data, signal) => {
+    // Left behind by a previous extension context: the patch lets the browser handle this request and every later one.
+    if (!PasskeyBridgeLivenessContentScriptService.isAlive()) {
+      channel.postAnswer(messageId, PASSKEY_CHANNEL_UNAVAILABLE_ANSWER);
+      return;
+    }
+
+    const controller = new RelayPasskeyRequestContentScriptController(channel, messageId, signal);
+    await controller._exec(data);
+  };
+
+  channel.on(PASSKEY_CHANNEL_EVENT.CREATE, relay);
+  channel.on(PASSKEY_CHANNEL_EVENT.GET, relay);
+  channel.open();
 };
 
 export const PasskeyBridgeEvents = { listen };

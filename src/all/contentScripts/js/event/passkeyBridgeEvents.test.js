@@ -13,52 +13,77 @@
  */
 import { PasskeyBridgeEvents } from "./passkeyBridgeEvents";
 import RelayPasskeyRequestContentScriptController from "../controller/relayPasskeyRequestContentScriptController";
+import PasskeyBridgeChannelContentScriptService from "../service/passkey/passkeyBridgeChannelContentScriptService";
 import PasskeyBridgeLivenessContentScriptService from "../service/passkey/passkeyBridgeLivenessContentScriptService";
+import {
+  PASSKEY_CHANNEL_EVENT,
+  PASSKEY_CHANNEL_UNAVAILABLE_ANSWER,
+} from "../../../common/passkey/passkeyBridgeProtocol";
+import { defaultPasskeyChannelRequestData } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
 
 describe("PasskeyBridgeEvents", () => {
+  /**
+   * The handler the bridge registered for an event of the channel.
+   * @param {string} event The event.
+   * @returns {Function|undefined}
+   */
+  const handlerOf = (event) =>
+    PasskeyBridgeChannelContentScriptService.prototype.on.mock.calls.find(([name]) => name === event)?.[1];
+
   beforeEach(() => {
-    window.addEventListener = jest.fn();
     jest.spyOn(PasskeyBridgeLivenessContentScriptService, "claim").mockReturnValue(true);
     jest.spyOn(PasskeyBridgeLivenessContentScriptService, "isAlive").mockReturnValue(true);
+    jest.spyOn(PasskeyBridgeChannelContentScriptService.prototype, "on");
+    jest.spyOn(PasskeyBridgeChannelContentScriptService.prototype, "open").mockImplementation(() => {});
+    jest.spyOn(PasskeyBridgeChannelContentScriptService.prototype, "postAnswer").mockImplementation(() => {});
     jest.spyOn(RelayPasskeyRequestContentScriptController.prototype, "_exec").mockImplementation(async () => {});
   });
 
   afterEach(() => {
-    delete window.addEventListener;
     jest.restoreAllMocks();
   });
 
   describe("PasskeyBridgeEvents::listen", () => {
-    it("should relay every window message through the controller, before the page's own listeners", async () => {
-      expect.assertions(2);
+    it("should offer the channel to the patch", () => {
+      expect.assertions(1);
       PasskeyBridgeEvents.listen();
-      expect(window.addEventListener).toHaveBeenCalledWith("message", expect.any(Function), {
-        capture: true,
-        signal: expect.any(AbortSignal),
-      });
-
-      const event = { data: {} };
-      await window.addEventListener.mock.calls[0][1](event);
-      expect(RelayPasskeyRequestContentScriptController.prototype._exec).toHaveBeenCalledWith(event);
+      expect(PasskeyBridgeChannelContentScriptService.prototype.open).toHaveBeenCalledTimes(1);
     });
 
-    it("should not listen when a live bridge already serves the document", () => {
+    it.each([[PASSKEY_CHANNEL_EVENT.CREATE], [PASSKEY_CHANNEL_EVENT.GET]])(
+      "should relay the %s requests of the channel through the controller",
+      async (event) => {
+        expect.assertions(2);
+        PasskeyBridgeEvents.listen();
+        const signal = new AbortController().signal;
+        await handlerOf(event)("1", defaultPasskeyChannelRequestData(), signal);
+        const controller = RelayPasskeyRequestContentScriptController.prototype._exec.mock.contexts[0];
+        expect(controller).toMatchObject({ messageId: "1", signal });
+        expect(RelayPasskeyRequestContentScriptController.prototype._exec).toHaveBeenCalledWith(
+          defaultPasskeyChannelRequestData(),
+        );
+      },
+    );
+
+    it("should not offer the channel when a live bridge already serves the document", () => {
       expect.assertions(1);
       PasskeyBridgeLivenessContentScriptService.claim.mockReturnValue(false);
       PasskeyBridgeEvents.listen();
-      expect(window.addEventListener).not.toHaveBeenCalled();
+      expect(PasskeyBridgeChannelContentScriptService.prototype.open).not.toHaveBeenCalled();
     });
 
-    it("should stay silent and stop listening once its extension context is gone, so the live bridge answers", async () => {
+    it("should tell the patch the channel is unavailable once its extension context is gone", async () => {
       expect.assertions(2);
       PasskeyBridgeEvents.listen();
-      const [, listener, { signal }] = window.addEventListener.mock.calls[0];
       PasskeyBridgeLivenessContentScriptService.isAlive.mockReturnValue(false);
 
-      await listener({ data: {} });
+      await handlerOf(PASSKEY_CHANNEL_EVENT.GET)("1", defaultPasskeyChannelRequestData(), new AbortController().signal);
 
+      expect(PasskeyBridgeChannelContentScriptService.prototype.postAnswer).toHaveBeenCalledWith(
+        "1",
+        PASSKEY_CHANNEL_UNAVAILABLE_ANSWER,
+      );
       expect(RelayPasskeyRequestContentScriptController.prototype._exec).not.toHaveBeenCalled();
-      expect(signal.aborted).toBe(true);
     });
   });
 });

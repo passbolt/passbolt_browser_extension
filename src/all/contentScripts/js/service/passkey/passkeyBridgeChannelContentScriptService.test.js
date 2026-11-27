@@ -13,98 +13,221 @@
  */
 import PasskeyBridgeChannelContentScriptService from "./passkeyBridgeChannelContentScriptService";
 import {
-  PASSKEY_CANCEL_TYPE,
-  PASSKEY_RECEIVED_ANSWER,
-  PASSKEY_STEP_ASIDE_ANSWER,
-  PASSKEY_TAKEN_ANSWER,
+  PASSKEY_CHANNEL_EVENT,
+  PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+  PASSKEY_PROTOCOL_VERSION,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
-import { defaultPatchMessageEvent } from "./passkeyBridgeChannelContentScriptService.test.data";
+import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
+import { defaultPasskeyChannelRequestData } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 
 describe("PasskeyBridgeChannelContentScriptService", () => {
-  let channels, patchPort;
+  let channel, offeredPorts, handler;
 
   /**
-   * A new port the patch could transfer with a request. Its messages are spied on.
-   * @returns {MessagePort}
+   * Let the messages already posted on the ports arrive. Node delivers them on the event loop, not on a timer.
+   * @returns {Promise<void>}
    */
-  const newPatchPort = () => {
-    const channel = new MessageChannel();
-    channels.push(channel);
-    jest.spyOn(channel.port1, "postMessage");
-    return channel.port1;
+  const flushPortMessages = async () => {
+    for (let i = 0; i < 10; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+
+  /**
+   * Send a message on the patch's port, as the patch does, and let it arrive.
+   * @param {MessagePort} patchPort The patch's port of an offered channel.
+   * @param {string} messageId The message id.
+   * @param {string} event The event.
+   * @param {object} [fields] The other fields of the envelope.
+   * @returns {Promise<void>}
+   */
+  const sendAsThePatch = async (patchPort, messageId, event, fields) => {
+    patchPort.postMessage(PasskeyChannelEnvelope.build(messageId, event, fields));
+    await flushPortMessages();
+  };
+
+  /**
+   * Adopt an offered channel, as the patch does.
+   * @param {MessagePort} patchPort The patch's port of the channel.
+   * @param {number} version The protocol version the patch speaks.
+   * @returns {Promise<void>}
+   */
+  const adoptAsThePatch = (patchPort, version = PASSKEY_PROTOCOL_VERSION) =>
+    sendAsThePatch(patchPort, "0", PASSKEY_CHANNEL_EVENT.CHANNEL_READY, { data: { version } });
+
+  /**
+   * Collect what the bridge sends on the patch's port. The messages come through a real MessageChannel, so Node builds
+   * them in its own realm: compare them with toEqual, as toStrictEqual also compares their prototype.
+   * @param {MessagePort} patchPort The patch's port.
+   * @returns {Array<object>}
+   */
+  const listenAsThePatch = (patchPort) => {
+    const messages = [];
+    patchPort.onmessage = (event) => messages.push(event.data);
+    return messages;
   };
 
   beforeEach(() => {
-    channels = [];
-    patchPort = newPatchPort();
-    window.location.origin = "https://localhost";
+    jest.useFakeTimers({ doNotFake: ["setImmediate"] });
+    const pageWindow = new EventTarget();
+    window.addEventListener = pageWindow.addEventListener.bind(pageWindow);
+    window.dispatchEvent = pageWindow.dispatchEvent.bind(pageWindow);
+    offeredPorts = [];
+    window.addEventListener(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, (event) => offeredPorts.push(event.ports[0]));
+    handler = jest.fn();
+    channel = new PasskeyBridgeChannelContentScriptService();
+    channel.on(PASSKEY_CHANNEL_EVENT.GET, handler);
   });
 
   afterEach(() => {
-    for (const channel of channels) {
-      channel.port1.close();
-      channel.port2.close();
+    for (const port of [...offeredPorts, ...channel.offeredPorts, channel.port]) {
+      port?.close();
     }
-    delete window.location.origin;
-    jest.restoreAllMocks();
+    delete window.addEventListener;
+    delete window.dispatchEvent;
+    jest.useRealTimers();
   });
 
   describe("::open", () => {
-    it("should open the channel of a request of the patch and tell the patch it received it", () => {
+    it("should offer the channel to the patch at once, in a channel-init window event carrying one port", () => {
       expect.assertions(2);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
-      expect(channel.port).toBe(patchPort);
-      expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER]]);
+      channel.open();
+      expect(offeredPorts).toHaveLength(1);
+      expect(offeredPorts[0]).toBeInstanceOf(MessagePort);
     });
 
-    it.each([
-      ["that are not passkey requests", () => ({ data: { type: "something-else" } })],
-      ["dispatched by a script of the page", () => ({ isTrusted: false })],
-      ["posted from an opaque origin while the page has its URL origin", () => ({ origin: "null" })],
-      ["posted by another window", () => ({ source: {} })],
-      ["posted from another origin", () => ({ origin: "https://attacker.example" })],
-      ["without data", () => ({ data: null })],
-      ["without a port", () => ({ ports: [] })],
-      ["with two ports", () => ({ ports: [patchPort, newPatchPort()] })],
-      ["with a port that is not a MessagePort", () => ({ ports: [{ postMessage: jest.fn() }] })],
-    ])("should not open a channel for window messages %s, nor answer them", (_, override) => {
+    it("should offer a new channel every 50 ms until the patch adopts one, at most 20 times", () => {
       expect.assertions(2);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort, override()));
-      expect(channel).toBeNull();
-      expect(patchPort.postMessage).not.toHaveBeenCalled();
+      channel.open();
+      jest.advanceTimersByTime(19 * 50);
+      expect(offeredPorts).toHaveLength(20);
+      jest.advanceTimersByTime(60_000);
+      expect(offeredPorts).toHaveLength(20);
+    });
+
+    it("should stop offering once the patch adopts a channel, and close the other offered channels", async () => {
+      expect.assertions(2);
+      channel.open();
+      jest.advanceTimersByTime(2 * 50);
+      const closedPorts = [];
+      for (const port of offeredPorts) {
+        port.addEventListener("close", () => closedPorts.push(offeredPorts.indexOf(port)));
+      }
+      await adoptAsThePatch(offeredPorts[1]);
+      jest.advanceTimersByTime(60_000);
+      expect(offeredPorts).toHaveLength(3);
+      expect(closedPorts.sort()).toStrictEqual([0, 2]);
+    });
+
+    it("should not take a channel the patch adopts with another protocol version", async () => {
+      expect.assertions(2);
+      channel.open();
+      await adoptAsThePatch(offeredPorts[0], PASSKEY_PROTOCOL_VERSION + 1);
+      const messages = listenAsThePatch(offeredPorts[0]);
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.GET, {
+        data: defaultPasskeyChannelRequestData(),
+      });
+      expect(handler).not.toHaveBeenCalled();
+      expect(messages).toHaveLength(0);
     });
   });
 
-  describe("::signal", () => {
-    it("should be aborted when the patch cancels the request, and only then", () => {
+  describe("::on", () => {
+    it("should tell the patch it received a request, then hand the request to the handler of its event", async () => {
       expect.assertions(2);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
-      patchPort.onmessage({ data: { type: "something-else" } });
-      expect(channel.signal.aborted).toBe(false);
-      patchPort.onmessage({ data: { type: PASSKEY_CANCEL_TYPE } });
-      expect(channel.signal.aborted).toBe(true);
+      channel.open();
+      await adoptAsThePatch(offeredPorts[0]);
+      const messages = listenAsThePatch(offeredPorts[0]);
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.GET, {
+        data: defaultPasskeyChannelRequestData(),
+      });
+      expect(messages).toEqual([PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.RECEIVED)]);
+      expect(handler).toHaveBeenCalledWith("1", defaultPasskeyChannelRequestData(), expect.any(AbortSignal));
+    });
+
+    it.each([
+      ["before the patch adopted the channel", async () => {}, PASSKEY_CHANNEL_EVENT.GET],
+      ["of an event without handler", adoptAsThePatch, PASSKEY_CHANNEL_EVENT.CREATE],
+    ])("should drop the requests %s", async (_, setUp, event) => {
+      expect.assertions(2);
+      channel.open();
+      await setUp(offeredPorts[0]);
+      const messages = listenAsThePatch(offeredPorts[0]);
+      await sendAsThePatch(offeredPorts[0], "1", event, { data: defaultPasskeyChannelRequestData() });
+      expect(handler).not.toHaveBeenCalled();
+      expect(messages).toHaveLength(0);
+    });
+
+    it("should drop the messages that are not well formed envelopes", async () => {
+      expect.assertions(2);
+      channel.open();
+      await adoptAsThePatch(offeredPorts[0]);
+      const messages = listenAsThePatch(offeredPorts[0]);
+      offeredPorts[0].postMessage({ type: "passbolt.passkey.request", requestType: "get" });
+      await flushPortMessages();
+      expect(handler).not.toHaveBeenCalled();
+      expect(messages).toHaveLength(0);
+    });
+
+    it("should abort the signal of a request when the patch cancels it, and only that request", async () => {
+      expect.assertions(2);
+      channel.open();
+      await adoptAsThePatch(offeredPorts[0]);
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.GET, {
+        data: defaultPasskeyChannelRequestData(),
+      });
+      await sendAsThePatch(offeredPorts[0], "2", PASSKEY_CHANNEL_EVENT.GET, {
+        data: defaultPasskeyChannelRequestData(),
+      });
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.CANCEL);
+      const [[, , cancelledSignal], [, , otherSignal]] = handler.mock.calls;
+      expect(cancelledSignal.aborted).toBe(true);
+      expect(otherSignal.aborted).toBe(false);
     });
   });
 
   describe("::notifyTaken, ::postAnswer and ::stepAside", () => {
-    it("should tell the patch that passbolt took the request, then give it the answer", () => {
+    let messages;
+
+    beforeEach(async () => {
+      channel.open();
+      await adoptAsThePatch(offeredPorts[0]);
+      messages = listenAsThePatch(offeredPorts[0]);
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.GET, {
+        data: defaultPasskeyChannelRequestData(),
+      });
+      // Only what comes after the acknowledgement.
+      messages.splice(0);
+    });
+
+    it("should tell the patch that passbolt took the request, then give it the answer", async () => {
       expect.assertions(1);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
-      const answer = { success: true, result: { action: "answer", credential: { id: "AAEC" } } };
-      channel.notifyTaken();
-      channel.postAnswer(answer);
-      expect(patchPort.postMessage.mock.calls).toStrictEqual([
-        [PASSKEY_RECEIVED_ANSWER],
-        [PASSKEY_TAKEN_ANSWER],
-        [answer],
+      const answer = { success: true, error: null, data: { credential: { id: "AAEC" } } };
+      channel.notifyTaken("1");
+      channel.postAnswer("1", answer);
+      await flushPortMessages();
+      expect(messages).toEqual([
+        PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.TAKEN),
+        PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.ANSWER, answer),
       ]);
     });
 
-    it("should tell the patch to let the browser handle the request", () => {
+    it("should tell the patch to let the browser handle the request", async () => {
       expect.assertions(1);
-      const channel = PasskeyBridgeChannelContentScriptService.open(defaultPatchMessageEvent(patchPort));
-      channel.stepAside();
-      expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER], [PASSKEY_STEP_ASIDE_ANSWER]]);
+      channel.stepAside("1");
+      await flushPortMessages();
+      expect(messages).toEqual([
+        PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.ANSWER, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER),
+      ]);
+    });
+
+    it("should give nothing when there is no answer to give, and forget the request's cancel", async () => {
+      expect.assertions(2);
+      channel.postAnswer("1", null);
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.CANCEL);
+      const [[, , signal]] = handler.mock.calls;
+      expect(messages).toHaveLength(0);
+      expect(signal.aborted).toBe(false);
     });
   });
 });

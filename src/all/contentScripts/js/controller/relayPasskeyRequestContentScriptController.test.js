@@ -14,81 +14,66 @@
 import RelayPasskeyRequestContentScriptController from "./relayPasskeyRequestContentScriptController";
 import PasskeyBridgeContentScriptService from "../service/passkey/passkeyBridgeContentScriptService";
 import PasskeyStepAsideError from "../../../background_page/error/passkeyStepAsideError";
-import {
-  PASSKEY_CANCEL_TYPE,
-  PASSKEY_RECEIVED_ANSWER,
-  PASSKEY_STEP_ASIDE_ANSWER,
-} from "../../../common/passkey/passkeyBridgeProtocol";
-import { defaultPasskeyRequestDto } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
-import { defaultPatchMessageEvent } from "../service/passkey/passkeyBridgeChannelContentScriptService.test.data";
+import { PASSKEY_CHANNEL_STEP_ASIDE_ANSWER } from "../../../common/passkey/passkeyBridgeProtocol";
+import { defaultPasskeyChannelRequestData } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
 import { requestsLongerInJsonThanTheirValues } from "../service/passkey/passkeyRequestSerializer.test.data";
 
 describe("RelayPasskeyRequestContentScriptController", () => {
-  let channels, patchPort;
-
-  /**
-   * A new port the patch could transfer with a request. Its messages are spied on.
-   * @returns {MessagePort}
-   */
-  const newPatchPort = () => {
-    const channel = new MessageChannel();
-    channels.push(channel);
-    jest.spyOn(channel.port1, "postMessage");
-    return channel.port1;
-  };
+  let channel, signal, controller;
 
   beforeEach(() => {
-    jest.clearAllMocks();
-    channels = [];
-    patchPort = newPatchPort();
-    jest.spyOn(PasskeyBridgeContentScriptService, "relay").mockImplementation(async () => PASSKEY_STEP_ASIDE_ANSWER);
-    window.location.origin = "https://localhost";
+    channel = { notifyTaken: jest.fn(), postAnswer: jest.fn(), stepAside: jest.fn() };
+    signal = new AbortController().signal;
+    controller = new RelayPasskeyRequestContentScriptController(channel, "1", signal);
+    jest
+      .spyOn(PasskeyBridgeContentScriptService, "relay")
+      .mockImplementation(async () => PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
   });
 
   afterEach(() => {
-    for (const channel of channels) {
-      channel.port1.close();
-      channel.port2.close();
-    }
-    delete window.location.origin;
     jest.restoreAllMocks();
   });
 
   describe("RelayPasskeyRequestContentScriptController::exec", () => {
-    it("should relay the request and return the answer", async () => {
+    it("should relay the request with the patch's cancel and return the answer", async () => {
       expect.assertions(2);
-      const signal = new AbortController().signal;
-      const onTaken = jest.fn();
-      const answer = await new RelayPasskeyRequestContentScriptController().exec(
-        defaultPasskeyRequestDto(),
+      const answer = await controller.exec(defaultPasskeyChannelRequestData());
+      expect(PasskeyBridgeContentScriptService.relay).toHaveBeenCalledWith(
+        defaultPasskeyChannelRequestData(),
         signal,
-        onTaken,
+        expect.any(Function),
       );
-      expect(PasskeyBridgeContentScriptService.relay).toHaveBeenCalledWith(defaultPasskeyRequestDto(), signal, onTaken);
-      expect(answer).toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      expect(answer).toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
+    });
+
+    it("should tell the patch when passbolt shows the request to the user", async () => {
+      expect.assertions(1);
+      PasskeyBridgeContentScriptService.relay.mockImplementation(async (_, __, onTaken) => {
+        onTaken();
+        return null;
+      });
+      await controller.exec(defaultPasskeyChannelRequestData());
+      expect(channel.notifyTaken).toHaveBeenCalledWith("1");
     });
 
     it("should check the copy, not the request the page can still change", async () => {
       expect.assertions(1);
       let reads = 0;
-      const request = defaultPasskeyRequestDto();
-      Object.defineProperty(request, "requestType", {
+      const data = defaultPasskeyChannelRequestData();
+      Object.defineProperty(data, "requestType", {
         enumerable: true,
         get: () => (reads++ === 0 ? "get" : "store"),
       });
-      await new RelayPasskeyRequestContentScriptController().exec(request, new AbortController().signal);
+      await controller.exec(data);
       expect(PasskeyBridgeContentScriptService.relay.mock.calls[0][0].requestType).toBe("get");
     });
 
     it.each([
-      ["of another version", { version: 2 }],
       ["of an unknown request type", { requestType: "store" }],
+      ["without a request type", { requestType: undefined }],
     ])("should step aside without contacting the background on requests %s", async (_, override) => {
       expect.assertions(2);
-      const promise = new RelayPasskeyRequestContentScriptController().exec(
-        defaultPasskeyRequestDto(override),
-        new AbortController().signal,
-      );
+      const promise = controller.exec(defaultPasskeyChannelRequestData(override));
       await expect(promise).rejects.toThrow(PasskeyStepAsideError);
       expect(PasskeyBridgeContentScriptService.relay).not.toHaveBeenCalled();
     });
@@ -101,80 +86,29 @@ describe("RelayPasskeyRequestContentScriptController", () => {
       ]),
     ])("should throw without contacting the background on requests %s", async (_, override) => {
       expect.assertions(2);
-      const promise = new RelayPasskeyRequestContentScriptController().exec(
-        defaultPasskeyRequestDto(override),
-        new AbortController().signal,
-      );
+      const promise = controller.exec(defaultPasskeyChannelRequestData(override));
       await expect(promise).rejects.toThrow();
       expect(PasskeyBridgeContentScriptService.relay).not.toHaveBeenCalled();
     });
   });
 
   describe("RelayPasskeyRequestContentScriptController::_exec", () => {
-    /**
-     * Make the controller handle a window message posted by the patch.
-     * @param {MessagePort} port The port the patch transferred.
-     * @param {object} data Fields of the event to override.
-     * @returns {Promise<void>}
-     */
-    const postAsThePatch = (port = patchPort, data = {}) =>
-      new RelayPasskeyRequestContentScriptController()._exec(defaultPatchMessageEvent(port, data));
-
-    it("should tell the patch it received the request, then give it the answer", async () => {
-      expect.assertions(1);
-      await postAsThePatch();
-      expect(patchPort.postMessage.mock.calls).toStrictEqual([
-        [{ success: true, result: { action: "received" } }],
-        [{ success: true, result: { action: "step-aside" } }],
-      ]);
-    });
-
-    it("should tell the patch when passbolt shows the request to the user, before the answer", async () => {
-      expect.assertions(1);
-      PasskeyBridgeContentScriptService.relay.mockImplementation(async (_, __, onTaken) => {
-        onTaken();
-        return PASSKEY_STEP_ASIDE_ANSWER;
-      });
-      await postAsThePatch();
-      expect(patchPort.postMessage.mock.calls).toStrictEqual([
-        [PASSKEY_RECEIVED_ANSWER],
-        [{ success: true, result: { action: "taken" } }],
-        [PASSKEY_STEP_ASIDE_ANSWER],
-      ]);
-    });
-
-    it("should step aside when the request cannot be relayed", async () => {
-      expect.assertions(1);
-      await postAsThePatch(patchPort, { data: defaultPasskeyRequestDto({ version: 2 }) });
-      expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER], [PASSKEY_STEP_ASIDE_ANSWER]]);
-    });
-
-    it("should not answer the patch when it cancelled the request", async () => {
-      expect.assertions(1);
-      PasskeyBridgeContentScriptService.relay.mockImplementation(async () => null);
-      await postAsThePatch();
-      expect(patchPort.postMessage.mock.calls).toStrictEqual([[PASSKEY_RECEIVED_ANSWER]]);
-    });
-
-    it("should abort the relay when the patch cancels the request", async () => {
+    it.each([
+      ["passbolt's answer", { success: true, error: null, data: { credential: { id: "AAEC" } } }],
+      ["no answer when there is none to give", null],
+    ])("should give the patch %s on the channel", async (_, answer) => {
       expect.assertions(2);
-      let signal;
-      PasskeyBridgeContentScriptService.relay.mockImplementation(async (_, relaySignal) => {
-        signal = relaySignal;
-        return null;
-      });
-      await postAsThePatch();
-      patchPort.onmessage({ data: { type: "something-else" } });
-      expect(signal.aborted).toBe(false);
-      patchPort.onmessage({ data: { type: PASSKEY_CANCEL_TYPE } });
-      expect(signal.aborted).toBe(true);
+      PasskeyBridgeContentScriptService.relay.mockImplementation(async () => answer);
+      await controller._exec(defaultPasskeyChannelRequestData());
+      expect(channel.postAnswer).toHaveBeenCalledWith("1", answer);
+      expect(channel.stepAside).not.toHaveBeenCalled();
     });
 
-    it("should ignore window messages that are not requests of the patch", async () => {
+    it("should tell the patch to step aside when the request cannot be relayed", async () => {
       expect.assertions(2);
-      await postAsThePatch(patchPort, { isTrusted: false });
-      expect(PasskeyBridgeContentScriptService.relay).not.toHaveBeenCalled();
-      expect(patchPort.postMessage).not.toHaveBeenCalled();
+      await controller._exec(defaultPasskeyChannelRequestData({ requestType: "store" }));
+      expect(channel.stepAside).toHaveBeenCalledWith("1");
+      expect(channel.postAnswer).not.toHaveBeenCalled();
     });
   });
 });

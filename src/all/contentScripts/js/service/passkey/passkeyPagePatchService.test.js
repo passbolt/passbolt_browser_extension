@@ -12,7 +12,7 @@
  * @since         5.18.0
  */
 import {
-  PASSKEY_HOOK_GUARD_KEY,
+  PASSKEY_PATCH_GUARD_KEY,
   PASSKEY_PROTOCOL_VERSION,
   PASSKEY_REQUEST_TYPE,
   PASSKEY_STEP_ASIDE_ANSWER,
@@ -70,7 +70,10 @@ describe("PasskeyPagePatchService", () => {
     it("should mark the prototype with a guard that cannot be enumerated or changed", () => {
       expect.assertions(1);
       PasskeyPagePatchService.install(ceremonyService);
-      const guard = Object.getOwnPropertyDescriptor(CredentialsContainer.prototype, Symbol.for(PASSKEY_HOOK_GUARD_KEY));
+      const guard = Object.getOwnPropertyDescriptor(
+        CredentialsContainer.prototype,
+        Symbol.for(PASSKEY_PATCH_GUARD_KEY),
+      );
       expect(guard).toStrictEqual({ value: true, writable: false, enumerable: false, configurable: false });
     });
 

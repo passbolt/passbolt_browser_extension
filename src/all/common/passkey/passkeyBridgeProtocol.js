@@ -29,8 +29,12 @@ export const PASSKEY_PROTOCOL_VERSION = 1;
 /** The name of the runtime port the bridge opens to the background. */
 export const PASSKEY_BRIDGE_PORT_NAME = "passbolt-passkey-bridge";
 
-/** The Symbol.for key of the guard the hook puts on CredentialsContainer.prototype, so it is installed only once. */
-export const PASSKEY_HOOK_GUARD_KEY = "passbolt.passkey.hook";
+/**
+ * The Symbol.for key of the guard the patch puts on CredentialsContainer.prototype, so it is installed only once. The
+ * value keeps its first name: a patch of an earlier version, still running in an open tab after an update, must keep
+ * stopping the new one from wrapping the calls a second time.
+ */
+export const PASSKEY_PATCH_GUARD_KEY = "passbolt.passkey.hook";
 
 /** The Symbol.for key of the guard the bridge puts on its ISOLATED world global, so one live bridge runs per document. */
 export const PASSKEY_BRIDGE_GUARD_KEY = "passbolt.passkey.bridge";

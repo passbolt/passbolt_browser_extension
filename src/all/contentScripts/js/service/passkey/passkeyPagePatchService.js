@@ -11,10 +11,10 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import { PASSKEY_HOOK_GUARD_KEY } from "../../../../common/passkey/passkeyBridgeProtocol";
+import { PASSKEY_PATCH_GUARD_KEY } from "../../../../common/passkey/passkeyBridgeProtocol";
 
 /**
- * The passkey hook. Runs in the page MAIN world at document_start, in the top frame (see
+ * The passkey patch. Runs in the page MAIN world at document_start, in the top frame (see
  * PasskeyContentScriptRegistrationService).
  * It only plugs passbolt into navigator.credentials: the ceremony service it is given handles every call.
  */
@@ -31,9 +31,9 @@ class PasskeyPagePatchService {
     const prototype = CredentialsContainer.prototype;
     /*
      * Open tabs get the passkey scripts again when they are registered anew (extension update or reload, Safari and
-     * Firefox on their own too). The first hook stays in charge, and keeps talking to whichever bridge is alive.
+     * Firefox on their own too). The first patch stays in charge, and keeps talking to whichever bridge is alive.
      */
-    const guard = Symbol.for(PASSKEY_HOOK_GUARD_KEY);
+    const guard = Symbol.for(PASSKEY_PATCH_GUARD_KEY);
     if (Object.hasOwn(prototype, guard)) {
       return;
     }

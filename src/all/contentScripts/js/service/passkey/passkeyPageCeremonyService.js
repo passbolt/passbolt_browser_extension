@@ -11,7 +11,7 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.19.0
  */
-import { PASSKEY_ERROR_NAME } from "../../../../common/passkey/passkeyBridgeProtocol";
+import { PASSKEY_ERROR_NAME, PASSKEY_SERVED_MEDIATIONS } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyPageCredentialService from "./passkeyPageCredentialService";
 import { PASSKEY_PAGE_REQUEST_OUTCOME } from "./passkeyPageChannelService";
 
@@ -22,15 +22,6 @@ import { PASSKEY_PAGE_REQUEST_OUTCOME } from "./passkeyPageChannelService";
 const MIN_ANSWER_TIMEOUT_MS = 3 * 60 * 1000;
 const MAX_ANSWER_TIMEOUT_MS = 10 * 60 * 1000;
 const DEFAULT_ANSWER_TIMEOUT_MS = 5 * 60 * 1000;
-
-/**
- * The mediations passbolt serves, per call. Silent needs no UI, conditional create and immediate get are not served:
- * they stay with the browser, and never take the place of a pending conditional get.
- */
-const SERVED_MEDIATIONS = {
-  create: [undefined, "optional", "required"],
-  get: [undefined, "optional", "required", "conditional"],
-};
 
 /** The members of the options passbolt reads. Any other credential type asked for (password, identity...) stays with the browser. */
 const SERVED_OPTION_MEMBERS = ["publicKey", "signal", "mediation"];
@@ -247,7 +238,7 @@ class PasskeyPageCeremonyService {
    */
   static isServedByPassbolt(requestType, options) {
     return (
-      SERVED_MEDIATIONS[requestType].includes(options.mediation) &&
+      PASSKEY_SERVED_MEDIATIONS[requestType].includes(options.mediation) &&
       options.publicKey.uiMode === undefined &&
       Object.keys(options).every((member) => SERVED_OPTION_MEMBERS.includes(member) || options[member] === undefined)
     );

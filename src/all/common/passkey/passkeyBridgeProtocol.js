@@ -36,8 +36,15 @@ export const PASSKEY_BRIDGE_GUARD_KEY = "passbolt.passkey.bridge";
 /** The WebAuthn calls the patch relays. */
 export const PASSKEY_REQUEST_TYPES = ["create", "get"];
 
-/** The mediations the page can ask for. */
-export const PASSKEY_MEDIATIONS = ["silent", "optional", "conditional", "required"];
+/**
+ * The mediations passbolt serves, per call. Silent needs no UI, conditional create and immediate get are not served:
+ * they stay with the browser, and never take the place of a pending conditional get. The patch hands the others to
+ * the browser, and the background refuses them, as anything in the page can send a request.
+ */
+export const PASSKEY_SERVED_MEDIATIONS = Object.freeze({
+  create: Object.freeze([undefined, "optional", "required"]),
+  get: Object.freeze([undefined, "optional", "required", "conditional"]),
+});
 
 /** The largest request accepted, counted as characters of its JSON form, bytes as base64url. */
 export const PASSKEY_MAX_REQUEST_SIZE = 128 * 1024;

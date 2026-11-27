@@ -14,11 +14,16 @@
 import EntityV2 from "passbolt-styleguide/src/shared/models/entity/abstract/entityV2";
 import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 import {
-  PASSKEY_MEDIATIONS,
   PASSKEY_PROTOCOL_VERSION,
   PASSKEY_REQUEST_TYPE,
   PASSKEY_REQUEST_TYPES,
+  PASSKEY_SERVED_MEDIATIONS,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
+
+/** The mediations passbolt serves for one call or the other; the build rules check the call. */
+const SERVED_MEDIATIONS = [...new Set(Object.values(PASSKEY_SERVED_MEDIATIONS).flat())].filter(
+  (mediation) => mediation !== undefined,
+);
 
 /**
  * The passkey request message the bridge sends to the background. It is written by the page: every field is a claim.
@@ -36,7 +41,7 @@ class PasskeyBridgeRequestEntity extends EntityV2 {
         type: { type: "string", enum: [PASSKEY_REQUEST_TYPE] },
         version: { type: "integer", enum: [PASSKEY_PROTOCOL_VERSION] },
         requestType: { type: "string", enum: PASSKEY_REQUEST_TYPES },
-        mediation: { type: "string", enum: PASSKEY_MEDIATIONS },
+        mediation: { type: "string", enum: SERVED_MEDIATIONS },
         publicKey: { type: "object" },
       },
     };
@@ -44,13 +49,20 @@ class PasskeyBridgeRequestEntity extends EntityV2 {
 
   /**
    * @inheritDoc
-   * The schema accepts null and arrays as objects: the public key options must be a plain object.
+   * The schema accepts null and arrays as objects: the public key options must be a plain object. The mediation must be
+   * one passbolt serves for the call: the patch's filter can be skipped by anything in the page.
    */
   validateBuildRules() {
-    const publicKey = this._props.publicKey;
+    const { requestType, mediation, publicKey } = this._props;
     if (publicKey === null || Array.isArray(publicKey)) {
       const error = new EntityValidationError();
       error.addError("publicKey", "type", "The publicKey should be an object.");
+      throw error;
+    }
+
+    if (!PASSKEY_SERVED_MEDIATIONS[requestType].includes(mediation)) {
+      const error = new EntityValidationError();
+      error.addError("mediation", "enum", `The mediation is not served for a ${requestType} request.`);
       throw error;
     }
   }

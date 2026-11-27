@@ -52,8 +52,8 @@ describe("PasskeyBridgeRequestEntity", () => {
       assertEntityProperty.enumeration(
         PasskeyBridgeRequestEntity,
         "mediation",
-        ["silent", "optional", "conditional", "required"],
-        ["immediate"],
+        ["optional", "required", "conditional"],
+        ["silent", "immediate"],
       );
     });
 
@@ -81,6 +81,26 @@ describe("PasskeyBridgeRequestEntity", () => {
       expect.assertions(1);
       const entity = new PasskeyBridgeRequestEntity(defaultPasskeyRequestDto({ origin: "https://bank.com" }));
       expect(entity.toDto().origin).toBeUndefined();
+    });
+
+    it.each([
+      ["create", undefined],
+      ["create", "optional"],
+      ["create", "required"],
+      ["get", undefined],
+      ["get", "optional"],
+      ["get", "required"],
+      ["get", "conditional"],
+    ])("works with a %s request of the mediation %s, which passbolt serves", (requestType, mediation) => {
+      expect.assertions(1);
+      const dto = defaultPasskeyRequestDto({ requestType, mediation });
+      expect(() => new PasskeyBridgeRequestEntity(dto)).not.toThrow();
+    });
+
+    it("refuses a conditional create request, which passbolt does not serve", () => {
+      expect.assertions(1);
+      const dto = defaultPasskeyRequestDto({ requestType: "create", mediation: "conditional" });
+      expect(() => new PasskeyBridgeRequestEntity(dto)).toThrow(EntityValidationError);
     });
 
     it.each([

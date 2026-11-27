@@ -124,7 +124,7 @@ describe("PasskeyRequestController", () => {
         expect(port.postMessage).toHaveBeenCalledWith(PASSKEY_STEP_ASIDE_ANSWER);
       });
 
-      it.each(["silent", "optional", "required", undefined])(
+      it.each(["optional", "required", undefined])(
         "should wait for the user's consent in QuickAccess on a %s get, never sign before",
         async (mediation) => {
           expect.assertions(2);
@@ -188,17 +188,20 @@ describe("PasskeyRequestController", () => {
       expect(answer).toBe(userAnswer);
     });
 
-    it.each(["silent", "conditional"])(
-      "should wait for the user's consent in QuickAccess on a %s create a page forged",
-      async (mediation) => {
-        expect.assertions(2);
-        jest.spyOn(PendingPasskeyRequestService, "waitForUser").mockResolvedValue(PASSKEY_STEP_ASIDE_ANSWER);
-        jest.spyOn(PasskeyAuthenticatorService, "makeCredential");
-        await new PasskeyRequestController(openPort()).exec(
-          defaultPasskeyRequestDto({ requestType: "create", mediation: mediation }),
-        );
-        expect(PendingPasskeyRequestService.waitForUser).toHaveBeenCalledTimes(1);
-        expect(PasskeyAuthenticatorService.makeCredential).not.toHaveBeenCalled();
+    it.each([
+      ["get", "silent"],
+      ["create", "silent"],
+      ["create", "conditional"],
+    ])(
+      "should step aside from a %s request of the mediation %s a page forged, which passbolt does not serve",
+      async (requestType, mediation) => {
+        expect.assertions(3);
+        jest.spyOn(PendingPasskeyRequestService, "waitForUser");
+        const port = openPort();
+        await new PasskeyRequestController(port)._exec(defaultPasskeyRequestDto({ requestType, mediation }));
+        expect(PasskeyRequestPolicyService.prototype.prepare).not.toHaveBeenCalled();
+        expect(PendingPasskeyRequestService.waitForUser).not.toHaveBeenCalled();
+        expect(port.postMessage).toHaveBeenCalledWith(PASSKEY_STEP_ASIDE_ANSWER);
       },
     );
 

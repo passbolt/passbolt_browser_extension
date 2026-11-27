@@ -12,6 +12,8 @@
  * @since         5.18.0
  */
 import { PASSKEY_PATCH_GUARD_KEY } from "../../../../common/passkey/passkeyBridgeProtocol";
+import PasskeyPageCeremonyService from "./passkeyPageCeremonyService";
+import PasskeyPageChannelService from "./passkeyPageChannelService";
 
 /**
  * The passkey patch. Runs in the page MAIN world at document_start, in the top frame (see
@@ -21,9 +23,8 @@ import { PASSKEY_PATCH_GUARD_KEY } from "../../../../common/passkey/passkeyBridg
 class PasskeyPagePatchService {
   /**
    * Wrap the browser's create and get of navigator.credentials, once per page.
-   * @param {PasskeyPageCeremonyService} ceremonyService The service handling the calls.
    */
-  static install(ceremonyService) {
+  static install() {
     if (typeof CredentialsContainer === "undefined") {
       return;
     }
@@ -38,6 +39,9 @@ class PasskeyPagePatchService {
       return;
     }
     Object.defineProperty(prototype, guard, { value: true });
+
+    const chanelService = new PasskeyPageChannelService();
+    const ceremonyService = new PasskeyPageCeremonyService(chanelService);
 
     prototype.create = PasskeyPagePatchService.wrap(prototype.create, "create", ceremonyService);
     prototype.get = PasskeyPagePatchService.wrap(prototype.get, "get", ceremonyService);

@@ -20,10 +20,9 @@ import {
 import PasskeyPageCeremonyService from "./passkeyPageCeremonyService";
 import PasskeyPagePatchService from "./passkeyPagePatchService";
 import { defaultPasskeyCreateOptions, defaultPasskeyGetOptions } from "./passkeyPagePatchService.test.data";
-import PasskeyPageChannelService from "./passkeyPageChannelService";
 
 describe("PasskeyPagePatchService", () => {
-  let originalCreate, originalGet, ceremonyService;
+  let originalCreate, originalGet;
 
   beforeEach(() => {
     originalCreate = jest.fn().mockResolvedValue("created");
@@ -32,17 +31,25 @@ describe("PasskeyPagePatchService", () => {
     CredentialsContainer.prototype.create = originalCreate;
     CredentialsContainer.prototype.get = originalGet;
     Object.defineProperty(navigator, "credentials", { value: new CredentialsContainer(), configurable: true });
-    ceremonyService = {
-      create: jest.fn().mockReturnValue("answered by the ceremony service"),
-      get: jest.fn().mockReturnValue("answered by the ceremony service"),
-    };
   });
 
   afterEach(() => {
     delete global.CredentialsContainer;
+    jest.restoreAllMocks();
   });
 
   describe("::install", () => {
+    let ceremonyService;
+
+    beforeEach(() => {
+      // The calls of the ceremony service the patch builds.
+      const answer = "answered by the ceremony service";
+      ceremonyService = {
+        create: jest.spyOn(PasskeyPageCeremonyService.prototype, "create").mockReturnValue(answer),
+        get: jest.spyOn(PasskeyPageCeremonyService.prototype, "get").mockReturnValue(answer),
+      };
+    });
+
     it.each([
       ["create", defaultPasskeyCreateOptions],
       ["get", defaultPasskeyGetOptions],
@@ -50,7 +57,7 @@ describe("PasskeyPagePatchService", () => {
       "should hand every %s call to the ceremony service, with the browser's own function and the container",
       (requestType, build) => {
         expect.assertions(2);
-        PasskeyPagePatchService.install(ceremonyService);
+        PasskeyPagePatchService.install();
         const options = build();
         const result = navigator.credentials[requestType](options);
         const original = requestType === "create" ? originalCreate : originalGet;
@@ -61,7 +68,7 @@ describe("PasskeyPagePatchService", () => {
 
     it("should patch the prototype so a fresh navigator.credentials instance is patched too", () => {
       expect.assertions(1);
-      PasskeyPagePatchService.install(ceremonyService);
+      PasskeyPagePatchService.install();
       const credentials = new CredentialsContainer();
       credentials.get(defaultPasskeyGetOptions());
       expect(ceremonyService.get.mock.contexts).toHaveLength(1);
@@ -69,7 +76,7 @@ describe("PasskeyPagePatchService", () => {
 
     it("should mark the prototype with a guard that cannot be enumerated or changed", () => {
       expect.assertions(1);
-      PasskeyPagePatchService.install(ceremonyService);
+      PasskeyPagePatchService.install();
       const guard = Object.getOwnPropertyDescriptor(
         CredentialsContainer.prototype,
         Symbol.for(PASSKEY_PATCH_GUARD_KEY),
@@ -78,19 +85,19 @@ describe("PasskeyPagePatchService", () => {
     });
 
     it("should not wrap the browser's calls again when it is injected a second time", () => {
-      expect.assertions(2);
-      const secondCeremonyService = { create: jest.fn(), get: jest.fn() };
-      PasskeyPagePatchService.install(ceremonyService);
-      PasskeyPagePatchService.install(secondCeremonyService);
-      navigator.credentials.get(defaultPasskeyGetOptions());
-      expect(ceremonyService.get.mock.calls[0][0]).toBe(originalGet);
-      expect(secondCeremonyService.get).not.toHaveBeenCalled();
+      expect.assertions(1);
+      PasskeyPagePatchService.install();
+      PasskeyPagePatchService.install();
+      const options = defaultPasskeyGetOptions();
+      navigator.credentials.get(options);
+      // Wrapped twice, the call would reach the ceremony service with the first wrapper instead of the browser's get.
+      expect(ceremonyService.get.mock.calls).toStrictEqual([[originalGet, navigator.credentials, options]]);
     });
 
     it("should not throw in a browser without CredentialsContainer", () => {
       expect.assertions(1);
       delete global.CredentialsContainer;
-      expect(() => PasskeyPagePatchService.install(ceremonyService)).not.toThrow();
+      expect(() => PasskeyPagePatchService.install()).not.toThrow();
     });
   });
 
@@ -104,7 +111,7 @@ describe("PasskeyPagePatchService", () => {
       window.origin = "https://localhost";
       window.isSecureContext = true;
       window.postMessage = jest.fn((message, targetOrigin, transfer) => bridgePorts.push(transfer[0]));
-      PasskeyPagePatchService.install(new PasskeyPageCeremonyService(new PasskeyPageChannelService()));
+      PasskeyPagePatchService.install();
     });
 
     afterEach(() => {

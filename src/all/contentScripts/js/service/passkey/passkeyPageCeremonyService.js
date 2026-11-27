@@ -55,8 +55,8 @@ class PasskeyPageCeremonyService {
    * @param {CredentialCreationOptions} options The options the page passed.
    * @returns {Promise<PublicKeyCredential>|*} What passbolt or the browser answers.
    */
-  create(original, credentials, options) {
-    return this.handle("create", original, credentials, options);
+  async create(original, credentials, options) {
+    return await this.handle("create", original, credentials, options);
   }
 
   /**
@@ -66,20 +66,21 @@ class PasskeyPageCeremonyService {
    * @param {CredentialRequestOptions} options The options the page passed.
    * @returns {Promise<PublicKeyCredential>|*} What passbolt or the browser answers.
    */
-  get(original, credentials, options) {
-    return this.handle("get", original, credentials, options);
+  async get(original, credentials, options) {
+    return await this.handle("get", original, credentials, options);
   }
 
   /**
    * Handle a call: passkey calls go to passbolt first, the others straight to the browser.
    * @param {string} requestType "create" or "get"
+   * @param {Function} toCredential Turns the credential passbolt answered, in its JSON form, into a PublicKeyCredential.
    * @param {Function} original The browser's own create or get.
    * @param {CredentialsContainer} credentials The container the page called it on.
    * @param {CredentialCreationOptions|CredentialRequestOptions} options The options the page passed.
    * @returns {Promise<PublicKeyCredential>|*} What passbolt or the browser answers.
    * @private
    */
-  handle(requestType, original, credentials, options) {
+  async handle(requestType, original, credentials, options) {
     /*
      * Calls the background could not judge go straight to the browser: no publicKey, an insecure context or an opaque
      * origin. Only a shortcut: the page can redefine these, and the background makes the real check from the sender
@@ -88,24 +89,28 @@ class PasskeyPageCeremonyService {
     if (!options?.publicKey || !window.isSecureContext || window.origin === "null") {
       return original.call(credentials, options);
     }
+
     if (!PasskeyPageCeremonyService.isServedByPassbolt(requestType, options)) {
       return original.call(credentials, options);
     }
+
     if (options.mediation === "conditional") {
       return this.getConditionally(original, credentials, options);
     }
-    return this.askPassbolt(requestType, options).then(async ({ credential, taken, answerDeadline }) => {
-      if (credential) {
-        return requestType === "create"
-          ? PasskeyPageCredentialService.fromRegistrationJson(credential)
-          : PasskeyPageCredentialService.fromAuthenticationJson(credential);
-      }
-      // The browser handles the request; its own dialog needs the focus passbolt's window may still hold.
-      if (taken) {
-        await PasskeyPageCeremonyService.waitForFocus(options.signal, answerDeadline);
-      }
-      return original.call(credentials, options);
-    });
+
+    const passboltResponse = await this.askPassbolt(requestType, options);
+    if (passboltResponse.credential) {
+      return requestType === "create"
+        ? PasskeyPageCredentialService.fromRegistrationJson(passboltResponse.credential)
+        : PasskeyPageCredentialService.fromAuthenticationJson(passboltResponse.credential);
+    }
+
+    // The browser handles the request; its own dialog needs the focus passbolt's window may still hold.
+    if (passboltResponse.taken) {
+      await PasskeyPageCeremonyService.waitForFocus(options.signal, passboltResponse.answerDeadline);
+    }
+
+    return original.call(credentials, options);
   }
 
   /**
@@ -125,13 +130,16 @@ class PasskeyPageCeremonyService {
       signal: options.signal,
       answerTimeout,
     });
+
     if (outcome === PASSKEY_PAGE_REQUEST_OUTCOME.FAILED) {
       throw PasskeyPageCeremonyService.toDomException(errorName);
     }
+
     // Once passbolt showed the request, the page gets passbolt's error, as from any authenticator that timed out.
     if (outcome === PASSKEY_PAGE_REQUEST_OUTCOME.TIMED_OUT && taken) {
       throw new DOMException("The operation timed out.", PASSKEY_ERROR_NAME.NOT_ALLOWED);
     }
+
     return {
       credential: outcome === PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED ? credential : null,
       taken,
@@ -149,55 +157,42 @@ class PasskeyPageCeremonyService {
    * @returns {Promise<PublicKeyCredential>}
    * @private
    */
-  getConditionally(original, credentials, options) {
+  async getConditionally(original, credentials, options) {
     const signal = options.signal;
     // Aborted when the page's request settles, so the request that did not answer ends.
     const ending = new AbortController();
+
     try {
       signal?.addEventListener("abort", () => ending.abort(signal.reason), { signal: ending.signal });
     } catch {
       // The signal is not an AbortSignal: the browser decides.
       return original.call(credentials, options);
     }
+
     if (signal?.aborted) {
       ending.abort(signal.reason);
     }
+
     const linkedOptions = { mediation: options.mediation, publicKey: options.publicKey, signal: ending.signal };
-    return new Promise((resolve, reject) => {
-      let isPassboltPending = true;
-      let settleAsBrowser = null;
-      const finish = (settle) => {
-        ending.abort();
-        settle();
-      };
-      const runBrowserRequest = async () => {
-        try {
-          const credential = await original.call(credentials, linkedOptions);
-          finish(() => resolve(credential));
-        } catch (error) {
-          settleAsBrowser = () => reject(error);
-          // Once passbolt answered, the rejection for the abort (Safari: NotAllowedError) changes nothing.
-          if (!isPassboltPending) {
-            finish(settleAsBrowser);
-          }
-        }
-      };
-      const runPassboltRequest = async () => {
-        try {
-          const { credential } = await this.askPassbolt("get", linkedOptions);
-          isPassboltPending = false;
-          if (credential) {
-            finish(() => resolve(PasskeyPageCredentialService.fromAuthenticationJson(credential)));
-          } else if (settleAsBrowser) {
-            finish(settleAsBrowser);
-          }
-        } catch (error) {
-          finish(() => reject(error));
-        }
-      };
-      runBrowserRequest();
-      runPassboltRequest();
+    const browserRequest = original.call(credentials, linkedOptions);
+    // Once passbolt steps aside, the browser's request answers the page.
+    const passboltRequest = this.askPassbolt("get", linkedOptions).then(({ credential }) => {
+      if (credential) {
+        return PasskeyPageCredentialService.fromAuthenticationJson(credential);
+      }
+      return browserRequest;
     });
+    /*
+     * A rejection of the browser's request settles the page's request as passbolt's does: it waits while passbolt holds
+     * the request, and changes nothing once passbolt answered (the rejection for the abort, Safari: NotAllowedError).
+     */
+    const browserAnswer = browserRequest.catch(() => passboltRequest);
+
+    try {
+      return await Promise.race([browserAnswer, passboltRequest]);
+    } finally {
+      ending.abort();
+    }
   }
 
   /**
@@ -223,28 +218,28 @@ class PasskeyPageCeremonyService {
    * @returns {Promise<void>} Rejects with the abort reason when the page aborts the request meanwhile.
    * @private
    */
-  static waitForFocus(signal, answerDeadline) {
+  static async waitForFocus(signal, answerDeadline) {
     if (document.hasFocus()) {
-      return Promise.resolve();
+      return;
     }
-    return new Promise((resolve, reject) => {
-      // Aborting it removes the listeners.
-      const waiting = new AbortController();
-      let timer = null;
-      const finish = (settle) => {
-        clearTimeout(timer);
-        waiting.abort();
-        settle();
-      };
-      window.addEventListener("focus", () => finish(resolve), { once: true, signal: waiting.signal });
-      signal?.addEventListener("abort", () => finish(() => reject(signal.reason)), {
-        once: true,
-        signal: waiting.signal,
+
+    // Aborting it removes the listeners.
+    const waiting = new AbortController();
+    let timer = null;
+
+    try {
+      await new Promise((resolve, reject) => {
+        window.addEventListener("focus", resolve, { signal: waiting.signal });
+        signal?.addEventListener("abort", () => reject(signal.reason), { signal: waiting.signal });
+
+        if (answerDeadline !== null) {
+          timer = setTimeout(resolve, Math.max(answerDeadline - Date.now(), 0));
+        }
       });
-      if (answerDeadline !== null) {
-        timer = setTimeout(() => finish(resolve), Math.max(answerDeadline - Date.now(), 0));
-      }
-    });
+    } finally {
+      clearTimeout(timer);
+      waiting.abort();
+    }
   }
 
   /**
@@ -257,10 +252,12 @@ class PasskeyPageCeremonyService {
     if (options.mediation === "conditional") {
       return null;
     }
+
     const timeout = options.publicKey.timeout;
     if (!Number.isFinite(timeout)) {
       return DEFAULT_ANSWER_TIMEOUT_MS;
     }
+
     return Math.min(Math.max(timeout, MIN_ANSWER_TIMEOUT_MS), MAX_ANSWER_TIMEOUT_MS);
   }
 

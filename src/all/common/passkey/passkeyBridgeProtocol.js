@@ -92,3 +92,41 @@ export const PASSKEY_STEP_ASIDE_ANSWER = Object.freeze({
   success: true,
   result: Object.freeze({ action: PASSKEY_ACTION.STEP_ASIDE }),
 });
+
+/**
+ * The events of the channel between the patch and the bridge. The bridge hands the channel over in a channel-init
+ * window event; every other event travels on the channel, in an envelope (see PasskeyChannelEnvelope).
+ */
+export const PASSKEY_CHANNEL_EVENT = Object.freeze({
+  CHANNEL_INIT: "passbolt.webauthn.channel-init",
+  CHANNEL_READY: "passbolt.webauthn.channel-ready",
+  CREATE: "passbolt.webauthn.create",
+  GET: "passbolt.webauthn.get",
+  CANCEL: "passbolt.webauthn.cancel",
+  RECEIVED: "passbolt.webauthn.received",
+  TAKEN: "passbolt.webauthn.taken",
+  ANSWER: "passbolt.webauthn.answer",
+});
+
+/** The names of the errors the bridge answers the patch with on the channel, besides passbolt's own DOMException names. */
+export const PASSKEY_CHANNEL_ERROR_NAME = Object.freeze({
+  STEP_ASIDE: "StepAside",
+  CHANNEL_UNAVAILABLE: "ChannelUnavailable",
+});
+
+/** The answer on the channel that lets the browser handle the request itself. */
+export const PASSKEY_CHANNEL_STEP_ASIDE_ANSWER = Object.freeze({
+  success: false,
+  error: Object.freeze({ name: PASSKEY_CHANNEL_ERROR_NAME.STEP_ASIDE }),
+  data: null,
+});
+
+/**
+ * The answer on the channel of a bridge left behind by a previous extension context: the patch lets the browser handle
+ * this request and every later one.
+ */
+export const PASSKEY_CHANNEL_UNAVAILABLE_ANSWER = Object.freeze({
+  success: false,
+  error: Object.freeze({ name: PASSKEY_CHANNEL_ERROR_NAME.CHANNEL_UNAVAILABLE }),
+  data: null,
+});

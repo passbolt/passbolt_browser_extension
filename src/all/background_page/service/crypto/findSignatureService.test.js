@@ -22,6 +22,8 @@ import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import FindSignatureService from "./findSignatureService";
 import ExternalGpgSignatureEntity from "passbolt-styleguide/src/shared/models/entity/gpgkey/externalGpgSignatureEntity";
+import * as openpgp from "openpgp";
+import Uint8ArrayConvert from "../../utils/format/uint8ArrayConvert";
 
 describe("FindSignatureService", () => {
   describe("::findSignatureForGpgKey", () => {
@@ -84,6 +86,44 @@ describe("FindSignatureService", () => {
         const result = await FindSignatureService.findSignatureForGpgKey(resultDecrypt.signatures, verifyingKeyB);
 
         expect(result).toBeNull();
+      },
+      10 * 1000,
+    );
+
+    it(
+      "should find the signature made by a signing subkey of the expected key",
+      async () => {
+        expect.assertions(3);
+
+        const messageClear = "message clear";
+        const { privateKey: signerPrivateKey, publicKey: signerPublicArmored } = await openpgp.generateKey({
+          userIDs: [{ name: "Subkey signer", email: "subkey-signer@passbolt.test" }],
+          subkeys: [{}, { sign: true }],
+          format: "object",
+        });
+        const signerPublicKey = await OpenpgpAssertion.readKeyOrFail(signerPublicArmored.armor());
+        const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.betty.public);
+        const privateKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.betty.private_decrypted);
+        const messageEncryptedArmored = await EncryptMessageService.encrypt(messageClear, publicKey, [
+          signerPrivateKey,
+        ]);
+        const messageEncrypted = await OpenpgpAssertion.readMessageOrFail(messageEncryptedArmored);
+        const resultDecrypt = await DecryptMessageService.decrypt(messageEncrypted, privateKey, [signerPublicKey], {
+          returnOnlyData: false,
+        });
+        const signature = await resultDecrypt.signatures[0].signature;
+        const issuerFingerprint = signature.packets[0].issuerFingerprint;
+
+        const result = await FindSignatureService.findSignatureForGpgKey(resultDecrypt.signatures, signerPublicKey);
+
+        // The signature must come from the subkey, or this test would not cover the bug.
+        expect(Uint8ArrayConvert.toHex(issuerFingerprint).toLowerCase()).not.toEqual(signerPublicKey.getFingerprint());
+        expect(result).toBeInstanceOf(ExternalGpgSignatureEntity);
+        expect(result.toDto()).toEqual({
+          issuer_fingerprint: signerPublicKey.getFingerprint(),
+          is_verified: true,
+          created: signature.packets[0].created.toISOString(),
+        });
       },
       10 * 1000,
     );

@@ -40,7 +40,11 @@ class FindSignatureService {
       }
 
       const signatureKeyFingerprintHex = Uint8ArrayConvert.toHex(signatureKeyFingerprint).toLowerCase();
-      if (verifiedKey.getFingerprint().toLowerCase() === signatureKeyFingerprintHex) {
+      // A key may sign with a signing subkey, in which case the issuer is that subkey and not the primary key.
+      const isIssuedByVerifiedKey = verifiedKey
+        .getKeys()
+        .some((key) => key.getFingerprint().toLowerCase() === signatureKeyFingerprintHex);
+      if (isIssuedByVerifiedKey) {
         const isVerified = await verificationResult.verified.catch(() => false);
 
         return new ExternalGpgSignatureEntity({

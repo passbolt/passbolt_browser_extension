@@ -9,7 +9,7 @@
  * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
  * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
  * @link          https://www.passbolt.com Passbolt(tm)
- * @since         5.18.0
+ * @since         5.19.0
  */
 import { PASSKEY_CHANNEL_EVENT } from "./passkeyBridgeProtocol";
 

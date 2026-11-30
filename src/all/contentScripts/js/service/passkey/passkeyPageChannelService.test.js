@@ -86,18 +86,6 @@ describe("PasskeyPageChannelService", () => {
     Promise.race([promise.then(() => false), new Promise((resolve) => setImmediate(() => resolve(true)))]);
 
   /**
-   * A request as the ceremony service sends it.
-   * @param {object} [data] Fields to override.
-   * @returns {object}
-   */
-  const defaultRequest = (data = {}) => ({
-    requestType: "get",
-    mediation: undefined,
-    publicKey: defaultPasskeyGetOptions().publicKey,
-    ...data,
-  });
-
-  /**
    * How a request ends when passbolt lets the browser handle it before taking it.
    * @returns {object}
    */
@@ -204,15 +192,9 @@ describe("PasskeyPageChannelService", () => {
       sendAsTheBridge(bridge, PASSKEY_CHANNEL_EVENT.TAKEN);
       await flushPortMessages();
       const answerDeadline = Date.now() + 240000;
-      answerAsTheBridge({
-        success: true,
-        result: { action: "answer", credential: defaultAuthenticationResponseJson() },
-      });
-
       sendAsTheBridge(bridge, PASSKEY_CHANNEL_EVENT.ANSWER, {
-        data: { credential: defaultRegistrationResponseJson() },
+        data: { credential: defaultAuthenticationResponseJson() },
       });
-
       await expect(result).resolves.toStrictEqual({
         outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED,
         credential: defaultAuthenticationResponseJson(),

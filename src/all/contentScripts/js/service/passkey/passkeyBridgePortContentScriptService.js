@@ -33,8 +33,7 @@ class PasskeyBridgePortContentScriptService {
    * @constructor
    * @param {object} handlers What to do with what the background says.
    * @param {Function} handlers.onTaken Called when passbolt shows the request to the user.
-   * @param {Function} handlers.onAnswer Called with the background's final answer, in the fields of the channel's
-   *   envelope, or with null when another bridge of the page took the request over.
+   * @param {Function} handlers.onAnswer Called with the background's final answer or with null when another bridge took the request over.
    * @param {Function} handlers.onDisconnect Called when the port closes: the service worker stopped (idle in a hidden
    *   tab, or the page entered the back/forward cache) or crashed, or the document was not active yet.
    */
@@ -66,8 +65,14 @@ class PasskeyBridgePortContentScriptService {
       this.port = chrome.runtime.connect({ name: PASSKEY_BRIDGE_PORT_NAME });
       this.port.onMessage.addListener((message) => this.handleMessage(message));
       this.port.onDisconnect.addListener(() => this.onDisconnect());
-      const { type, version, requestType, mediation, publicKey } = request;
-      this.port.postMessage({ type, version, requestType, mediation, publicKey });
+      const { requestType, mediation, publicKey } = request;
+      this.port.postMessage({
+        type: PASSKEY_REQUEST_TYPE,
+        version: PASSKEY_PROTOCOL_VERSION,
+        requestType,
+        mediation,
+        publicKey,
+      });
     } catch {
       // The extension is gone: connect throws "Extension context invalidated". Or the port closed already.
       this.disconnect();
@@ -98,8 +103,7 @@ class PasskeyBridgePortContentScriptService {
   }
 
   /**
-   * Translate the background's final answer into the fields of the channel's envelope, so the patch never depends on
-   * the background's format.
+   * Translate the background's final answer.
    * @param {{success: boolean, result: object}} message The background's final answer.
    * @returns {{success: boolean, error: ({name: string}|null), data: ({credential: object}|null)}}
    * @private

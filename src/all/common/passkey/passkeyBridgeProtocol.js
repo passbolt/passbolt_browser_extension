@@ -13,9 +13,8 @@
  */
 
 /*
- * The words the passkey patch (page MAIN world), the passkey bridge (ISOLATED content script) and the background use
- * to talk to each other: the patch and the bridge on their channel, the bridge and the background on a runtime port.
- * Shared by all three so they cannot drift apart.
+ * The words the patch, the bridge and the background use to talk to each other: the patch and the bridge on their channel,
+ * the bridge and the background on a runtime port.
  */
 
 /** The type of the request the bridge sends to the background. */
@@ -37,9 +36,8 @@ export const PASSKEY_BRIDGE_GUARD_KEY = "passbolt.passkey.bridge";
 export const PASSKEY_REQUEST_TYPES = ["create", "get"];
 
 /**
- * The mediations passbolt serves, per call. Silent needs no UI, conditional create and immediate get are not served:
- * they stay with the browser, and never take the place of a pending conditional get. The patch hands the others to
- * the browser, and the background refuses them, as anything in the page can send a request.
+ * The mediations passbolt serves, per call. Silent needs no UI, conditional create and immediate get are not served.
+ * The patch hands the others to the browser, and the background refuses them, as anything in the page can send a request.
  */
 export const PASSKEY_SERVED_MEDIATIONS = Object.freeze({
   create: Object.freeze([undefined, "optional", "required"]),

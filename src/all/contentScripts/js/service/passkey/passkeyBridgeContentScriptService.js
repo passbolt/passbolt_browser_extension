@@ -37,10 +37,7 @@ class PasskeyBridgeContentScriptService {
    * @param {object} request The copied, well formed request of the patch.
    * @param {AbortSignal} signal Aborted when the patch cancels the request.
    * @param {Function} onTaken Called when passbolt shows the request to the user.
-   * @returns {Promise<{success: boolean, error: object, data: object}|null>} The answer for the patch, in the
-   *   fields of the channel's envelope: step aside when the background disconnects from a modal request, a newer
-   *   request comes or the extension is gone; null when the patch cancelled or another bridge of the page relays the
-   *   request.
+   * @returns {Promise<{success: boolean, error: object, data: object}|null>} The answer for the patch.
    */
   async relay(request, signal, onTaken) {
     if (!this.rateLimitService.accept()) {

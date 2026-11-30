@@ -197,7 +197,7 @@ describe("PasskeyBridgeContentScriptService", () => {
         backgroundPorts.push(backgroundPort);
         return backgroundPort;
       });
-      await expect(relay()).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      await expect(relay()).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
       setPageVisibility("hidden");
       setPageVisibility("visible");
       expect(backgroundPorts).toHaveLength(1);

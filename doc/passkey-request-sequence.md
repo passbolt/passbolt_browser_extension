@@ -31,7 +31,7 @@ else passkey request passbolt may serve
             else
                 Note over BridgeSvc: a pending relay of the document is ended with step-aside
                 BridgeSvc->>PortSvc: runtime.connect(passbolt-passkey-bridge)
-                Note over PortSvc: active document check; a replaced port of the document gets {action: "replaced"} and is closed
+                Note over PortSvc: active document check. A replaced port of the document gets {action: "replaced"} and is closed
                 BridgeSvc->>+Ctrl: request
                 Note over Ctrl: verified origin from port.sender, size, PasskeyBridgeRequestEntity, account
                 Ctrl->>+Policy: prepare(origin, request)
@@ -50,7 +50,7 @@ else passkey request passbolt may serve
         end
     end
     Hook->>Browser: original(options) on step-aside, ack timeout or answer timeout before "taken"
-    Note over Hook: after "taken": step-aside waits for the tab focus, at most until the answer deadline; answer timeout rejects NotAllowedError
+    Note over Hook: after "taken": step-aside waits for the tab focus, at most until the answer deadline. Answer timeout rejects NotAllowedError
     Note over Hook: page abort: reject with signal.reason, post cancel, never call the browser
 end
 Hook-->>-Page: the browser's result, or passbolt's credential or DOMException
@@ -66,7 +66,7 @@ participant BridgeSvc as PasskeyBridgeContentScriptService
 participant Ctrl as PasskeyRequestController
 participant Pending as PendingPasskeyRequestService
 participant QA as QuickAccess PasskeyCreatePage
-participant Create as CreatePasskeyController (QuickAccess worker)
+participant CreateCtrl as CreatePasskeyController (QuickAccess worker)
 participant Svc as CreatePasskeyResourceService
 
 Ctrl->>+Pending: waitForUser(bridgePort, {requestType: "create", preparedRequest})
@@ -82,15 +82,15 @@ else bridge port closed (page abort, navigation, hook timeout)
     Pending->>QA: passbolt.passkey.request-ended (QuickAccess closes)
     Pending-->>Ctrl: {success, result: {action: "step-aside"}} (nobody left to answer)
 else Save (user presence)
-    QA->>+Create: passbolt.passkey.create(requestId)
-    Note over Create: PasskeyUserVerificationService. UV required: org policy, else the user preference (choice screen once);<br/>strict = passkey prompt every time, non strict = stored passphrase or unlock prompt; UV = 1.<br/>Otherwise the stored passphrase, else the usual prompt; UV = prompted (never for discouraged)
-    Create->>Svc: assertNotExcluded (metadata passkey.credential_id, no secret decrypted)
-    Create->>Create: VerifyOrTrustMetadataKeyService
-    Create->>Pending: get(requestId) again: the page may have ended the request meanwhile
-    Create->>Svc: create(preparedRequest, userVerified, passphrase)
+    QA->>+CreateCtrl: passbolt.passkey.create(requestId)
+    Note over CreateCtrl: PasskeyUserVerificationService. UV required: org policy, else the user preference (choice screen once).<br/>Strict = passkey prompt every time, non strict = stored passphrase or unlock prompt, UV = 1.<br/>Otherwise the stored passphrase, else the usual prompt, UV = prompted (never for discouraged)
+    CreateCtrl->>Svc: assertNotExcluded (metadata passkey.credential_id, no secret decrypted)
+    CreateCtrl->>CreateCtrl: VerifyOrTrustMetadataKeyService
+    CreateCtrl->>Pending: get(requestId) again: the page may have ended the request meanwhile
+    CreateCtrl->>Svc: create(preparedRequest, userVerified, passphrase)
     Note over Svc: makeCredential, SecretDataV5PasskeyEntity, metadata passkey {rp_id, credential_id, user_handle, prf_support}<br/>and uris [page origin], ResourceCreateService (root folder), then extension results and RegistrationResponseJSON
-    Create->>Pending: settle {success, result: {action: "answer", credential}}<br/>or {success: false, result: {name: InvalidStateError | NotAllowedError}}
-    Create-->>-QA: SUCCESS (window closes) or ERROR ("already saved", error message)
+    CreateCtrl->>Pending: settle {success, result: {action: "answer", credential}}<br/>or {success: false, result: {name: InvalidStateError | NotAllowedError}}
+    CreateCtrl-->>-QA: SUCCESS (window closes) or ERROR ("already saved", error message)
     Pending-->>-Ctrl: the settled answer
 end
 ```
@@ -123,9 +123,9 @@ else
     else pick a passkey (user presence)
         QA->>+Auth: passbolt.passkey.authenticate(requestId, resourceId)
         Note over Auth: only a passkey the request offered, with the metadata the user picked from
-        Note over Auth: passphrase as for create (UV policy); a cancelled prompt leaves the request pending,<br/>QuickAccess shows the list again
+        Note over Auth: passphrase as for create (UV policy). A cancelled prompt leaves the request pending,<br/>QuickAccess shows the list again
         Auth->>Auth: DecryptPasskeySecretService.findAndDecrypt (passkey marker, secret entity)
-        Auth->>Auth: ValidatePasskeySecretService.validate(secret, picked metadata, rpId)<br/>(passkey rp_id and credential_id, username; userHandle from the metadata)
+        Auth->>Auth: ValidatePasskeySecretService.validate(secret, picked metadata, rpId)<br/>(passkey rp_id and credential_id, username, userHandle from the metadata)
         Auth->>Auth: getAssertion, getGetExtensionResults (prf), buildAuthenticationResponse
         Auth->>Pending: settle {success, result: {action: "answer", credential}}<br/>or {success: false, result: {name: NotAllowedError}}
         Auth-->>-QA: SUCCESS (window closes) or ERROR (error message)

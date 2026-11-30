@@ -9,7 +9,7 @@
  * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
  * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
  * @link          https://www.passbolt.com Passbolt(tm)
- * @since         5.18.0
+ * @since         5.19.0
  */
 import {
   PASSKEY_ACTION,
@@ -22,8 +22,7 @@ const KEEPALIVE_PERIOD_MS = 25_000;
 
 /**
  * The runtime port of the passkey bridge to the background, for one passkey request: it sends the request, reports
- * the background's answers, and pings the background when asked to keep it alive. It uses chrome.* and no
- * node_modules, so the bridge bundle stays small and free of the browser polyfill.
+ * the background's answers, and pings the background when asked to keep it alive.
  */
 class PasskeyBridgePortContentScriptService {
   /**

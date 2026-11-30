@@ -36,6 +36,7 @@ import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/sit
 import {
   passkeyInterceptionDisabledSiteSettings,
   passkeyInterceptionEnabledSiteSettings,
+  passkeyResourceTypesAbsentSiteSettings,
   passkeyResourceTypesDisabledSiteSettings,
 } from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
 import { defaultPasskeyRequestDto } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
@@ -180,6 +181,10 @@ describe("PreparePasskeyRequestService", () => {
       [
         "the organisation disabled the passkey resource types",
         () => new SiteSettingsEntity(passkeyResourceTypesDisabledSiteSettings()),
+      ],
+      [
+        "the server does not send the passkey resource types flag",
+        () => new SiteSettingsEntity(passkeyResourceTypesAbsentSiteSettings()),
       ],
       [
         "the organisation disabled the passkey interception",

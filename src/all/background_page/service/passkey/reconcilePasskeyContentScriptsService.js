@@ -119,16 +119,16 @@ class ReconcilePasskeyContentScriptsService {
     const resourceTypesDto = await new ResourceTypeLocalStorage(account).getData();
     const siteSettings = siteSettingsDto ? new SiteSettingsEntity(siteSettingsDto) : null;
     // The passkey resource types feature flag comes on top of the interception kill switch.
-    const isInterceptionEnabled = siteSettings
+    const isAllowedBySiteSettings = siteSettings
       ? siteSettings.canIUse("passkeyResourceTypes") && siteSettings.isPasskeyInterceptionEnabled
       : null;
     const isPasskeyTypeEnabled = resourceTypesDto
       ? new ResourceTypesCollection(resourceTypesDto).hasOneWithSlug(RESOURCE_TYPE_V5_PASSKEY_SLUG)
       : null;
-    if (isInterceptionEnabled === false || isPasskeyTypeEnabled === false) {
+    if (isAllowedBySiteSettings === false || isPasskeyTypeEnabled === false) {
       return false;
     }
-    return isInterceptionEnabled && isPasskeyTypeEnabled ? true : null;
+    return isAllowedBySiteSettings && isPasskeyTypeEnabled ? true : null;
   }
 
   /**

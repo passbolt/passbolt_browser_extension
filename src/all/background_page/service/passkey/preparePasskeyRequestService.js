@@ -63,8 +63,7 @@ class PreparePasskeyRequestService {
       throw new PasskeyStepAsideError("The relying party is the passbolt instance.");
     }
     await this.assertSignedIn();
-    await this.assertPasskeyResourceTypesEnabled();
-    await this.assertInterceptionEnabled();
+    await this.assertAllowedBySiteSettings();
     await this.assertPasskeyTypeEnabled();
     return { options, rpId, clientDataJson, origin };
   }
@@ -83,28 +82,21 @@ class PreparePasskeyRequestService {
   }
 
   /**
-   * Assert the organization has the passkey resource types feature enabled.
+   * Assert the organization has the passkey resource types feature enabled and lets passbolt intercept the passkey
+   * requests of web pages. The background decides every request: a tab opened before the passkey scripts were
+   * unregistered keeps them and still relays.
    * @returns {Promise<void>}
-   * @throws {PasskeyStepAsideError} If the feature is disabled, or the site settings are unavailable.
+   * @throws {PasskeyStepAsideError} If the feature or the interception is disabled, or the site settings are
+   *   unavailable.
    * @private
    */
-  async assertPasskeyResourceTypesEnabled() {
+  async assertAllowedBySiteSettings() {
     const siteSettings = await this.getOrFindSiteSettingsService.getOrFind();
+    // The passkey resource types feature flag comes on top of the interception kill switch.
     if (!siteSettings?.canIUse("passkeyResourceTypes")) {
       throw new PasskeyStepAsideError("The passkey resource types are disabled.");
     }
-  }
-
-  /**
-   * Assert the organization lets passbolt intercept the passkey requests of web pages. The background decides every
-   * request: a tab opened before the passkey scripts were unregistered keeps them and still relays.
-   * @returns {Promise<void>}
-   * @throws {PasskeyStepAsideError} If the interception is disabled, or the site settings are unavailable.
-   * @private
-   */
-  async assertInterceptionEnabled() {
-    const siteSettings = await this.getOrFindSiteSettingsService.getOrFind();
-    if (!siteSettings?.isPasskeyInterceptionEnabled) {
+    if (!siteSettings.isPasskeyInterceptionEnabled) {
       throw new PasskeyStepAsideError("The passkey interception is disabled.");
     }
   }

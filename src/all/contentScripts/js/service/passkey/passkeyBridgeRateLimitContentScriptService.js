@@ -36,7 +36,8 @@ class PasskeyBridgeRateLimitContentScriptService {
    * @returns {boolean} Whether the request is within the limit.
    */
   accept() {
-    const now = Date.now();
+    // Monotonic: with Date.now(), a system clock set back would refuse every request until it catches up.
+    const now = performance.now();
     const isFull = this.latestRequestTimes.length === MAX_REQUESTS_PER_WINDOW;
     if (isFull && now - this.latestRequestTimes[0] < RATE_LIMIT_WINDOW_MS) {
       return false;

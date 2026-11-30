@@ -66,5 +66,13 @@ describe("PasskeyBridgeRateLimitContentScriptService", () => {
       jest.advanceTimersByTime(500);
       expect(service.accept()).toBe(true);
     });
+
+    it("should accept requests again a second later when the system clock is set back", () => {
+      expect.assertions(1);
+      acceptRequests(5);
+      jest.setSystemTime(Date.now() - 60_000);
+      jest.advanceTimersByTime(1000);
+      expect(service.accept()).toBe(true);
+    });
   });
 });

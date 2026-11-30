@@ -43,7 +43,7 @@ class RelayPasskeyRequestContentScriptController {
         channel.postAnswer(answer);
       }
     } catch {
-      // The request is not well formed: not logged, it is written by the page.
+      // The request is not well formed, or relaying it failed: not logged, the error may carry data written by the page.
       channel.stepAside();
     }
   }

@@ -53,6 +53,15 @@ describe("PasskeyBridgePortContentScriptService", () => {
       expect(service.connect(defaultPasskeyRequestDto())).toBe(false);
     });
 
+    it("should disconnect the port when it refuses the request", () => {
+      expect.assertions(2);
+      backgroundPort.postMessage.mockImplementation(() => {
+        throw new Error("Attempting to use a disconnected port object");
+      });
+      expect(service.connect(defaultPasskeyRequestDto())).toBe(false);
+      expect(backgroundPort.disconnect).toHaveBeenCalledTimes(1);
+    });
+
     it("should report when passbolt takes the request, without an answer", () => {
       expect.assertions(2);
       service.connect(defaultPasskeyRequestDto());

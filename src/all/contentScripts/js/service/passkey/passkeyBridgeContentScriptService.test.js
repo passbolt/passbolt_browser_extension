@@ -181,6 +181,22 @@ describe("PasskeyBridgeContentScriptService", () => {
       expect(backgroundPorts).toHaveLength(0);
     });
 
+    it("should step aside, and not send a conditional request again, when the port refuses the request", async () => {
+      expect.assertions(2);
+      chrome.runtime.connect.mockImplementation(() => {
+        const backgroundPort = mockRuntimePort();
+        backgroundPort.postMessage.mockImplementation(() => {
+          throw new Error("Attempting to use a disconnected port object");
+        });
+        backgroundPorts.push(backgroundPort);
+        return backgroundPort;
+      });
+      await expect(relay()).resolves.toStrictEqual(PASSKEY_STEP_ASIDE_ANSWER);
+      setPageVisibility("hidden");
+      setPageVisibility("visible");
+      expect(backgroundPorts).toHaveLength(1);
+    });
+
     it("should end the relay without an answer when another bridge of the page relays the request", async () => {
       expect.assertions(2);
       const promise = relay();

@@ -53,20 +53,21 @@ class PasskeyBridgePortContentScriptService {
   /**
    * Open the port to the background and send it the request.
    * @param {object} request The copied, well formed request of the patch.
-   * @returns {boolean} Whether the port opened; false when the extension is gone.
+   * @returns {boolean} Whether the port opened and took the request; false when the extension is gone or the port
+   *   refused the request.
    */
   connect(request) {
     try {
       this.port = chrome.runtime.connect({ name: PASSKEY_BRIDGE_PORT_NAME });
+      this.port.onMessage.addListener((message) => this.handleMessage(message));
+      this.port.onDisconnect.addListener(() => this.onDisconnect());
+      const { type, version, requestType, mediation, publicKey } = request;
+      this.port.postMessage({ type, version, requestType, mediation, publicKey });
     } catch {
-      // The extension is gone: connect throws "Extension context invalidated".
+      // The extension is gone: connect throws "Extension context invalidated". Or the port closed already.
+      this.disconnect();
       return false;
     }
-
-    this.port.onMessage.addListener((message) => this.handleMessage(message));
-    this.port.onDisconnect.addListener(() => this.onDisconnect());
-    const { type, version, requestType, mediation, publicKey } = request;
-    this.port.postMessage({ type, version, requestType, mediation, publicKey });
 
     return true;
   }

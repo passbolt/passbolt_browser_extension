@@ -9,7 +9,7 @@
  * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
  * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
  * @link          https://www.passbolt.com Passbolt(tm)
- * @since         5.18.0
+ * @since         5.19.0
  */
 import {
   PASSKEY_ACTION,
@@ -46,9 +46,7 @@ export const PASSKEY_PAGE_REQUEST_OUTCOME = Object.freeze({
  */
 class PasskeyPageChannelService {
   /**
-   * Send a passkey request to the bridge and wait until it ends. The request steps aside when the bridge is silent
-   * (extension reloaded, bridge missing) or the request cannot be sent, so the page never waits for an answer that
-   * will not come.
+   * Send a passkey request to the bridge and wait until it ends. The request steps aside when it cannot be handled.
    * @param {{requestType: string, mediation: (string|undefined), publicKey: object}} request The request of the page.
    * @param {object} [options] The options of the request.
    * @param {AbortSignal} [options.signal] The page's signal: aborting it cancels the request.

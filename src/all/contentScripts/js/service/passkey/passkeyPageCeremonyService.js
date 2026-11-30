@@ -9,7 +9,7 @@
  * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
  * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
  * @link          https://www.passbolt.com Passbolt(tm)
- * @since         5.18.0
+ * @since         5.19.0
  */
 import { PASSKEY_ERROR_NAME } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyPageCredentialService from "./passkeyPageCredentialService";
@@ -83,8 +83,7 @@ class PasskeyPageCeremonyService {
   async handle(requestType, original, credentials, options) {
     /*
      * Calls the background could not judge go straight to the browser: no publicKey, an insecure context or an opaque
-     * origin. Only a shortcut: the page can redefine these, and the background makes the real check from the sender
-     * the browser gives it.
+     * origin.
      */
     if (!options?.publicKey || !window.isSecureContext || window.origin === "null") {
       return original.call(credentials, options);

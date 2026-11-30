@@ -15,23 +15,17 @@ import PasskeyBridgeChannelContentScriptService from "./passkeyBridgeChannelCont
 import {
   PASSKEY_CHANNEL_EVENT,
   PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+  PASSKEY_CHANNEL_UNAVAILABLE_ANSWER,
   PASSKEY_PROTOCOL_VERSION,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
-import { defaultPasskeyChannelRequestData } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
+import {
+  defaultPasskeyChannelRequestData,
+  flushPortMessages,
+} from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 
 describe("PasskeyBridgeChannelContentScriptService", () => {
   let channel, offeredPorts, handler;
-
-  /**
-   * Let the messages already posted on the ports arrive. Node delivers them on the event loop, not on a timer.
-   * @returns {Promise<void>}
-   */
-  const flushPortMessages = async () => {
-    for (let i = 0; i < 10; i++) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-  };
 
   /**
    * Send a message on the patch's port, as the patch does, and let it arrive.
@@ -119,7 +113,15 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
       expect(closedPorts.sort()).toStrictEqual([0, 2]);
     });
 
-    it("should not take a channel the patch adopts with another protocol version", async () => {
+    it("should offer no other channel once the patch takes the offer, before it says it is ready", () => {
+      expect.assertions(1);
+      window.addEventListener(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, (event) => event.preventDefault());
+      channel.open();
+      jest.advanceTimersByTime(60_000);
+      expect(offeredPorts).toHaveLength(1);
+    });
+
+    it("should tell a patch that speaks another protocol version that the channel is unavailable", async () => {
       expect.assertions(2);
       channel.open();
       await adoptAsThePatch(offeredPorts[0], PASSKEY_PROTOCOL_VERSION + 1);
@@ -128,7 +130,10 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
         data: defaultPasskeyChannelRequestData(),
       });
       expect(handler).not.toHaveBeenCalled();
-      expect(messages).toHaveLength(0);
+      expect(messages).toEqual([
+        PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.RECEIVED),
+        PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.ANSWER, PASSKEY_CHANNEL_UNAVAILABLE_ANSWER),
+      ]);
     });
   });
 
@@ -183,6 +188,23 @@ describe("PasskeyBridgeChannelContentScriptService", () => {
       const [[, , cancelledSignal], [, , otherSignal]] = handler.mock.calls;
       expect(cancelledSignal.aborted).toBe(true);
       expect(otherSignal.aborted).toBe(false);
+    });
+
+    it("should drop a request that reuses the id of a pending request, which keeps its cancel", async () => {
+      expect.assertions(3);
+      channel.open();
+      await adoptAsThePatch(offeredPorts[0]);
+      const messages = listenAsThePatch(offeredPorts[0]);
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.GET, {
+        data: defaultPasskeyChannelRequestData(),
+      });
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.GET, {
+        data: defaultPasskeyChannelRequestData(),
+      });
+      await sendAsThePatch(offeredPorts[0], "1", PASSKEY_CHANNEL_EVENT.CANCEL);
+      expect(handler).toHaveBeenCalledTimes(1);
+      expect(messages).toEqual([PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.RECEIVED)]);
+      expect(handler.mock.calls[0][2].aborted).toBe(true);
     });
   });
 

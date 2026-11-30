@@ -21,7 +21,8 @@ import PasskeyBridgeLivenessContentScriptService from "../service/passkey/passke
 
 /**
  * Serves the passkey requests of the page patch on the bridge's end of the channel, unless a live bridge already
- * serves the document. Registered at document_start, so the bridge offers the channel before the page's scripts run.
+ * serves the document. Registered at document_start, next to the patch: the page's scripts may see the channel too
+ * (see PasskeyBridgeChannelContentScriptService::ping).
  */
 const listen = function () {
   if (!PasskeyBridgeLivenessContentScriptService.claim()) {

@@ -17,10 +17,12 @@ import {
   PASSKEY_PATCH_GUARD_KEY,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
+import { flushPortMessages } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 import PasskeyPageCeremonyService from "./passkeyPageCeremonyService";
 import PasskeyPageChannelService from "./passkeyPageChannelService";
 import PasskeyPagePatchService from "./passkeyPagePatchService";
 import { defaultPasskeyCreateOptions, defaultPasskeyGetOptions } from "./passkeyPagePatchService.test.data";
+import { offerChannelAsTheBridge } from "./passkeyPageChannelService.test.data";
 
 describe("PasskeyPagePatchService", () => {
   let originalCreate, originalGet;
@@ -110,34 +112,11 @@ describe("PasskeyPagePatchService", () => {
   });
 
   describe("::install with the services of the page", () => {
-    let channels;
-
-    /**
-     * Offer a channel to the patch, as the bridge does, and collect what the patch sends on it.
-     * @returns {{port: MessagePort, messages: Array<object>}}
-     */
-    const offerChannelAsTheBridge = () => {
-      const channel = new MessageChannel();
-      channels.push(channel);
-      const messages = [];
-      channel.port1.onmessage = (event) => messages.push(event.data);
-      window.dispatchEvent(new MessageEvent(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, { ports: [channel.port2] }));
-      return { port: channel.port1, messages };
-    };
-
-    /**
-     * Let the messages already posted on the ports arrive.
-     * @returns {Promise<void>}
-     */
-    const flushPortMessages = async () => {
-      for (let i = 0; i < 10; i++) {
-        await new Promise((resolve) => setImmediate(resolve));
-      }
-    };
+    let bridgePorts;
 
     beforeEach(() => {
       jest.useFakeTimers({ doNotFake: ["setImmediate"] });
-      channels = [];
+      bridgePorts = [];
       const pageWindow = new EventTarget();
       window.addEventListener = pageWindow.addEventListener.bind(pageWindow);
       window.dispatchEvent = pageWindow.dispatchEvent.bind(pageWindow);
@@ -147,9 +126,8 @@ describe("PasskeyPagePatchService", () => {
     });
 
     afterEach(() => {
-      for (const channel of channels) {
-        channel.port1.close();
-        channel.port2.close();
+      for (const port of bridgePorts) {
+        port.close();
       }
       delete window.addEventListener;
       delete window.dispatchEvent;
@@ -161,6 +139,7 @@ describe("PasskeyPagePatchService", () => {
     it("should ask passbolt on the channel the bridge offers, then hand the call back to the browser when passbolt steps aside", async () => {
       expect.assertions(3);
       const bridge = offerChannelAsTheBridge();
+      bridgePorts.push(bridge.port);
       const options = defaultPasskeyGetOptions();
       const call = navigator.credentials.get(options);
       await flushPortMessages();

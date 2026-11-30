@@ -18,45 +18,21 @@ import {
   PASSKEY_PROTOCOL_VERSION,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
+import { flushPortMessages } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
 import PasskeyPageChannelService, { PASSKEY_PAGE_REQUEST_OUTCOME } from "./passkeyPageChannelService";
 import { defaultAuthenticationResponseJson } from "./passkeyPagePatchService.test.data";
-import { defaultRequest } from "./passkeyPageChannelService.test.data";
+import { defaultRequest, offerChannelAsTheBridge } from "./passkeyPageChannelService.test.data";
 
 describe("PasskeyPageChannelService", () => {
-  let service, channels;
-
-  /**
-   * Let the messages already posted on the ports arrive, and what they settle run. Node delivers them on the event
-   * loop, not on a timer.
-   * @returns {Promise<void>}
-   */
-  const flushPortMessages = async () => {
-    for (let i = 0; i < 10; i++) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-  };
-
-  /**
-   * Offer a channel to the patch, as the bridge does. The messages of the patch on it are collected. They come through
-   * a real MessageChannel, so Node builds them in its own realm: compare them with toEqual, as toStrictEqual also
-   * compares their prototype.
-   * @returns {{port: MessagePort, messages: Array<object>}} The bridge's port of the channel, and the patch's messages.
-   */
-  const offerChannelAsTheBridge = () => {
-    const channel = new MessageChannel();
-    channels.push(channel);
-    const messages = [];
-    channel.port1.onmessage = (event) => messages.push(event.data);
-    window.dispatchEvent(new MessageEvent(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, { ports: [channel.port2] }));
-    return { port: channel.port1, messages };
-  };
+  let service, bridgePorts;
 
   /**
    * Offer a channel and let the patch adopt it.
-   * @returns {Promise<{port: MessagePort, messages: Array<object>}>}
+   * @returns {Promise<{port: MessagePort, messages: Array<object>, isTaken: boolean}>}
    */
   const openChannel = async () => {
     const bridge = offerChannelAsTheBridge();
+    bridgePorts.push(bridge.port);
     await flushPortMessages();
     return bridge;
   };
@@ -102,15 +78,14 @@ describe("PasskeyPageChannelService", () => {
     const pageWindow = new EventTarget();
     window.addEventListener = pageWindow.addEventListener.bind(pageWindow);
     window.dispatchEvent = pageWindow.dispatchEvent.bind(pageWindow);
-    channels = [];
+    bridgePorts = [];
     service = new PasskeyPageChannelService();
     service.listenForChannel();
   });
 
   afterEach(() => {
-    for (const channel of channels) {
-      channel.port1.close();
-      channel.port2.close();
+    for (const port of bridgePorts) {
+      port.close();
     }
     delete window.addEventListener;
     delete window.dispatchEvent;
@@ -118,9 +93,10 @@ describe("PasskeyPageChannelService", () => {
   });
 
   describe("::listenForChannel", () => {
-    it("should adopt the channel the bridge offers, and tell the bridge it is ready with its protocol version", async () => {
-      expect.assertions(1);
+    it("should adopt the channel the bridge offers, take the offer, and tell the bridge it is ready with its protocol version", async () => {
+      expect.assertions(2);
       const bridge = await openChannel();
+      expect(bridge.isTaken).toBe(true);
       expect(bridge.messages).toEqual([
         PasskeyChannelEnvelope.build("1", PASSKEY_CHANNEL_EVENT.CHANNEL_READY, {
           data: { version: PASSKEY_PROTOCOL_VERSION },
@@ -128,14 +104,45 @@ describe("PasskeyPageChannelService", () => {
       ]);
     });
 
-    it("should only adopt the first channel offered, whoever offers the next ones", async () => {
-      expect.assertions(2);
+    it("should adopt a newer channel for the next requests, and keep a pending request on its own", async () => {
+      expect.assertions(3);
       const bridge = await openChannel();
-      const other = await openChannel();
+      const pending = service.request(defaultRequest(), { answerTimeout: 240000 });
+      await flushPortMessages();
+      const pendingId = lastMessageId(bridge);
+      // A bridge injected again, after an extension update or reload, offers a new channel.
+      const newer = await openChannel();
       service.request(defaultRequest());
       await flushPortMessages();
-      expect(other.messages).toHaveLength(0);
-      expect(bridge.messages.at(-1).event).toBe(PASSKEY_CHANNEL_EVENT.GET);
+      expect(newer.messages.map(({ event }) => event)).toStrictEqual([
+        PASSKEY_CHANNEL_EVENT.CHANNEL_READY,
+        PASSKEY_CHANNEL_EVENT.GET,
+      ]);
+      // An answer about the pending request on another channel is dropped.
+      newer.port.postMessage(
+        PasskeyChannelEnvelope.build(pendingId, PASSKEY_CHANNEL_EVENT.ANSWER, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER),
+      );
+      await expect(isPending(pending)).resolves.toBe(true);
+      bridge.port.postMessage(
+        PasskeyChannelEnvelope.build(pendingId, PASSKEY_CHANNEL_EVENT.ANSWER, {
+          data: { credential: defaultAuthenticationResponseJson() },
+        }),
+      );
+      await expect(pending).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED });
+    });
+
+    it("should cancel a pending request on its own channel once a newer one is adopted", async () => {
+      expect.assertions(3);
+      const bridge = await openChannel();
+      const pending = service.request(defaultRequest());
+      await flushPortMessages();
+      const pendingId = lastMessageId(bridge);
+      const newer = await openChannel();
+      jest.advanceTimersByTime(500);
+      await flushPortMessages();
+      await expect(pending).resolves.toStrictEqual(steppedAsideBeforeTaken());
+      expect(bridge.messages.at(-1)).toEqual(PasskeyChannelEnvelope.build(pendingId, PASSKEY_CHANNEL_EVENT.CANCEL));
+      expect(newer.messages.map(({ event }) => event)).toStrictEqual([PASSKEY_CHANNEL_EVENT.CHANNEL_READY]);
     });
 
     it("should not adopt an offer without a MessagePort", async () => {
@@ -155,16 +162,40 @@ describe("PasskeyPageChannelService", () => {
       expect(bridge.messages.at(-1).event).toBe(PASSKEY_CHANNEL_EVENT.GET);
     });
 
-    it("should step aside for the held requests and every later one when no channel comes in time", async () => {
+    it("should step aside for the held requests and the next ones when no channel comes in time, until a bridge offers one", async () => {
       expect.assertions(4);
       const result = service.request(defaultRequest());
       jest.advanceTimersByTime(999);
       await expect(isPending(result)).resolves.toBe(true);
       jest.advanceTimersByTime(1);
       await expect(result).resolves.toStrictEqual(steppedAsideBeforeTaken());
-      const bridge = await openChannel();
       await expect(service.request(defaultRequest())).resolves.toStrictEqual(steppedAsideBeforeTaken());
-      expect(bridge.messages).toHaveLength(0);
+      const bridge = await openChannel();
+      service.request(defaultRequest());
+      await flushPortMessages();
+      expect(bridge.messages.at(-1).event).toBe(PASSKEY_CHANNEL_EVENT.GET);
+    });
+
+    it("should tell pending requests apart by their message id, whatever the order of the bridge's messages", async () => {
+      expect.assertions(3);
+      const bridge = await openChannel();
+      const first = service.request(defaultRequest(), { answerTimeout: 240000 });
+      await flushPortMessages();
+      const firstId = lastMessageId(bridge);
+      const second = service.request(defaultRequest(), { answerTimeout: 240000 });
+      await flushPortMessages();
+      const secondId = lastMessageId(bridge);
+      const sendAbout = (messageId, event, fields) =>
+        bridge.port.postMessage(PasskeyChannelEnvelope.build(messageId, event, fields));
+      sendAbout(firstId, PASSKEY_CHANNEL_EVENT.RECEIVED);
+      sendAbout(secondId, PASSKEY_CHANNEL_EVENT.RECEIVED);
+      sendAbout(secondId, PASSKEY_CHANNEL_EVENT.TAKEN);
+      sendAbout(secondId, PASSKEY_CHANNEL_EVENT.ANSWER, { data: { credential: defaultAuthenticationResponseJson() } });
+      await expect(second).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED, taken: true });
+      await expect(isPending(first)).resolves.toBe(true);
+      sendAbout(firstId, PASSKEY_CHANNEL_EVENT.ANSWER, PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
+      // The second request's progress left the first one alone.
+      await expect(first).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE, taken: false });
     });
 
     it.each([
@@ -230,8 +261,8 @@ describe("PasskeyPageChannelService", () => {
       await expect(result).resolves.toStrictEqual(steppedAsideBeforeTaken());
     });
 
-    it("should step aside for this request and every later one when the bridge says the channel is unavailable", async () => {
-      expect.assertions(3);
+    it("should step aside for this request and the next ones when the bridge says the channel is unavailable, until a bridge offers a new one", async () => {
+      expect.assertions(4);
       const bridge = await openChannel();
       const result = service.request(defaultRequest());
       await flushPortMessages();
@@ -240,6 +271,23 @@ describe("PasskeyPageChannelService", () => {
       const messagesBefore = bridge.messages.length;
       await expect(service.request(defaultRequest())).resolves.toStrictEqual(steppedAsideBeforeTaken());
       expect(bridge.messages).toHaveLength(messagesBefore);
+      const newer = await openChannel();
+      service.request(defaultRequest());
+      await flushPortMessages();
+      expect(newer.messages.at(-1).event).toBe(PASSKEY_CHANNEL_EVENT.GET);
+    });
+
+    it("should not step aside for the next requests when the bridge of a replaced channel says it is unavailable", async () => {
+      expect.assertions(2);
+      const bridge = await openChannel();
+      const result = service.request(defaultRequest());
+      await flushPortMessages();
+      const newer = await openChannel();
+      sendAsTheBridge(bridge, PASSKEY_CHANNEL_EVENT.ANSWER, PASSKEY_CHANNEL_UNAVAILABLE_ANSWER);
+      await expect(result).resolves.toStrictEqual(steppedAsideBeforeTaken());
+      service.request(defaultRequest());
+      await flushPortMessages();
+      expect(newer.messages.at(-1).event).toBe(PASSKEY_CHANNEL_EVENT.GET);
     });
 
     it("should step aside and cancel when the bridge does not say it received the request", async () => {

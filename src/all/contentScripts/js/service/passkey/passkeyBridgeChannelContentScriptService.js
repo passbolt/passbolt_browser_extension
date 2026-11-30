@@ -14,6 +14,7 @@
 import {
   PASSKEY_CHANNEL_EVENT,
   PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+  PASSKEY_CHANNEL_UNAVAILABLE_ANSWER,
   PASSKEY_PROTOCOL_VERSION,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyChannelEnvelope from "../../../../common/passkey/passkeyChannelEnvelope";
@@ -42,6 +43,11 @@ class PasskeyBridgeChannelContentScriptService {
      * @type {MessagePort|null}
      */
     this.port = null;
+    /**
+     * Whether the patch that adopted the channel speaks the bridge's protocol version.
+     * @type {boolean}
+     */
+    this.isPatchVersionSupported = false;
     this.pingCount = 0;
     this.pingTimeoutId = null;
     /**
@@ -104,8 +110,10 @@ class PasskeyBridgeChannelContentScriptService {
 
   /**
    * Ping the patch with a new channel, and ping it again later until it adopts one. The channel-init event is
-   * dispatched synchronously: a ping sent while both scripts run at document_start reaches the patch before any page
-   * script listens. A port can be transferred once, so each ping carries the port of a new channel.
+   * dispatched synchronously, and the patch cancels it when it adopts the channel: the bridge then offers no other one.
+   * The event reaches the page's scripts as well, which can read the channel or offer their own, depending on which
+   * script runs first: they only reach the page's own calls, which they can wrap anyway. A port can be transferred
+   * once, so each ping carries the port of a new channel.
    * @private
    */
   ping() {
@@ -114,9 +122,10 @@ class PasskeyBridgeChannelContentScriptService {
     port.onmessage = (event) => this.handleMessage(port, event.data);
     this.offeredPorts.push(port);
     this.pingCount++;
-    window.dispatchEvent(new MessageEvent(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, { ports: [channel.port2] }));
+    const offer = new MessageEvent(PASSKEY_CHANNEL_EVENT.CHANNEL_INIT, { ports: [channel.port2], cancelable: true });
+    const isTaken = !window.dispatchEvent(offer);
 
-    if (this.port === null && this.pingCount < CHANNEL_INIT_MAX_PINGS) {
+    if (!isTaken && this.port === null && this.pingCount < CHANNEL_INIT_MAX_PINGS) {
       this.pingTimeoutId = setTimeout(() => this.ping(), CHANNEL_INIT_PING_PERIOD_MS);
     }
   }
@@ -134,9 +143,8 @@ class PasskeyBridgeChannelContentScriptService {
     }
 
     if (this.port === null) {
-      const isPatchReady = message.event === PASSKEY_CHANNEL_EVENT.CHANNEL_READY;
-      if (isPatchReady && message.data?.version === PASSKEY_PROTOCOL_VERSION) {
-        this.establish(port);
+      if (message.event === PASSKEY_CHANNEL_EVENT.CHANNEL_READY) {
+        this.establish(port, message.data?.version === PASSKEY_PROTOCOL_VERSION);
       }
       return;
     }
@@ -160,11 +168,13 @@ class PasskeyBridgeChannelContentScriptService {
   /**
    * Keep the channel the patch adopted, stop offering, and close the other offered channels.
    * @param {MessagePort} port The bridge's port of the adopted channel.
+   * @param {boolean} isPatchVersionSupported Whether the patch speaks the bridge's protocol version.
    * @private
    */
-  establish(port) {
+  establish(port, isPatchVersionSupported) {
     clearTimeout(this.pingTimeoutId);
     this.port = port;
+    this.isPatchVersionSupported = isPatchVersionSupported;
     for (const offeredPort of this.offeredPorts) {
       if (offeredPort !== port) {
         offeredPort.close();
@@ -175,16 +185,27 @@ class PasskeyBridgeChannelContentScriptService {
   }
 
   /**
-   * Tell the patch the bridge received its request, then hand the request to the handler of its event.
+   * Tell the patch the bridge received its request, then hand the request to the handler of its event. A patch that
+   * speaks another protocol version is told the channel is unavailable instead.
    * @param {Function} handler The handler.
    * @param {{messageId: string, data: (object|null)}} message The request.
    * @private
    */
   handleRequest(handler, message) {
     const { messageId, data } = message;
+    // A script of the page that holds the other port could reuse the id of a pending request, and take its answer.
+    if (this.cancellations.has(messageId)) {
+      return;
+    }
+
     const cancelled = new AbortController();
     this.cancellations.set(messageId, cancelled);
     this.send(messageId, PASSKEY_CHANNEL_EVENT.RECEIVED);
+    if (!this.isPatchVersionSupported) {
+      this.postAnswer(messageId, PASSKEY_CHANNEL_UNAVAILABLE_ANSWER);
+      return;
+    }
+
     handler(messageId, data, cancelled.signal);
   }
 

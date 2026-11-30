@@ -23,8 +23,12 @@ import {
   PASSKEY_STEP_ASIDE_ANSWER,
   PASSKEY_TAKEN_ANSWER,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
-import { defaultPasskeyRequestDto, mockRuntimePort } from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
-import { defaultPasskeyGetOptions } from "./passkeyPagePatchService.test.data";
+import {
+  defaultPasskeyRequestDto,
+  flushPortMessages,
+  mockRuntimePort,
+} from "../../../../common/passkey/passkeyBridgeProtocol.test.data";
+import { defaultRequest } from "./passkeyPageChannelService.test.data";
 
 /*
  * The contract between the two ends of the channel: the patch's PasskeyPageChannelService and the bridge, from its
@@ -32,16 +36,6 @@ import { defaultPasskeyGetOptions } from "./passkeyPagePatchService.test.data";
  */
 describe("The passkey channel between the patch and the bridge", () => {
   let patchChannel, backgroundPorts;
-
-  /**
-   * Let the messages already posted on the ports arrive, and what they settle run.
-   * @returns {Promise<void>}
-   */
-  const flushPortMessages = async () => {
-    for (let i = 0; i < 10; i++) {
-      await new Promise((resolve) => setImmediate(resolve));
-    }
-  };
 
   /**
    * Start the patch's end of the channel, as the patch does at install.
@@ -57,14 +51,10 @@ describe("The passkey channel between the patch and the bridge", () => {
   const installBridge = () => PasskeyBridgeEvents.listen();
 
   /**
-   * A modal sign-in request, as the ceremony service sends it.
-   * @returns {object}
+   * The answer of the background with a credential.
+   * @returns {{success: boolean, result: object}}
    */
-  const signInRequest = () => ({
-    requestType: "get",
-    mediation: undefined,
-    publicKey: defaultPasskeyGetOptions().publicKey,
-  });
+  const credentialAnswer = () => ({ success: true, result: { action: "answer", credential: { id: "AAEC" } } });
 
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ["setImmediate"] });
@@ -86,8 +76,9 @@ describe("The passkey channel between the patch and the bridge", () => {
   });
 
   afterEach(() => {
-    const bridgeChannel = PasskeyBridgeChannelContentScriptService.prototype.open.mock.contexts[0];
-    for (const port of [patchChannel?.port, bridgeChannel?.port, ...(bridgeChannel?.offeredPorts ?? [])]) {
+    const bridgeChannels = PasskeyBridgeChannelContentScriptService.prototype.open.mock.contexts;
+    const bridgePorts = bridgeChannels.flatMap((bridgeChannel) => [bridgeChannel.port, ...bridgeChannel.offeredPorts]);
+    for (const port of [patchChannel?.port, ...bridgePorts]) {
       port?.close();
     }
     delete globalThis[Symbol.for(PASSKEY_BRIDGE_GUARD_KEY)];
@@ -121,7 +112,7 @@ describe("The passkey channel between the patch and the bridge", () => {
     async (_, install) => {
       expect.assertions(2);
       install();
-      const request = signInRequest();
+      const request = defaultRequest();
       const result = patchChannel.request(request, { answerTimeout: 300000 });
       await flushPortMessages();
       // The bytes reach the background in the JSON form the bridge gives them.
@@ -131,7 +122,7 @@ describe("The passkey channel between the patch and the bridge", () => {
       );
 
       await backgroundPorts[0].emitMessage(PASSKEY_TAKEN_ANSWER);
-      await backgroundPorts[0].emitMessage({ success: true, result: { action: "answer", credential: { id: "AAEC" } } });
+      await backgroundPorts[0].emitMessage(credentialAnswer());
       await expect(result).resolves.toMatchObject({
         outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED,
         credential: { id: "AAEC" },
@@ -152,7 +143,7 @@ describe("The passkey channel between the patch and the bridge", () => {
     expect.assertions(1);
     installPatch();
     installBridge();
-    const result = patchChannel.request(signInRequest(), { answerTimeout: 300000 });
+    const result = patchChannel.request(defaultRequest(), { answerTimeout: 300000 });
     await flushPortMessages();
     await backgroundPorts[0].emitMessage(answer);
     await expect(result).resolves.toMatchObject({ outcome, errorName });
@@ -163,7 +154,7 @@ describe("The passkey channel between the patch and the bridge", () => {
     installPatch();
     installBridge();
     const controller = new AbortController();
-    const result = patchChannel.request(signInRequest(), { signal: controller.signal, answerTimeout: 300000 });
+    const result = patchChannel.request(defaultRequest(), { signal: controller.signal, answerTimeout: 300000 });
     await flushPortMessages();
     controller.abort();
     await expect(result).rejects.toBe(controller.signal.reason);
@@ -171,29 +162,75 @@ describe("The passkey channel between the patch and the bridge", () => {
     expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
   });
 
-  it("should let the browser answer the page, for the page's life, when no bridge offers a channel", async () => {
-    expect.assertions(2);
+  it("should let the browser answer the page's pending request when the page makes a new one", async () => {
+    expect.assertions(3);
     installPatch();
-    const result = patchChannel.request(signInRequest());
-    jest.advanceTimersByTime(1000);
-    await expect(result).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE });
     installBridge();
-    await expect(patchChannel.request(signInRequest())).resolves.toMatchObject({
-      outcome: PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE,
-    });
+    const first = patchChannel.request(defaultRequest({ mediation: "conditional" }));
+    await flushPortMessages();
+    const second = patchChannel.request(defaultRequest(), { answerTimeout: 300000 });
+    await flushPortMessages();
+    await expect(first).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE });
+    expect(backgroundPorts[0].disconnect).toHaveBeenCalledTimes(1);
+    await backgroundPorts[1].emitMessage(credentialAnswer());
+    await expect(second).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED });
   });
 
-  it("should let the browser answer the page, for the page's life, once the bridge's extension context is gone", async () => {
+  it("should let the browser answer the page while no bridge offers a channel, and passbolt once a bridge does", async () => {
+    expect.assertions(3);
+    installPatch();
+    const result = patchChannel.request(defaultRequest());
+    jest.advanceTimersByTime(1000);
+    await expect(result).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE });
+    // The bridge comes late, or is injected again after an extension update.
+    installBridge();
+    const served = patchChannel.request(defaultRequest(), { answerTimeout: 300000 });
+    await flushPortMessages();
+    expect(backgroundPorts).toHaveLength(1);
+    await backgroundPorts[0].emitMessage(credentialAnswer());
+    await expect(served).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED });
+  });
+
+  it("should let the browser answer the page, without asking the bridge again, once the bridge's extension context is gone", async () => {
     expect.assertions(3);
     installPatch();
     installBridge();
     jest.spyOn(PasskeyBridgeLivenessContentScriptService, "isAlive").mockReturnValue(false);
-    const result = patchChannel.request(signInRequest());
+    jest.spyOn(PasskeyBridgeChannelContentScriptService.prototype, "postAnswer");
+    const result = patchChannel.request(defaultRequest());
     await flushPortMessages();
     await expect(result).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE });
-    await expect(patchChannel.request(signInRequest())).resolves.toMatchObject({
+    await expect(patchChannel.request(defaultRequest())).resolves.toMatchObject({
       outcome: PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE,
     });
-    expect(backgroundPorts).toHaveLength(0);
+    // Only the first request reached the bridge.
+    expect(PasskeyBridgeChannelContentScriptService.prototype.postAnswer).toHaveBeenCalledTimes(1);
   });
+
+  it.each([
+    ["before the page's next call", async () => {}],
+    [
+      "after the bridge left behind told the patch its channel is unavailable",
+      () => patchChannel.request(defaultRequest()),
+    ],
+  ])(
+    "should serve the patch already in the page with the bridge injected after an extension update, %s",
+    async (_, callBeforeInjection) => {
+      expect.assertions(2);
+      jest.spyOn(PasskeyBridgeChannelContentScriptService.prototype, "postAnswer");
+      installPatch();
+      installBridge();
+      // The extension is updated: its bridge is left behind, and the patch of the page stays in charge.
+      jest.spyOn(PasskeyBridgeLivenessContentScriptService, "isAlive").mockReturnValue(false);
+      await callBeforeInjection();
+      installBridge();
+      PasskeyBridgeLivenessContentScriptService.isAlive.mockReturnValue(true);
+      const result = patchChannel.request(defaultRequest(), { answerTimeout: 300000 });
+      await flushPortMessages();
+      await backgroundPorts[0].emitMessage(credentialAnswer());
+      await expect(result).resolves.toMatchObject({ outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED });
+      const [, injectedBridge] = PasskeyBridgeChannelContentScriptService.prototype.open.mock.contexts;
+      expect(PasskeyBridgeChannelContentScriptService.prototype.postAnswer.mock.contexts.at(-1)).toBe(injectedBridge);
+    },
+  );
 });

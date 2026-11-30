@@ -79,3 +79,14 @@ export const defaultPasskeyChannelRequestData = (data = {}) => {
   const { requestType, mediation, publicKey } = defaultPasskeyRequestDto();
   return { requestType, mediation, publicKey, ...data };
 };
+
+/**
+ * Let the messages already posted on the channel's ports arrive, and what they settle run. Node delivers them on the
+ * event loop, not on a timer.
+ * @returns {Promise<void>}
+ */
+export const flushPortMessages = async () => {
+  for (let i = 0; i < 10; i++) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+};

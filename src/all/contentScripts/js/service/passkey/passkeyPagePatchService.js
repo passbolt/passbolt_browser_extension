@@ -30,6 +30,10 @@ class PasskeyPagePatchService {
     }
     // The prototype, not the instance: WebKit can hand the page a fresh navigator.credentials, dropping a patch on it.
     const prototype = CredentialsContainer.prototype;
+    /*
+     * Open tabs get the passkey scripts again when they are registered anew (extension update or reload, Safari and
+     * Firefox on their own too). The first patch stays in charge, and keeps talking to whichever bridge is alive.
+     */
     const guard = Symbol.for(PASSKEY_PATCH_GUARD_KEY);
 
     if (Object.hasOwn(prototype, guard)) {
@@ -37,8 +41,8 @@ class PasskeyPagePatchService {
     }
     Object.defineProperty(prototype, guard, { value: true });
 
-    const chanelService = new PasskeyPageChannelService();
-    const ceremonyService = new PasskeyPageCeremonyService(chanelService);
+    const channelService = new PasskeyPageChannelService();
+    const ceremonyService = new PasskeyPageCeremonyService(channelService);
 
     prototype.create = PasskeyPagePatchService.wrap(prototype.create, "create", ceremonyService);
     prototype.get = PasskeyPagePatchService.wrap(prototype.get, "get", ceremonyService);
@@ -55,7 +59,7 @@ class PasskeyPagePatchService {
    */
   static wrap(original, requestType, ceremonyService) {
     return function (options) {
-      return ceremonyService[requestType](original, this, options);
+      return ceremonyService.handle(requestType, original, this, options);
     };
   }
 }

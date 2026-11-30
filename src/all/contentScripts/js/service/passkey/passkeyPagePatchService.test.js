@@ -45,8 +45,7 @@ describe("PasskeyPagePatchService", () => {
       // The calls of the ceremony service the patch builds.
       const answer = "answered by the ceremony service";
       ceremonyService = {
-        create: jest.spyOn(PasskeyPageCeremonyService.prototype, "create").mockReturnValue(answer),
-        get: jest.spyOn(PasskeyPageCeremonyService.prototype, "get").mockReturnValue(answer),
+        handle: jest.spyOn(PasskeyPageCeremonyService.prototype, "handle").mockReturnValue(answer),
       };
     });
 
@@ -61,7 +60,7 @@ describe("PasskeyPagePatchService", () => {
         const options = build();
         const result = navigator.credentials[requestType](options);
         const original = requestType === "create" ? originalCreate : originalGet;
-        expect(ceremonyService[requestType]).toHaveBeenCalledWith(original, navigator.credentials, options);
+        expect(ceremonyService.handle).toHaveBeenCalledWith(requestType, original, navigator.credentials, options);
         expect(result).toBe("answered by the ceremony service");
       },
     );
@@ -71,7 +70,7 @@ describe("PasskeyPagePatchService", () => {
       PasskeyPagePatchService.install();
       const credentials = new CredentialsContainer();
       credentials.get(defaultPasskeyGetOptions());
-      expect(ceremonyService.get.mock.contexts).toHaveLength(1);
+      expect(ceremonyService.handle.mock.contexts).toHaveLength(1);
     });
 
     it("should mark the prototype with a guard that cannot be enumerated or changed", () => {
@@ -91,7 +90,7 @@ describe("PasskeyPagePatchService", () => {
       const options = defaultPasskeyGetOptions();
       navigator.credentials.get(options);
       // Wrapped twice, the call would reach the ceremony service with the first wrapper instead of the browser's get.
-      expect(ceremonyService.get.mock.calls).toStrictEqual([[originalGet, navigator.credentials, options]]);
+      expect(ceremonyService.handle.mock.calls).toStrictEqual([["get", originalGet, navigator.credentials, options]]);
     });
 
     it("should not throw in a browser without CredentialsContainer", () => {

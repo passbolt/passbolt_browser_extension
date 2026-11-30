@@ -20,7 +20,8 @@ import {
   PASSKEY_TAKEN_ANSWER,
 } from "../../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyPageChannelService, { PASSKEY_PAGE_REQUEST_OUTCOME } from "./passkeyPageChannelService";
-import { defaultPasskeyGetOptions, defaultRegistrationResponseJson } from "./passkeyPagePatchService.test.data";
+import { defaultAuthenticationResponseJson } from "./passkeyPagePatchService.test.data";
+import { defaultRequest } from "./passkeyPageChannelService.test.data";
 
 describe("PasskeyPageChannelService", () => {
   let service, bridgePorts;
@@ -59,18 +60,6 @@ describe("PasskeyPageChannelService", () => {
    */
   const isPending = (promise) =>
     Promise.race([promise.then(() => false), new Promise((resolve) => setImmediate(() => resolve(true)))]);
-
-  /**
-   * A request as the ceremony service sends it.
-   * @param {object} [data] Fields to override.
-   * @returns {object}
-   */
-  const defaultRequest = (data = {}) => ({
-    requestType: "get",
-    mediation: undefined,
-    publicKey: defaultPasskeyGetOptions().publicKey,
-    ...data,
-  });
 
   beforeEach(() => {
     jest.useFakeTimers({ doNotFake: ["setImmediate"] });
@@ -113,10 +102,13 @@ describe("PasskeyPageChannelService", () => {
       answerAsTheBridge(PASSKEY_TAKEN_ANSWER);
       await flushPortMessages();
       const answerDeadline = Date.now() + 240000;
-      answerAsTheBridge({ success: true, result: { action: "answer", credential: defaultRegistrationResponseJson() } });
+      answerAsTheBridge({
+        success: true,
+        result: { action: "answer", credential: defaultAuthenticationResponseJson() },
+      });
       await expect(result).resolves.toStrictEqual({
         outcome: PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED,
-        credential: defaultRegistrationResponseJson(),
+        credential: defaultAuthenticationResponseJson(),
         errorName: null,
         taken: true,
         answerDeadline: answerDeadline,

@@ -21,21 +21,7 @@ import {
   defineWebauthnInterfaces,
   deleteWebauthnInterfaces,
 } from "./passkeyPagePatchService.test.data";
-
-/**
- * How a request to passbolt ended, as the channel service resolves it.
- * @param {string} outcome The outcome.
- * @param {object} [data] Fields to override.
- * @returns {object}
- */
-const requestOutcome = (outcome, data = {}) => ({
-  outcome,
-  credential: null,
-  errorName: null,
-  taken: false,
-  answerDeadline: null,
-  ...data,
-});
+import { requestOutcome } from "./passkeyPageChannelService.test.data";
 
 describe("PasskeyPageCeremonyService", () => {
   let service, channelService, requests, credentials, originalCreate, originalGet;
@@ -87,10 +73,10 @@ describe("PasskeyPageCeremonyService", () => {
     jest.useRealTimers();
   });
 
-  describe("::get and ::create, calls passbolt does not serve", () => {
+  describe("::handle, calls passbolt does not serve", () => {
     it("should leave calls that are not about passkeys to the browser, without asking passbolt", async () => {
       expect.assertions(3);
-      await expect(service.get(originalGet, credentials, { password: true })).resolves.toBe("got");
+      await expect(service.handle("get", originalGet, credentials, { password: true })).resolves.toBe("got");
       expect(originalGet.mock.calls).toStrictEqual([[{ password: true }]]);
       expect(channelService.request).not.toHaveBeenCalled();
     });
@@ -110,7 +96,7 @@ describe("PasskeyPageCeremonyService", () => {
       expect.assertions(3);
       const options = build();
       const original = requestType === "get" ? originalGet : originalCreate;
-      await service[requestType](original, credentials, options);
+      await service.handle(requestType, original, credentials, options);
       expect(channelService.request).not.toHaveBeenCalled();
       expect(original.mock.calls[0][0]).toBe(options);
       expect(original.mock.contexts[0]).toBe(credentials);
@@ -122,12 +108,12 @@ describe("PasskeyPageCeremonyService", () => {
     ])("should leave passkey calls of %s to the browser, without asking passbolt", async (_, setUp) => {
       expect.assertions(2);
       setUp();
-      await expect(service.get(originalGet, credentials, defaultPasskeyGetOptions())).resolves.toBe("got");
+      await expect(service.handle("get", originalGet, credentials, defaultPasskeyGetOptions())).resolves.toBe("got");
       expect(channelService.request).not.toHaveBeenCalled();
     });
   });
 
-  describe("::get and ::create, modal calls passbolt serves", () => {
+  describe("::handle, modal calls passbolt serves", () => {
     beforeEach(() => {
       defineWebauthnInterfaces();
       global.document = { hasFocus: jest.fn().mockReturnValue(true) };
@@ -151,7 +137,7 @@ describe("PasskeyPageCeremonyService", () => {
     ])("should ask passbolt for %s, with the request and the page's signal", (_, requestType, build) => {
       expect.assertions(2);
       const options = build();
-      service[requestType](jest.fn(), credentials, options);
+      service.handle(requestType, jest.fn(), credentials, options);
       expect(channelService.request).toHaveBeenCalledTimes(1);
       expect(requests[0]).toMatchObject({
         request: { requestType, mediation: options.mediation, publicKey: options.publicKey },
@@ -167,7 +153,7 @@ describe("PasskeyPageCeremonyService", () => {
     ])("should give passbolt %s to answer", (_, timeout, expected) => {
       expect.assertions(1);
       const options = defaultPasskeyGetOptions({ publicKey: { ...defaultPasskeyGetOptions().publicKey, timeout } });
-      service.get(originalGet, credentials, options);
+      service.handle("get", originalGet, credentials, options);
       expect(requests[0].answerTimeout).toBe(expected);
     });
 
@@ -180,7 +166,7 @@ describe("PasskeyPageCeremonyService", () => {
         expect.assertions(3);
         const options = requestType === "get" ? defaultPasskeyGetOptions() : defaultPasskeyCreateOptions();
         const original = requestType === "get" ? originalGet : originalCreate;
-        const call = service[requestType](original, credentials, options);
+        const call = service.handle(requestType, original, credentials, options);
         endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE));
         await expect(call).resolves.toBe(result);
         expect(original.mock.calls).toStrictEqual([[options]]);
@@ -192,14 +178,14 @@ describe("PasskeyPageCeremonyService", () => {
       expect.assertions(1);
       const error = new DOMException("The operation either timed out or was not allowed.", "NotAllowedError");
       originalGet.mockRejectedValue(error);
-      const call = service.get(originalGet, credentials, defaultPasskeyGetOptions());
+      const call = service.handle("get", originalGet, credentials, defaultPasskeyGetOptions());
       endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE));
       await expect(call).rejects.toBe(error);
     });
 
     it("should resolve a create with the credential passbolt registered, without calling the browser", async () => {
       expect.assertions(3);
-      const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+      const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
       endTheRequest(
         requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED, {
           credential: defaultRegistrationResponseJson(),
@@ -214,7 +200,7 @@ describe("PasskeyPageCeremonyService", () => {
 
     it("should resolve a get with the assertion passbolt signed, without calling the browser", async () => {
       expect.assertions(3);
-      const call = service.get(originalGet, credentials, defaultPasskeyGetOptions({ mediation: "optional" }));
+      const call = service.handle("get", originalGet, credentials, defaultPasskeyGetOptions({ mediation: "optional" }));
       endTheRequest(
         requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED, {
           credential: defaultAuthenticationResponseJson(),
@@ -234,7 +220,7 @@ describe("PasskeyPageCeremonyService", () => {
       [null, "NotAllowedError"],
     ])("should reject with passbolt's error %s, without calling the browser", async (errorName, expectedName) => {
       expect.assertions(3);
-      const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+      const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
       endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.FAILED, { errorName, taken: true }));
       await expect(call).rejects.toBeInstanceOf(DOMException);
       await expect(call).rejects.toMatchObject({ name: expectedName });
@@ -243,7 +229,7 @@ describe("PasskeyPageCeremonyService", () => {
 
     it("should reject with NotAllowedError when the user does not answer passbolt in time", async () => {
       expect.assertions(2);
-      const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+      const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
       endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.TIMED_OUT, { taken: true }));
       await expect(call).rejects.toMatchObject({ name: "NotAllowedError" });
       expect(originalCreate).not.toHaveBeenCalled();
@@ -251,7 +237,7 @@ describe("PasskeyPageCeremonyService", () => {
 
     it("should hand the call to the browser when passbolt does not answer in time before showing the request", async () => {
       expect.assertions(1);
-      const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+      const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
       endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.TIMED_OUT, { taken: false }));
       await expect(call).resolves.toBe("created");
     });
@@ -259,7 +245,12 @@ describe("PasskeyPageCeremonyService", () => {
     it("should reject with the abort reason, without calling the browser, when the page aborts", async () => {
       expect.assertions(2);
       const controller = new AbortController();
-      const call = service.get(originalGet, credentials, defaultPasskeyGetOptions({ signal: controller.signal }));
+      const call = service.handle(
+        "get",
+        originalGet,
+        credentials,
+        defaultPasskeyGetOptions({ signal: controller.signal }),
+      );
       controller.abort(new DOMException("The page gave up.", "AbortError"));
       await expect(call).rejects.toBe(controller.signal.reason);
       expect(originalGet).not.toHaveBeenCalled();
@@ -276,7 +267,7 @@ describe("PasskeyPageCeremonyService", () => {
 
       it("should wait for the page to get the focus back before handing the call to the browser", async () => {
         expect.assertions(2);
-        const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+        const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
         endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE, { taken: true }));
         await flushPromises();
         expect(originalCreate).not.toHaveBeenCalled();
@@ -288,7 +279,8 @@ describe("PasskeyPageCeremonyService", () => {
       it("should reject with the abort reason, without calling the browser, when the page aborts while waiting for the focus", async () => {
         expect.assertions(2);
         const controller = new AbortController();
-        const call = service.create(
+        const call = service.handle(
+          "create",
           originalCreate,
           credentials,
           defaultPasskeyCreateOptions({ signal: controller.signal }),
@@ -302,7 +294,7 @@ describe("PasskeyPageCeremonyService", () => {
 
       it("should hand the call to the browser when the answer deadline passes without the focus", async () => {
         expect.assertions(2);
-        const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+        const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
         const answerDeadline = Date.now() + 299000;
         endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE, { taken: true, answerDeadline }));
         await flushPromises();
@@ -317,21 +309,21 @@ describe("PasskeyPageCeremonyService", () => {
       it("should hand the call to the browser at once when the page has the focus", async () => {
         expect.assertions(1);
         document.hasFocus.mockReturnValue(true);
-        const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+        const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
         endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE, { taken: true }));
         await expect(call).resolves.toBe("created");
       });
 
       it("should not wait for the focus when passbolt steps aside before showing the request", async () => {
         expect.assertions(1);
-        const call = service.create(originalCreate, credentials, defaultPasskeyCreateOptions());
+        const call = service.handle("create", originalCreate, credentials, defaultPasskeyCreateOptions());
         endTheRequest(requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.STEPPED_ASIDE, { taken: false }));
         await expect(call).resolves.toBe("created");
       });
     });
   });
 
-  describe("::get, conditional calls", () => {
+  describe("::handle, conditional get calls", () => {
     let browserGet;
 
     beforeEach(() => {
@@ -357,7 +349,7 @@ describe("PasskeyPageCeremonyService", () => {
      */
     const conditionalGet = (data = {}) => {
       const options = defaultPasskeyGetOptions({ mediation: "conditional", ...data });
-      return { result: service.get(originalGet, credentials, options), options };
+      return { result: service.handle("get", originalGet, credentials, options), options };
     };
 
     const passboltAnswer = requestOutcome(PASSKEY_PAGE_REQUEST_OUTCOME.ANSWERED, {
@@ -473,7 +465,7 @@ describe("PasskeyPageCeremonyService", () => {
       expect.assertions(3);
       originalGet.mockResolvedValue("got");
       const options = defaultPasskeyGetOptions({ mediation: "conditional", signal: {} });
-      await expect(service.get(originalGet, credentials, options)).resolves.toBe("got");
+      await expect(service.handle("get", originalGet, credentials, options)).resolves.toBe("got");
       expect(originalGet.mock.calls).toStrictEqual([[options]]);
       expect(channelService.request).not.toHaveBeenCalled();
     });

@@ -49,41 +49,18 @@ class PasskeyPageCeremonyService {
   }
 
   /**
-   * Handle a create call of the page.
-   * @param {Function} original The browser's own create.
-   * @param {CredentialsContainer} credentials The container the page called create on.
-   * @param {CredentialCreationOptions} options The options the page passed.
-   * @returns {Promise<PublicKeyCredential>|*} What passbolt or the browser answers.
-   */
-  async create(original, credentials, options) {
-    return await this.handle("create", original, credentials, options);
-  }
-
-  /**
-   * Handle a get call of the page.
-   * @param {Function} original The browser's own get.
-   * @param {CredentialsContainer} credentials The container the page called get on.
-   * @param {CredentialRequestOptions} options The options the page passed.
-   * @returns {Promise<PublicKeyCredential>|*} What passbolt or the browser answers.
-   */
-  async get(original, credentials, options) {
-    return await this.handle("get", original, credentials, options);
-  }
-
-  /**
-   * Handle a call: passkey calls go to passbolt first, the others straight to the browser.
+   * Handle a create or get call of the page: passkey calls go to passbolt first, the others straight to the browser.
    * @param {string} requestType "create" or "get"
-   * @param {Function} toCredential Turns the credential passbolt answered, in its JSON form, into a PublicKeyCredential.
    * @param {Function} original The browser's own create or get.
    * @param {CredentialsContainer} credentials The container the page called it on.
    * @param {CredentialCreationOptions|CredentialRequestOptions} options The options the page passed.
-   * @returns {Promise<PublicKeyCredential>|*} What passbolt or the browser answers.
-   * @private
+   * @returns {Promise<Credential|null>} What passbolt or the browser answers.
    */
   async handle(requestType, original, credentials, options) {
     /*
      * Calls the background could not judge go straight to the browser: no publicKey, an insecure context or an opaque
-     * origin.
+     * origin. Only a shortcut: the page can redefine these, and the background makes the real check from the sender
+     * the browser gives it.
      */
     if (!options?.publicKey || !window.isSecureContext || window.origin === "null") {
       return original.call(credentials, options);

@@ -19,6 +19,7 @@ import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/PassboltApiFetchError";
 import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExcludedError";
 import PasskeyNotRegisteredError from "../../error/passkeyNotRegisteredError";
+import TextTruncate from "../../utils/format/textTruncate";
 import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
 import ResourceCreateService from "../resource/create/resourceCreateService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
@@ -26,6 +27,12 @@ import GetOrFindPasskeysService from "./getOrFindPasskeysService";
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import PasskeyPrfService from "./passkeyPrfService";
 import WebauthnClientService from "./webauthnClientService";
+
+/**
+ * The longest site name, user name and display name passbolt stores, in code points. WebAuthn lets the authenticator
+ * truncate them (WebAuthn 6.4.1.1).
+ */
+const USER_TEXT_MAX_LENGTH = 255;
 
 /**
  * Registers a new passkey for a site: stores it as a passkey resource, then builds the answer for the site.
@@ -52,9 +59,9 @@ class CreatePasskeyResourceService {
    */
   static getNames(options, rpId) {
     return {
-      name: PasskeyAuthenticatorService.truncateUserText(options.rpName) || rpId,
-      username: PasskeyAuthenticatorService.truncateUserText(options.userName),
-      displayName: PasskeyAuthenticatorService.truncateUserText(options.userDisplayName),
+      name: TextTruncate.truncate(options.rpName, USER_TEXT_MAX_LENGTH) || rpId,
+      username: TextTruncate.truncate(options.userName, USER_TEXT_MAX_LENGTH),
+      displayName: TextTruncate.truncate(options.userDisplayName, USER_TEXT_MAX_LENGTH),
     };
   }
 

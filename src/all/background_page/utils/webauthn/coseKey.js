@@ -16,9 +16,6 @@ import CborEncoder from "../format/cborEncoder";
 /** The COSE algorithm identifier of ES256, ECDSA with P-256 and SHA-256 (RFC 9053). */
 export const COSE_ALGORITHM_ES256 = -7;
 
-/** The WebCrypto parameters of an ES256 key. */
-export const ES256_KEY_ALGORITHM = Object.freeze({ name: "ECDSA", namedCurve: "P-256" });
-
 // COSE key labels and values (RFC 9052, RFC 9053).
 const COSE_KEY_TYPE = 1;
 const COSE_KEY_ALGORITHM = 3;

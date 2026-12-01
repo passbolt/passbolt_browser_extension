@@ -11,7 +11,8 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import CoseKey, { ES256_KEY_ALGORITHM } from "./coseKey";
+import CoseKey from "./coseKey";
+import { ES256_KEY_ALGORITHM } from "../../service/crypto/generatePasskeyKeyPairService";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import Uint8ArrayConvert from "../format/uint8ArrayConvert";
 

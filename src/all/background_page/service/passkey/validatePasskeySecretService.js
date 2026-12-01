@@ -16,7 +16,7 @@ import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/ent
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PasskeyCredentialUnavailableError from "../../error/passkeyCredentialUnavailableError";
 import { assertType } from "../../utils/assertions";
-import { ES256_KEY_ALGORITHM } from "../../utils/webauthn/coseKey";
+import { ES256_KEY_ALGORITHM } from "../crypto/generatePasskeyKeyPairService";
 import PasskeyPrfService from "./passkeyPrfService";
 
 /**

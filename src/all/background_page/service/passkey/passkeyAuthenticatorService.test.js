@@ -103,27 +103,6 @@ describe("PasskeyAuthenticatorService", () => {
     });
   });
 
-  describe("PasskeyAuthenticatorService::truncateUserText", () => {
-    it("should keep a text of 255 code points or less", () => {
-      expect.assertions(1);
-      const text = "\u{1F511}".repeat(255);
-      expect(PasskeyAuthenticatorService.truncateUserText(text)).toStrictEqual(text);
-    });
-
-    it("should truncate a longer text to 255 code points, without splitting a surrogate pair", () => {
-      expect.assertions(1);
-      const text = `a${"\u{1F511}".repeat(255)}`;
-      expect(PasskeyAuthenticatorService.truncateUserText(text)).toStrictEqual(`a${"\u{1F511}".repeat(254)}`);
-    });
-
-    it("should not split a grapheme cluster made of several code points", () => {
-      expect.assertions(1);
-      // "e" followed by a combining acute accent: two code points, one grapheme cluster.
-      const text = `${"a".repeat(254)}e\u0301`;
-      expect(PasskeyAuthenticatorService.truncateUserText(text)).toStrictEqual("a".repeat(254));
-    });
-  });
-
   describe("PasskeyAuthenticatorService interoperability with a relying party (@simplewebauthn/server)", () => {
     /**
      * Register a passkey for the relying party example.com the way passbolt does, and verify it as the relying party.

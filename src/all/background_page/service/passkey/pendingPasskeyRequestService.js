@@ -18,19 +18,13 @@ import InformMenuPagemod from "../../pagemod/informMenuPagemod";
 import RequestInQuickAccessService from "../ui/requestInQuickAccessService";
 import WorkerService from "../worker/workerService";
 import PasskeyBridgePortService from "./passkeyBridgePortService";
+import PendingPasskeyRequestsRuntimeCache from "./pendingPasskeyRequestsRuntimeCache";
 
 /**
- * Holds the requests passbolt shows to the user until the user decides. A request lives here only while the bridge
- * port that brought it is open: the bridge keeps the service worker alive meanwhile.
+ * Holds the passkey requests waiting for the user's choice while their bridge port is open: the bridge keeps the
+ * service worker alive meanwhile.
  */
 class PendingPasskeyRequestService {
-  /**
-   * The requests waiting for the user, by request id: the one QuickAccess was opened with, or for a conditional
-   * request the one the in-form menu and QuickAccess find it by.
-   * @type {Map<string, {bridgePort: Port, pendingRequest: object, settle: Function, isHeld: boolean}>}
-   */
-  static pendingByRequestId = new Map();
-
   /**
    * Show the request in QuickAccess and wait for the user. Closing QuickAccess hands the request to the browser.
    * @param {Port} bridgePort The runtime port the bridge opened.
@@ -51,13 +45,14 @@ class PendingPasskeyRequestService {
     const { requestId, settle, answer } = PendingPasskeyRequestService.add(bridgePort, pendingRequest);
     try {
       quickAccessPort = await PendingPasskeyRequestService.openQuickAccess(pendingRequest.requestType, requestId);
-      quickAccessPort._port.onDisconnect.addListener(() => settle(PASSKEY_STEP_ASIDE_ANSWER));
+      RequestInQuickAccessService.onClose(quickAccessPort, () => settle(PASSKEY_STEP_ASIDE_ANSWER));
       PasskeyBridgePortService.notify(bridgePort, PASSKEY_TAKEN_ANSWER);
       return await answer;
     } finally {
-      PendingPasskeyRequestService.pendingByRequestId.delete(requestId);
+      PendingPasskeyRequestsRuntimeCache.delete(requestId);
+      // The user's choice could no longer answer the page: QuickAccess closes.
       if (isEndedByPage && quickAccessPort) {
-        PendingPasskeyRequestService.closeQuickAccess(quickAccessPort);
+        RequestInQuickAccessService.emit(quickAccessPort, "passbolt.passkey.request-ended");
       }
     }
   }
@@ -79,7 +74,7 @@ class PendingPasskeyRequestService {
     try {
       return await answer;
     } finally {
-      PendingPasskeyRequestService.pendingByRequestId.delete(requestId);
+      PendingPasskeyRequestsRuntimeCache.delete(requestId);
       PendingPasskeyRequestService.notifyInForm(bridgePort);
     }
   }
@@ -90,7 +85,7 @@ class PendingPasskeyRequestService {
    * @returns {Array<{requestId: string, pendingRequest: object}>}
    */
   static findHeldInTab(tabId) {
-    return [...PendingPasskeyRequestService.pendingByRequestId]
+    return PendingPasskeyRequestsRuntimeCache.entries()
       .filter(
         ([, pending]) =>
           pending.isHeld &&
@@ -116,27 +111,6 @@ class PendingPasskeyRequestService {
   }
 
   /**
-   * Get the passkeys an in-form field offers: those of the conditional request held for the tab, as the user picks
-   * from them.
-   * @param {number} tabId The id of the tab.
-   * @param {string} fieldType The type of the field: "username", "password" or "otp".
-   * @param {boolean} [isPasskeyField=false] Whether the autocomplete of the field asks for a passkey.
-   * @returns {{requestId: (string|null), passkeys: Array<{id: string, name: string, username: string}>}} The id of the
-   *   held request, null when there is none, and its passkeys.
-   */
-  static getHeldChoicesForField(tabId, fieldType, isPasskeyField = false) {
-    const heldRequest = PendingPasskeyRequestService.findHeldForField(tabId, fieldType, isPasskeyField);
-    if (!heldRequest) {
-      return { requestId: null, passkeys: [] };
-    }
-
-    return {
-      requestId: heldRequest.requestId,
-      passkeys: PendingPasskeyRequestService.getPasskeyChoices(heldRequest.pendingRequest),
-    };
-  }
-
-  /**
    * Count the passkeys an in-form field offers: those of the conditional request held for the tab.
    * @param {number} tabId The id of the tab.
    * @param {string} fieldType The type of the field: "username", "password" or "otp".
@@ -146,19 +120,6 @@ class PendingPasskeyRequestService {
   static countHeldPasskeysForField(tabId, fieldType, isPasskeyField = false) {
     const heldRequest = PendingPasskeyRequestService.findHeldForField(tabId, fieldType, isPasskeyField);
     return heldRequest?.pendingRequest.passkeys.length ?? 0;
-  }
-
-  /**
-   * The passkeys a get request offers, as the user picks from them: without their secret.
-   * @param {{passkeys: ResourcesCollection}} pendingRequest The get request.
-   * @returns {Array<{id: string, name: string, username: string}>}
-   */
-  static getPasskeyChoices(pendingRequest) {
-    return pendingRequest.passkeys.items.map((resource) => ({
-      id: resource.id,
-      name: resource.metadata.name,
-      username: resource.metadata.username,
-    }));
   }
 
   /**
@@ -189,7 +150,7 @@ class PendingPasskeyRequestService {
     const answer = new Promise((resolve) => {
       settle = resolve;
     });
-    PendingPasskeyRequestService.pendingByRequestId.set(requestId, { bridgePort, pendingRequest, settle, isHeld });
+    PendingPasskeyRequestsRuntimeCache.set(requestId, { bridgePort, pendingRequest, settle, isHeld });
     bridgePort.onDisconnect.addListener(() => settle(PASSKEY_STEP_ASIDE_ANSWER));
     return { requestId, settle, answer };
   }
@@ -202,7 +163,7 @@ class PendingPasskeyRequestService {
    *   the page or the user ended it.
    */
   static get(requestId) {
-    const pending = PendingPasskeyRequestService.pendingByRequestId.get(requestId);
+    const pending = PendingPasskeyRequestsRuntimeCache.get(requestId);
     if (!pending || !PasskeyBridgePortService.isOpen(pending.bridgePort)) {
       throw new Error("The passkey request is no longer pending.");
     }
@@ -224,7 +185,7 @@ class PendingPasskeyRequestService {
    * @param {{success: boolean, result: object}} answer The answer for the hook.
    */
   static settle(requestId, answer) {
-    PendingPasskeyRequestService.pendingByRequestId.get(requestId)?.settle(answer);
+    PendingPasskeyRequestsRuntimeCache.get(requestId)?.settle(answer);
   }
 
   /**
@@ -240,20 +201,6 @@ class PendingPasskeyRequestService {
       { name: "requestId", value: requestId },
     ];
     return RequestInQuickAccessService.open(queryParameters);
-  }
-
-  /**
-   * Tell QuickAccess the page ended the request, so it closes: the user's choice could no longer answer the page.
-   * @param {Port} quickAccessPort The QuickAccess port.
-   * @private
-   */
-  static closeQuickAccess(quickAccessPort) {
-    // Throws when QuickAccess is already closed.
-    try {
-      quickAccessPort.emit("passbolt.passkey.request-ended");
-    } catch {
-      // Already closed.
-    }
   }
 }
 

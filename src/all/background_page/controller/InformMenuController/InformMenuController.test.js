@@ -45,7 +45,7 @@ import ResourceLocalStorage from "../../service/local_storage/resourceLocalStora
 import ResourceTypeLocalStorage from "../../service/local_storage/resourceTypeLocalStorage";
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
-import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
+import GetPendingPasskeyRequestService from "../../service/passkey/getPendingPasskeyRequestService";
 import {
   defaultUserActiveSessionDto,
   offlineUserActiveSessionDto,
@@ -87,7 +87,7 @@ describe("InformMenuController", () => {
         .spyOn(GetOrFindOfflineResourcesService.prototype, "getOrFindSuggested")
         .mockResolvedValue(suggestedResources);
       jest
-        .spyOn(PendingPasskeyRequestService, "getHeldChoicesForField")
+        .spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField")
         .mockReturnValue({ requestId: null, passkeys: [] });
     });
 
@@ -184,14 +184,14 @@ describe("InformMenuController", () => {
       expect.assertions(2);
       const passkey = resourcePasskeyDto();
       jest.spyOn(webIntegrationPort, "request").mockResolvedValue({ type: "username", value: "" });
-      jest.spyOn(PendingPasskeyRequestService, "getHeldChoicesForField").mockReturnValueOnce({
+      jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
         requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
         passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
       });
 
       await controller.getInitialConfiguration(requestId);
 
-      expect(PendingPasskeyRequestService.getHeldChoicesForField).toHaveBeenCalledWith(
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
         worker.tab.id,
         "username",
         false,
@@ -212,14 +212,18 @@ describe("InformMenuController", () => {
       jest
         .spyOn(webIntegrationPort, "request")
         .mockResolvedValue({ type: "password", value: "", isPasskeyField: true });
-      jest.spyOn(PendingPasskeyRequestService, "getHeldChoicesForField").mockReturnValueOnce({
+      jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
         requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
         passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
       });
 
       await controller.getInitialConfiguration(requestId);
 
-      expect(PendingPasskeyRequestService.getHeldChoicesForField).toHaveBeenCalledWith(worker.tab.id, "password", true);
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        true,
+      );
       expect(port.emit).toHaveBeenCalledWith(
         requestId,
         "SUCCESS",
@@ -236,7 +240,7 @@ describe("InformMenuController", () => {
 
       await controller.getInitialConfiguration(requestId);
 
-      expect(PendingPasskeyRequestService.getHeldChoicesForField).toHaveBeenCalledWith(
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
         worker.tab.id,
         "password",
         false,

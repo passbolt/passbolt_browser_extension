@@ -91,4 +91,30 @@ describe("GetPendingPasskeyRequestService", () => {
       );
     });
   });
+
+  describe("::getHeldChoicesForField", () => {
+    it("should give the request held for the field and its passkeys, as the user picks from them", () => {
+      expect.assertions(2);
+      const passkey = resourcePasskeyDto();
+      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValue({
+        requestId: pendingRequestId,
+        pendingRequest: { passkeys: new ResourcesCollection([passkey]) },
+      });
+      const choices = new GetPendingPasskeyRequestService().getHeldChoicesForField(42, "password", true);
+      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(42, "password", true);
+      expect(choices).toStrictEqual({
+        requestId: pendingRequestId,
+        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+      });
+    });
+
+    it("should give no request and no passkey when none is held for the field", () => {
+      expect.assertions(1);
+      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValue(null);
+      expect(new GetPendingPasskeyRequestService().getHeldChoicesForField(42, "password")).toStrictEqual({
+        requestId: null,
+        passkeys: [],
+      });
+    });
+  });
 });

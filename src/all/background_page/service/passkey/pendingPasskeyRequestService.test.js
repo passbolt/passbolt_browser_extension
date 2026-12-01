@@ -20,6 +20,7 @@ import { QuickAccessService } from "../ui/quickAccess.service";
 import WorkerService from "../worker/workerService";
 import PasskeyBridgePortService from "./passkeyBridgePortService";
 import PendingPasskeyRequestService from "./pendingPasskeyRequestService";
+import PendingPasskeyRequestsRuntimeCache from "./pendingPasskeyRequestsRuntimeCache";
 
 describe("PendingPasskeyRequestService", () => {
   const preparedRequest = { options: {}, rpId: "example.com", clientDataJson: new Uint8Array() };
@@ -46,13 +47,13 @@ describe("PendingPasskeyRequestService", () => {
     while (quickAccessPort._port.onDisconnect.addListener.mock.calls.length === 0) {
       await Promise.resolve();
     }
-    return [...PendingPasskeyRequestService.pendingByRequestId.keys()][0];
+    return PendingPasskeyRequestsRuntimeCache.entries()[0][0];
   };
 
   beforeEach(() => {
     jest.restoreAllMocks();
     PasskeyBridgePortService.openPortsByDocument = new Map();
-    PendingPasskeyRequestService.pendingByRequestId = new Map();
+    PendingPasskeyRequestsRuntimeCache.flushAll();
     quickAccessPort = { _port: mockRuntimePort(), emit: jest.fn() };
     jest.spyOn(QuickAccessService, "isAttachedModeAvailable").mockReturnValue(false);
     jest.spyOn(QuickAccessService, "openInDetachedMode").mockResolvedValue({ tabs: [{ id: 7 }] });
@@ -75,7 +76,7 @@ describe("PendingPasskeyRequestService", () => {
       expect(bridgePort.postMessage).toHaveBeenCalledWith({ success: true, result: { action: "taken" } });
       PendingPasskeyRequestService.settle(requestId, userAnswer);
       await expect(answer).resolves.toBe(userAnswer);
-      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+      expect(PendingPasskeyRequestsRuntimeCache.entries().length).toBe(0);
     });
 
     it("should open QuickAccess on the feature of the request type", async () => {
@@ -165,7 +166,7 @@ describe("PendingPasskeyRequestService", () => {
       WorkerService.waitExists.mockRejectedValue(error);
       const bridgePort = openBridgePort();
       await expect(PendingPasskeyRequestService.waitForUser(bridgePort, pendingRequest)).rejects.toBe(error);
-      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+      expect(PendingPasskeyRequestsRuntimeCache.entries().length).toBe(0);
       expect(bridgePort.postMessage).not.toHaveBeenCalled();
     });
   });
@@ -178,10 +179,10 @@ describe("PendingPasskeyRequestService", () => {
      * @returns {Promise<string>} The id the request is held under.
      */
     const waitForHold = async () => {
-      while (PendingPasskeyRequestService.pendingByRequestId.size === 0) {
+      while (PendingPasskeyRequestsRuntimeCache.entries().length === 0) {
         await Promise.resolve();
       }
-      return [...PendingPasskeyRequestService.pendingByRequestId.keys()][0];
+      return PendingPasskeyRequestsRuntimeCache.entries()[0][0];
     };
 
     it("should hold the request without showing anything, then answer what the user picked", async () => {
@@ -193,7 +194,7 @@ describe("PendingPasskeyRequestService", () => {
       expect(QuickAccessService.openInDetachedMode).not.toHaveBeenCalled();
       PendingPasskeyRequestService.settle(requestId, userAnswer);
       await expect(answer).resolves.toBe(userAnswer);
-      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+      expect(PendingPasskeyRequestsRuntimeCache.entries().length).toBe(0);
     });
 
     it("should step aside and forget the request when the bridge disconnects", async () => {
@@ -203,7 +204,7 @@ describe("PendingPasskeyRequestService", () => {
       await waitForHold();
       bridgePort.emitDisconnect();
       await expect(answer).resolves.toStrictEqual({ success: true, result: { action: "step-aside" } });
-      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+      expect(PendingPasskeyRequestsRuntimeCache.entries().length).toBe(0);
     });
 
     it("should tell the in-form call-to-actions and menu of the tab when the request of its top document comes and goes", async () => {
@@ -228,7 +229,7 @@ describe("PendingPasskeyRequestService", () => {
       PasskeyBridgePortService.forgetPort(bridgePort);
       const answer = await PendingPasskeyRequestService.hold(bridgePort, conditionalRequest);
       expect(answer).toStrictEqual({ success: true, result: { action: "step-aside" } });
-      expect(PendingPasskeyRequestService.pendingByRequestId.size).toBe(0);
+      expect(PendingPasskeyRequestsRuntimeCache.entries().length).toBe(0);
     });
   });
 
@@ -241,7 +242,7 @@ describe("PendingPasskeyRequestService", () => {
      * @returns {Promise<void>}
      */
     const waitForRequests = async (count) => {
-      while (PendingPasskeyRequestService.pendingByRequestId.size < count) {
+      while (PendingPasskeyRequestsRuntimeCache.entries().length < count) {
         await Promise.resolve();
       }
     };
@@ -282,7 +283,7 @@ describe("PendingPasskeyRequestService", () => {
       const conditionalRequest = { requestType: "get", preparedRequest, passkeys: [] };
       expect(PendingPasskeyRequestService.findHeldForField(42, "username")).toBeNull();
       PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
-      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
+      while (PendingPasskeyRequestsRuntimeCache.entries().length < 1) {
         await Promise.resolve();
       }
       expect(PendingPasskeyRequestService.findHeldForField(42, "username")).toStrictEqual({
@@ -298,7 +299,7 @@ describe("PendingPasskeyRequestService", () => {
       const conditionalRequest = { requestType: "get", preparedRequest, passkeys: [] };
       expect(PendingPasskeyRequestService.findHeldForField(42, "password", true)).toBeNull();
       PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
-      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
+      while (PendingPasskeyRequestsRuntimeCache.entries().length < 1) {
         await Promise.resolve();
       }
       const heldRequest = { requestId: expect.any(String), pendingRequest: conditionalRequest };
@@ -308,56 +309,27 @@ describe("PendingPasskeyRequestService", () => {
     });
   });
 
-  describe("::getHeldChoicesForField and ::countHeldPasskeysForField", () => {
-    const passkey = resourcePasskeyDto();
-    const conditionalRequest = { requestType: "get", preparedRequest, passkeys: new ResourcesCollection([passkey]) };
+  describe("::countHeldPasskeysForField", () => {
+    const conditionalRequest = {
+      requestType: "get",
+      preparedRequest,
+      passkeys: new ResourcesCollection([resourcePasskeyDto()]),
+    };
 
-    it("should give the held request and its passkeys, as the user picks from them, on a field that offers them", async () => {
-      expect.assertions(2);
+    it("should count the passkeys of the held request on a field that offers them, and none on another", async () => {
+      expect.assertions(3);
       PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
-      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
+      while (PendingPasskeyRequestsRuntimeCache.entries().length < 1) {
         await Promise.resolve();
       }
-      expect(PendingPasskeyRequestService.getHeldChoicesForField(42, "password", true)).toStrictEqual({
-        requestId: [...PendingPasskeyRequestService.pendingByRequestId.keys()][0],
-        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
-      });
       expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "username")).toStrictEqual(1);
-    });
-
-    it("should give no request and no passkey on a field that does not offer them", async () => {
-      expect.assertions(2);
-      PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
-      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
-        await Promise.resolve();
-      }
-      expect(PendingPasskeyRequestService.getHeldChoicesForField(42, "password")).toStrictEqual({
-        requestId: null,
-        passkeys: [],
-      });
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "password", true)).toStrictEqual(1);
       expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "otp")).toStrictEqual(0);
     });
 
-    it("should give no request and no passkey when the tab holds none", () => {
-      expect.assertions(2);
-      expect(PendingPasskeyRequestService.getHeldChoicesForField(42, "username")).toStrictEqual({
-        requestId: null,
-        passkeys: [],
-      });
-      expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "username")).toStrictEqual(0);
-    });
-  });
-
-  describe("::getPasskeyChoices", () => {
-    it("should give the passkeys of the request without their secret", () => {
+    it("should count no passkey when the tab holds no request", () => {
       expect.assertions(1);
-      const passkey = resourcePasskeyDto();
-      const choices = PendingPasskeyRequestService.getPasskeyChoices({
-        passkeys: new ResourcesCollection([passkey]),
-      });
-      expect(choices).toStrictEqual([
-        { id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username },
-      ]);
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "username")).toStrictEqual(0);
     });
   });
 

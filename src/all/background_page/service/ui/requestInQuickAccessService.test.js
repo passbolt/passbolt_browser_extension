@@ -90,4 +90,34 @@ describe("RequestInQuickAccessService", () => {
       await expect(promise).rejects.toThrow(UserAbortsOperationError);
     });
   });
+
+  describe("::onClose", () => {
+    it("calls back when QuickAccess closes", async () => {
+      expect.assertions(1);
+      const callback = jest.fn();
+      RequestInQuickAccessService.onClose(port, callback);
+      await port.request("disconnect");
+
+      expect(callback).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe("::emit", () => {
+    it("sends the event to QuickAccess", () => {
+      expect.assertions(1);
+      jest.spyOn(port, "emit");
+      RequestInQuickAccessService.emit(port, "passbolt.passkey.request-ended");
+
+      expect(port.emit).toHaveBeenCalledWith("passbolt.passkey.request-ended");
+    });
+
+    it("does not throw when QuickAccess is already closed", () => {
+      expect.assertions(1);
+      jest.spyOn(port, "emit").mockImplementation(() => {
+        throw new Error("Attempting to use a disconnected port object");
+      });
+
+      expect(() => RequestInQuickAccessService.emit(port, "passbolt.passkey.request-ended")).not.toThrow();
+    });
+  });
 });

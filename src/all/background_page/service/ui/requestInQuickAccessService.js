@@ -56,6 +56,29 @@ class RequestInQuickAccessService {
   }
 
   /**
+   * Call back when QuickAccess closes.
+   * @param {Port} port The QuickAccess port.
+   * @param {Function} callback Called once its port disconnects.
+   */
+  static onClose(port, callback) {
+    port._port.onDisconnect.addListener(callback);
+  }
+
+  /**
+   * Send an event to QuickAccess, unless it is already closed.
+   * @param {Port} port The QuickAccess port.
+   * @param {string} event The event.
+   */
+  static emit(port, event) {
+    // Emitting on a closed QuickAccess throws.
+    try {
+      port.emit(event);
+    } catch {
+      // Nothing to tell a closed QuickAccess.
+    }
+  }
+
+  /**
    * Listen for the answer of QuickAccess on its port.
    * @param {Port} port The QuickAccess port.
    * @param {string} requestId The request id.
@@ -73,8 +96,7 @@ class RequestInQuickAccessService {
           reject(requestResult);
         }
       });
-      // If the user closes QuickAccess before answering, the operation is aborted.
-      port._port.onDisconnect.addListener(() => {
+      RequestInQuickAccessService.onClose(port, () => {
         if (!isResolved) {
           isResolved = true;
           reject(new UserAbortsOperationError("The dialog has been closed."));

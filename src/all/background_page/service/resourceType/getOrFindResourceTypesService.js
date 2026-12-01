@@ -11,6 +11,7 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         6.0.0
  */
+import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import ResourceTypeLocalStorage from "../local_storage/resourceTypeLocalStorage";
 import ResourceTypeService from "../api/resourceType/resourceTypeService";
 import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
@@ -62,6 +63,18 @@ class GetOrFindResourceTypesService {
     // The passkey resource type may have been enabled or disabled.
     await PasskeyContentScriptRegistrationService.reconcile(this.account);
     return resourceTypesCollection;
+  }
+
+  /**
+   * Get or find a resource type by its id.
+   * @param {string} resourceTypeId The resource type id.
+   * @returns {Promise<ResourceTypeEntity|undefined>} The resource type, undefined when none has this id.
+   * @throws {Error} If the resource type id is not a uuid.
+   */
+  async getOrFindById(resourceTypeId) {
+    assertUuid(resourceTypeId, "The resource type id should be a valid UUID");
+    const resourceTypes = await this.getOrFindAll();
+    return resourceTypes.getFirstById(resourceTypeId);
   }
 }
 

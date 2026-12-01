@@ -186,4 +186,30 @@ describe("GetOrFindResourceTypesService", () => {
       expect(result).toBeNull();
     });
   });
+
+  describe("::getOrFindById", () => {
+    it("returns the resource type of the given id.", async () => {
+      expect.assertions(1);
+      const resourceTypesDto = resourceTypesCollectionDto();
+      await storage.setData(new ResourceTypesCollection(resourceTypesDto));
+
+      const result = await service.getOrFindById(resourceTypesDto[1].id);
+
+      expect(result.toDto()).toEqual(new ResourceTypesCollection(resourceTypesDto).items[1].toDto());
+    });
+
+    it("returns undefined when no resource type has the given id.", async () => {
+      expect.assertions(1);
+      await storage.setData(new ResourceTypesCollection(resourceTypesCollectionDto()));
+
+      const result = await service.getOrFindById("d57c10f5-639d-5160-9c81-8a0c6c4ec856");
+
+      expect(result).toBeUndefined();
+    });
+
+    it("refuses an id that is not a uuid.", async () => {
+      expect.assertions(1);
+      await expect(service.getOrFindById("not-a-uuid")).rejects.toThrow("The resource type id should be a valid UUID");
+    });
+  });
 });

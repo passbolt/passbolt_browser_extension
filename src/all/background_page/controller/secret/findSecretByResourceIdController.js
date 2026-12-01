@@ -67,8 +67,7 @@ class FindSecretByResourceIdController {
     const secret = await this.findSecretService.findByResourceId(resourceId);
     const decryptedPrivateKey = await GetDecryptedUserPrivateKeyService.getKey(passphrase);
     const resource = await resourcePromise;
-    const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
-    const resourceType = resourceTypes.getFirstById(resource.resourceTypeId);
+    const resourceType = await this.getOrFindResourceTypesService.getOrFindById(resource.resourceTypeId);
 
     return DecryptAndParseResourceSecretService.decryptAndParse(secret, resourceType, decryptedPrivateKey);
   }

@@ -80,8 +80,7 @@ class AutofillController {
         // Get the resource, decrypt the resources password and requests to fill the credentials
         resourceEntity = await this.resourceModel.getById(resourceId);
         const secret = await this.findSecretService.findByResourceId(resourceId);
-        const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
-        const resourceType = resourceTypes.getFirstById(resourceEntity.resourceTypeId);
+        const resourceType = await this.getOrFindResourceTypesService.getOrFindById(resourceEntity.resourceTypeId);
         const privateKey = await GetDecryptedUserPrivateKeyService.getKey(passphrase);
         plaintextSecretEntity = await DecryptAndParseResourceSecretService.decryptAndParse(
           secret,

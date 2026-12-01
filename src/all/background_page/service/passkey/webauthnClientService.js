@@ -15,8 +15,9 @@ import { getPublicSuffix, parse } from "tldts";
 import { isValidPasskeyRpId } from "passbolt-styleguide/src/shared/utils/passkeyRpIdUtils";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
+import Uint8ArrayConvert from "../../utils/format/uint8ArrayConvert";
 import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
-import PasskeyPrfService from "./passkeyPrfService";
+import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import { PUBLIC_KEY_CREDENTIAL_TYPE } from "../../model/entity/passkey/abstractPasskeyOptionsEntity";
 
 const CROSS_PLATFORM_ATTACHMENT = "cross-platform";
@@ -46,7 +47,7 @@ class WebauthnClientService {
     if (options.authenticatorAttachment === CROSS_PLATFORM_ATTACHMENT) {
       throw new PasskeyStepAsideError("The page asked for a roaming authenticator.");
     }
-    PasskeyPrfService.assertCreateInputs(options.prf);
+    WebauthnClientService.assertPrfCreateInputs(options.prf);
     // Passbolt passkeys have no large blob. read and write are not valid on create (WebAuthn 10.1.5).
     const largeBlob = options.largeBlob;
     if (largeBlob?.support === LARGE_BLOB_REQUIRED || largeBlob?.read !== undefined || largeBlob?.write !== undefined) {
@@ -68,7 +69,7 @@ class WebauthnClientService {
     const rpId = WebauthnClientService.determineRpId(origin, options.rpId);
     // A conditional get keeps allowCredentials as a filter of the passkeys offered, but empties it before extensions.
     const extensionAllowCredentialIds = mediation === "conditional" ? [] : options.allowCredentialIds;
-    PasskeyPrfService.assertGetInputs(options.prf, extensionAllowCredentialIds);
+    WebauthnClientService.assertPrfGetInputs(options.prf, extensionAllowCredentialIds);
     // Passbolt passkeys have no large blob to write; support is not valid on get (WebAuthn 10.1.5). A read is answered
     // without a blob.
     if (options.largeBlob?.support !== undefined || options.largeBlob?.write !== undefined) {
@@ -148,6 +149,61 @@ class WebauthnClientService {
   }
 
   /**
+   * Check the prf inputs of a create() call.
+   * @param {object} [prf] The prf inputs, bytes as the passkey bridge relays them.
+   * @throws {PasskeyStepAsideError} If evalByCredential is given: the browser throws NotSupportedError.
+   * @private
+   */
+  static assertPrfCreateInputs(prf) {
+    if (prf?.evalByCredential !== undefined) {
+      throw new PasskeyStepAsideError("The prf evalByCredential input is not supported on create.");
+    }
+  }
+
+  /**
+   * Check the prf inputs of a get() call.
+   * @param {object} [prf] The prf inputs, bytes as the passkey bridge relays them.
+   * @param {Array<Uint8Array>} allowCredentialIds The ids of the credentials the page accepts.
+   * @throws {PasskeyStepAsideError} If evalByCredential is given without allowCredentials (the browser throws
+   *   NotSupportedError), or has a key that is not the base64url id of an allowed credential (SyntaxError).
+   * @private
+   */
+  static assertPrfGetInputs(prf, allowCredentialIds) {
+    const credentialIds = Object.keys(prf?.evalByCredential ?? {});
+    if (credentialIds.length === 0) {
+      return;
+    }
+
+    if (allowCredentialIds.length === 0) {
+      throw new PasskeyStepAsideError("The prf evalByCredential input needs allowCredentials.");
+    }
+
+    for (const credentialId of credentialIds) {
+      if (!WebauthnClientService.isAllowedCredentialId(credentialId, allowCredentialIds)) {
+        throw new PasskeyStepAsideError("The prf evalByCredential input has a key that is not an allowed credential.");
+      }
+    }
+  }
+
+  /**
+   * Whether a key of the prf evalByCredential input is the base64url id of an allowed credential.
+   * @param {string} credentialId The key.
+   * @param {Array<Uint8Array>} allowCredentialIds The ids of the credentials the page accepts.
+   * @returns {boolean}
+   * @private
+   */
+  static isAllowedCredentialId(credentialId, allowCredentialIds) {
+    let bytes;
+    try {
+      bytes = Base64UrlConvert.fromBase64Url(credentialId);
+    } catch {
+      return false;
+    }
+
+    return bytes.length > 0 && allowCredentialIds.some((allowed) => Uint8ArrayConvert.areEqual(allowed, bytes));
+  }
+
+  /**
    * Get the client extension outputs of a create() call, only for the extensions the page asked for.
    * @param {PasskeyCredentialCreationOptionsEntity} options The options of the page.
    * @param {CryptoKey} prfKey The prf secret of the new credential.
@@ -160,7 +216,7 @@ class WebauthnClientService {
       results.credProps = { rk: true };
     }
     if (options.prf) {
-      results.prf = await PasskeyPrfService.evaluateOnCreate(options.prf, prfKey);
+      results.prf = await EvaluatePasskeyPrfService.evaluateOnCreate(options.prf, prfKey);
     }
     if (options.largeBlob) {
       // prepareCreate stepped aside from a required large blob.
@@ -180,7 +236,7 @@ class WebauthnClientService {
     const results = {};
     if (options.prf) {
       // Without a prf secret, an empty output without results (WebAuthn 10.1.4).
-      results.prf = prfKey ? await PasskeyPrfService.evaluateOnGet(options.prf, credentialId, prfKey) : {};
+      results.prf = prfKey ? await EvaluatePasskeyPrfService.evaluateOnGet(options.prf, credentialId, prfKey) : {};
     }
     if (options.largeBlob?.read === true) {
       // A read without a blob (WebAuthn 10.1.5).

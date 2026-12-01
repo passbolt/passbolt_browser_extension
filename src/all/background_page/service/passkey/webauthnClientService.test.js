@@ -12,7 +12,7 @@
  * @since         5.18.0
  */
 import WebauthnClientService from "./webauthnClientService";
-import PasskeyPrfService from "./passkeyPrfService";
+import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
 import PasskeyCredentialCreationOptionsEntity from "../../model/entity/passkey/passkeyCredentialCreationOptionsEntity";
 import PasskeyCredentialRequestOptionsEntity from "../../model/entity/passkey/passkeyCredentialRequestOptionsEntity";
@@ -52,7 +52,7 @@ describe("WebauthnClientService", () => {
         "the page asks for a roaming authenticator",
         { authenticatorSelection: { authenticatorAttachment: "cross-platform" } },
       ],
-      ["the page gives a prf evalByCredential input", { extensions: { prf: { evalByCredential: {} } } }],
+      ["the page gives a prf evalByCredential input, even empty", { extensions: { prf: { evalByCredential: {} } } }],
       ["the relying party id is not allowed for the origin", { rp: { id: "example.org", name: "Example" } }],
       ["the page requires a large blob", { extensions: { largeBlob: { support: "required" } } }],
       ["the page asks to read a large blob", { extensions: { largeBlob: { read: true } } }],
@@ -60,6 +60,12 @@ describe("WebauthnClientService", () => {
     ])("should step aside when %s", (_, data) => {
       expect.assertions(1);
       expect(() => WebauthnClientService.prepareCreate(ORIGIN, createOptions(data))).toThrow(PasskeyStepAsideError);
+    });
+
+    it("should accept a prf eval input", () => {
+      expect.assertions(1);
+      const options = createOptions({ extensions: { prf: { eval: { first: { $bytes: "AQ" } } } } });
+      expect(WebauthnClientService.prepareCreate(ORIGIN, options).rpId).toStrictEqual("example.com");
     });
 
     it("should accept a preferred large blob, which passbolt answers without one", () => {
@@ -85,6 +91,21 @@ describe("WebauthnClientService", () => {
         "a prf evalByCredential key is not an allowed credential",
         { extensions: { prf: { evalByCredential: { AQ: { first: { $bytes: "AQ" } } } } } },
       ],
+      [
+        "a prf evalByCredential key is empty",
+        { extensions: { prf: { evalByCredential: { "": { first: { $bytes: "AQ" } } } } } },
+      ],
+      [
+        "a prf evalByCredential key is not base64url",
+        { extensions: { prf: { evalByCredential: { "AAECAwQFBgcICQoLDA0OD+": { first: { $bytes: "AQ" } } } } } },
+      ],
+      [
+        "a prf evalByCredential input comes without allowed credentials",
+        {
+          allowCredentials: [],
+          extensions: { prf: { evalByCredential: { AAECAwQFBgcICQoLDA0ODw: { first: { $bytes: "AQ" } } } } },
+        },
+      ],
       ["the page gives a large blob support", { extensions: { largeBlob: { support: "preferred" } } }],
       ["the page asks to write a large blob", { extensions: { largeBlob: { write: { $bytes: "AQ" } } } }],
     ])("should step aside when %s", (_, data) => {
@@ -94,6 +115,11 @@ describe("WebauthnClientService", () => {
 
     it.each([
       ["no allowed credentials", { allowCredentials: [] }],
+      ["an empty prf evalByCredential input", { extensions: { prf: { evalByCredential: {} } } }],
+      [
+        "a prf evalByCredential input keyed by an allowed credential id",
+        { extensions: { prf: { evalByCredential: { AAECAwQFBgcICQoLDA0ODw: { first: { $bytes: "AQ" } } } } } },
+      ],
       ["a large blob read, which passbolt answers without a blob", { extensions: { largeBlob: { read: true } } }],
     ])("should accept %s", (_, data) => {
       expect.assertions(1);
@@ -172,7 +198,7 @@ describe("WebauthnClientService", () => {
     it("should answer credProps with a discoverable credential and prf as enabled", async () => {
       expect.assertions(1);
       const options = createOptions({ extensions: { credProps: true, prf: {} } });
-      const prfKey = await PasskeyPrfService.importSecret(new Uint8Array(32));
+      const prfKey = await EvaluatePasskeyPrfService.importSecret(new Uint8Array(32));
       await expect(WebauthnClientService.getCreateExtensionResults(options, prfKey)).resolves.toStrictEqual({
         credProps: { rk: true },
         prf: { enabled: true },
@@ -192,7 +218,7 @@ describe("WebauthnClientService", () => {
     it("should answer the prf extension with the results of the credential", async () => {
       expect.assertions(1);
       const options = requestOptions({ extensions: { prf: { eval: { first: { $bytes: "AQ" } } } } });
-      const prfKey = await PasskeyPrfService.importSecret(new Uint8Array(32));
+      const prfKey = await EvaluatePasskeyPrfService.importSecret(new Uint8Array(32));
       const results = await WebauthnClientService.getGetExtensionResults(options, Uint8Array.of(1), prfKey);
       expect(results).toStrictEqual({ prf: { results: { first: expect.stringMatching(/^[\w-]{43}$/) } } });
     });
@@ -218,7 +244,7 @@ describe("WebauthnClientService", () => {
       ["the page does not ask to read a large blob", { largeBlob: { read: false } }, false],
     ])("should answer no extension when %s", async (_, extensions, hasPrfKey) => {
       expect.assertions(1);
-      const prfKey = hasPrfKey ? await PasskeyPrfService.importSecret(new Uint8Array(32)) : null;
+      const prfKey = hasPrfKey ? await EvaluatePasskeyPrfService.importSecret(new Uint8Array(32)) : null;
       const options = requestOptions({ extensions });
       await expect(
         WebauthnClientService.getGetExtensionResults(options, Uint8Array.of(1), prfKey),

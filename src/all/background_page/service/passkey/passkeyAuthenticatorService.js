@@ -17,7 +17,7 @@ import CoseKey from "../../utils/webauthn/coseKey";
 import CryptoRandomValuesService from "../crypto/cryptoRandomValuesService";
 import GeneratePasskeyKeyPairService from "../crypto/generatePasskeyKeyPairService";
 import SignPasskeyAssertionService from "../crypto/signPasskeyAssertionService";
-import { PRF_SECRET_LENGTH } from "./passkeyPrfService";
+import { PRF_SECRET_LENGTH } from "../crypto/evaluatePasskeyPrfService";
 
 /** 16 random bytes, as WebAuthn requires at least (WebAuthn 4, credential id). */
 const CREDENTIAL_ID_LENGTH = 16;

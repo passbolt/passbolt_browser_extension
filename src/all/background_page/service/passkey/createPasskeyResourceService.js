@@ -25,7 +25,7 @@ import ResourceCreateService from "../resource/create/resourceCreateService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
 import GetOrFindPasskeysService from "./getOrFindPasskeysService";
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
-import PasskeyPrfService from "./passkeyPrfService";
+import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import WebauthnClientService from "./webauthnClientService";
 
 /**
@@ -165,7 +165,7 @@ class CreatePasskeyResourceService {
    * @private
    */
   async buildRegistrationResponse(options, clientDataJson, credential) {
-    const prfKey = await PasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
+    const prfKey = await EvaluatePasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
     const clientExtensionResults = await WebauthnClientService.getCreateExtensionResults(options, prfKey);
     return WebauthnClientService.buildRegistrationResponse({ credential, clientDataJson, clientExtensionResults });
   }

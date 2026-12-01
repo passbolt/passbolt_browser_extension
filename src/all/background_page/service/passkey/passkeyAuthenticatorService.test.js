@@ -19,7 +19,7 @@ import {
   verifyRegistrationResponse,
 } from "@simplewebauthn/server";
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
-import PasskeyPrfService from "./passkeyPrfService";
+import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
 import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
@@ -124,7 +124,7 @@ describe("PasskeyAuthenticatorService", () => {
       const options = new PasskeyCredentialCreationOptionsEntity(relyingPartyCreationOptionsToBridgeDto(optionsJson));
       const { rpId, clientDataJson } = WebauthnClientService.prepareCreate(ORIGIN, options);
       const credential = await PasskeyAuthenticatorService.makeCredential({ rpId, userVerified });
-      const prfKey = await PasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
+      const prfKey = await EvaluatePasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
       const clientExtensionResults = await WebauthnClientService.getCreateExtensionResults(options, prfKey);
       const response = WebauthnClientService.buildRegistrationResponse({
         credential,

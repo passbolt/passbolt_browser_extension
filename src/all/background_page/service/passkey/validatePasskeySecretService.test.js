@@ -12,7 +12,7 @@
  * @since         5.18.0
  */
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
-import PasskeyPrfService from "./passkeyPrfService";
+import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
 import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
@@ -54,12 +54,12 @@ describe("ValidatePasskeySecretService", () => {
       expect(result.privateKey.algorithm).toStrictEqual({ name: "ECDSA", namedCurve: "P-256" });
       expect(result.prfKey.extractable).toStrictEqual(false);
       // The prf key is cred_with_uv: same output as the imported secret.
-      const expectedPrfKey = await PasskeyPrfService.importSecret(
+      const expectedPrfKey = await EvaluatePasskeyPrfService.importSecret(
         Base64UrlConvert.fromBase64Url(secretDto.passkey.hmac_credentials.cred_with_uv),
       );
       const prf = { eval: { first: { $bytes: "AQ" } } };
-      expect(await PasskeyPrfService.evaluateOnCreate(prf, result.prfKey)).toStrictEqual(
-        await PasskeyPrfService.evaluateOnCreate(prf, expectedPrfKey),
+      expect(await EvaluatePasskeyPrfService.evaluateOnCreate(prf, result.prfKey)).toStrictEqual(
+        await EvaluatePasskeyPrfService.evaluateOnCreate(prf, expectedPrfKey),
       );
     });
 

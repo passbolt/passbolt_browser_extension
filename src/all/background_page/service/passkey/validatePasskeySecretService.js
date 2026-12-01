@@ -17,7 +17,7 @@ import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PasskeyCredentialUnavailableError from "../../error/passkeyCredentialUnavailableError";
 import { assertType } from "../../utils/assertions";
 import { ES256_KEY_ALGORITHM } from "../crypto/generatePasskeyKeyPairService";
-import PasskeyPrfService from "./passkeyPrfService";
+import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 
 /**
  * Checks a decrypted passkey secret before any of its key material is used: it must belong to the passkey of the
@@ -65,7 +65,7 @@ class ValidatePasskeySecretService {
         ),
         // The prf always uses the secret with user verification (WebAuthn 10.1.4).
         prfKey: hmacCredentials
-          ? await PasskeyPrfService.importSecret(Base64UrlConvert.fromBase64Url(hmacCredentials.credWithUv))
+          ? await EvaluatePasskeyPrfService.importSecret(Base64UrlConvert.fromBase64Url(hmacCredentials.credWithUv))
           : null,
       };
     } catch {

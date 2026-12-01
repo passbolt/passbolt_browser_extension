@@ -20,6 +20,8 @@ import DeleteDryRunUserController from "../controller/user/deleteDryRunUserContr
 import DeleteUserController from "../controller/user/deleteUserController";
 import UpdateAccountService from "../service/account/updateAccountService";
 import GetPassphraseService from "../service/passphrase/getPassphraseService";
+import AccountLocalStorage from "../service/local_storage/accountLocalStorage";
+import User from "../model/user";
 
 /**
  * Listens the user events
@@ -137,8 +139,13 @@ const listen = function (worker, apiClientOptions, account) {
   worker.port.on("passbolt.users.update-security-token", async (requestId, securityTokenDto) => {
     try {
       const securityTokenEntity = new SecurityTokenEntity(securityTokenDto);
-      const passphrase = await new GetPassphraseService(account).getPassphrase(worker);
-      await new UpdateAccountService().updateSecurityToken(securityTokenEntity, passphrase);
+      const activeAccount = await AccountLocalStorage.getActiveAccount();
+      if (activeAccount == null) {
+        await User.getInstance().updateSecurityToken(securityTokenEntity.toDto());
+      } else {
+        const passphrase = await new GetPassphraseService(account).getPassphrase(worker);
+        await new UpdateAccountService().updateSecurityToken(securityTokenEntity, passphrase);
+      }
       worker.port.emit(requestId, "SUCCESS");
     } catch (error) {
       console.error(error);

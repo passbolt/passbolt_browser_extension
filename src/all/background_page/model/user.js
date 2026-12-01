@@ -325,6 +325,14 @@ const User = function () {
   this.getApiClientOptions = async function () {
     return new ApiClientOptions().setBaseUrl(this.settings.getDomain());
   };
+
+  /**
+   * Update the security token
+   * @param token {{code: string, color: string, textColor: string}} The security token
+   */
+  this.updateSecurityToken = async function (token) {
+    this.settings.setSecurityToken(token);
+  };
 };
 
 const UserSingleton = (function () {

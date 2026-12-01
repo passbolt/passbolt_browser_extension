@@ -184,5 +184,20 @@ describe("OPFSJSONStore", () => {
         "The key should be a valid openpgp public key.",
       );
     });
+
+    it("log an error if the signature is invalid and get unverified data.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+      const dummyData = {
+        test: "This is a test",
+      };
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+
+      await opfsJsonStore.signAndSet("opfs-json-test", dummyData, [adminDecryptedKey]);
+
+      const adaPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
+      const resultUnverified = await opfsJsonStore.getAndVerify("opfs-json-test", [adaPublicKey]);
+      expect(resultUnverified).toStrictEqual(dummyData);
+    });
   });
 });

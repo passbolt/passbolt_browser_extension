@@ -273,7 +273,7 @@ class OPFSJSONStore {
    * @param {string} [key] Return only this property; the whole object if omitted.
    * @param {Array<openpgp.PublicKey>} verificationKeys The user public key(s).
    * @return {Promise<any>}
-   * @throws {Error} If the metadata is not valid or the signature is missing, or the signature is invalid.
+   * Return unverified data If the metadata is not valid or the signature is missing or the signature is invalid.
    */
   async getAndVerify(key, verificationKeys) {
     assertString(key);
@@ -283,15 +283,22 @@ class OPFSJSONStore {
       if (text == null) {
         return {};
       }
-      const metadataDto = await this._readText(this.metdatadaFilename);
-      const metadataEntity = new LocalStorageMetadataEntity(this._parse(metadataDto));
-      // Create message
-      const message = await OpenpgpAssertion.createMessageOrFail(text);
-      // Read signature
-      const signature = await OpenpgpAssertion.readSignatureOrFail(metadataEntity.signature);
-      await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, verificationKeys);
-      const data = this._parse(text);
-      return key === undefined ? data : data[key];
+      // Return unverified data if metadata is not valid or the signature is missing or signature is invalid (should be removed to secure data reading)
+      try {
+        const metadataDto = await this._readText(this.metdatadaFilename);
+        const metadataEntity = new LocalStorageMetadataEntity(this._parse(metadataDto));
+        // Create message
+        const message = await OpenpgpAssertion.createMessageOrFail(text);
+        // Read signature
+        const signature = await OpenpgpAssertion.readSignatureOrFail(metadataEntity.signature);
+        await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, verificationKeys);
+        const data = this._parse(text);
+        return key === undefined ? data : data[key];
+      } catch (error) {
+        console.warn(error);
+        const data = this._parse(await this._readText(this.filename));
+        return key === undefined ? data : data[key];
+      }
     });
   }
 }

@@ -87,8 +87,6 @@ import OpenResourceUriTabController from "../controller/tab/openResourceUriTabCo
 import FindOfflineSettingsController from "../controller/offline/findOfflineSettingsController";
 import GetOrFindOfflineSettingsController from "../controller/offline/getOrFindOfflineSettingsController";
 import SaveOfflineSettingsController from "../controller/offline/saveOfflineSettingsController";
-import GetPasskeyVerificationPreferenceController from "../controller/passkey/getPasskeyVerificationPreferenceController";
-import UpdatePasskeyVerificationPreferenceController from "../controller/passkey/updatePasskeyVerificationPreferenceController";
 import DeleteOfflineSettingsController from "../controller/offline/deleteOfflineSettingsController";
 import MarkResourceOfflineAvailableController from "../controller/offlineResourceController/markResourceOfflineAvailableController";
 import UnmarkItemOfflineAvailableController from "../controller/offline/unmarkItemOfflineAvailableController";
@@ -958,29 +956,6 @@ const listen = function (worker, apiClientOptions, account) {
   worker.port.on("passbolt.offline.unmark-item-offline", async (requestId, id) => {
     const controller = new UnmarkItemOfflineAvailableController(worker, requestId, apiClientOptions, account);
     await controller._exec(id);
-  });
-
-  /*
-   * Get the user's passkey verification preference.
-   *
-   * @listens passbolt.passkey.get-verification-preference
-   * @param requestId {uuid} The request identifier
-   */
-  worker.port.on("passbolt.passkey.get-verification-preference", async (requestId) => {
-    const controller = new GetPasskeyVerificationPreferenceController(worker, requestId, apiClientOptions, account);
-    await controller._exec();
-  });
-
-  /*
-   * Update the user's passkey verification preference.
-   *
-   * @listens passbolt.passkey.update-verification-preference
-   * @param requestId {uuid} The request identifier
-   * @param preferenceDto {Object} The preference dto
-   */
-  worker.port.on("passbolt.passkey.update-verification-preference", async (requestId, preferenceDto) => {
-    const controller = new UpdatePasskeyVerificationPreferenceController(worker, requestId, apiClientOptions, account);
-    await controller._exec(preferenceDto);
   });
 };
 

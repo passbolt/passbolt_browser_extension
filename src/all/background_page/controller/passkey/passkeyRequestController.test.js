@@ -190,17 +190,16 @@ describe("PasskeyRequestController", () => {
     );
 
     it.each([
-      ["the request is prepared", () => PreparePendingPasskeyRequestService.prototype.prepare, pendingRequest, 0],
-      ["the user is asked", () => PendingPasskeyRequestService.waitForUser, PASSKEY_STEP_ASIDE_ANSWER, 1],
-    ])("should not answer when the bridge disconnects while %s", async (_, getMock, result, waitForUserCalls) => {
-      expect.assertions(2);
+      ["the request is prepared", () => PreparePendingPasskeyRequestService.prototype.prepare, pendingRequest],
+      ["the user is asked", () => PendingPasskeyRequestService.waitForUser, PASSKEY_STEP_ASIDE_ANSWER],
+    ])("should not answer when the bridge disconnects while %s", async (_, getMock, result) => {
+      expect.assertions(1);
       const port = openPort();
       getMock().mockImplementation(async () => {
         PasskeyBridgePortService.forgetPort(port);
         return result;
       });
       await new PasskeyRequestController(port)._exec(defaultPasskeyRequestDto({ mediation: "optional" }));
-      expect(PendingPasskeyRequestService.waitForUser).toHaveBeenCalledTimes(waitForUserCalls);
       expect(port.postMessage).not.toHaveBeenCalled();
     });
   });

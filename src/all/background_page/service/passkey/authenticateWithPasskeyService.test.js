@@ -28,9 +28,6 @@ import ResourcesCollection from "../../model/entity/resource/resourcesCollection
 import DecryptPasskeySecretService from "./decryptPasskeySecretService";
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import PendingPasskeyRequestService from "./pendingPasskeyRequestService";
-import GetPassphraseService from "../passphrase/getPassphraseService";
-import PasskeyVerificationModeService from "./passkeyVerificationModeService";
-import PassphraseStorageService from "../session_storage/passphraseStorageService";
 import AuthenticateWithPasskeyService from "./authenticateWithPasskeyService";
 
 describe("AuthenticateWithPasskeyService", () => {
@@ -38,7 +35,7 @@ describe("AuthenticateWithPasskeyService", () => {
   const apiClientOptions = new ApiClientOptions().setBaseUrl("https://localhost");
   const pendingRequestId = "d57c10f5-639d-5160-9c81-8a0c6c4ec856";
   const clientDataJson = new TextEncoder().encode('{"type":"webauthn.get"}');
-  let worker, passkey;
+  let passkey;
 
   /**
    * A passkey resource of example.com with the given metadata.
@@ -95,12 +92,18 @@ describe("AuthenticateWithPasskeyService", () => {
   };
 
   /**
-   * Sign in for the QuickAccess worker.
+   * Sign in with the passphrase the controller got.
    * @param {string} resourceId The id of the passkey the user picked.
+   * @param {boolean} [userVerified=false] Whether the user entered the passphrase.
    * @returns {Promise<void>}
    */
-  const authenticate = (resourceId) =>
-    new AuthenticateWithPasskeyService(account, apiClientOptions).authenticate(worker, pendingRequestId, resourceId);
+  const authenticate = (resourceId, userVerified = false) =>
+    new AuthenticateWithPasskeyService(account, apiClientOptions).authenticate(
+      pendingRequestId,
+      resourceId,
+      "passphrase",
+      userVerified,
+    );
 
   /**
    * The answer the site got.
@@ -110,11 +113,7 @@ describe("AuthenticateWithPasskeyService", () => {
 
   beforeEach(() => {
     jest.restoreAllMocks();
-    worker = { port: { emit: jest.fn() } };
     jest.spyOn(PendingPasskeyRequestService, "settle").mockImplementation(() => {});
-    jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
-    jest.spyOn(GetPassphraseService.prototype, "requestPassphrase").mockResolvedValue("entered passphrase");
-    jest.spyOn(PasskeyVerificationModeService.prototype, "getPromptPurpose").mockResolvedValue("verify-organisation");
     jest.spyOn(PasskeyAuthenticatorService, "getAssertion");
     mockSecret();
   });
@@ -124,10 +123,7 @@ describe("AuthenticateWithPasskeyService", () => {
       expect.assertions(5);
       mockPendingRequest();
       await authenticate(passkey.id);
-      expect(DecryptPasskeySecretService.prototype.findAndDecrypt).toHaveBeenCalledWith(
-        passkey.id,
-        "stored passphrase",
-      );
+      expect(DecryptPasskeySecretService.prototype.findAndDecrypt).toHaveBeenCalledWith(passkey.id, "passphrase");
       expect(PasskeyAuthenticatorService.getAssertion).toHaveBeenCalledWith({
         rpId: "example.com",
         clientDataJson,
@@ -151,15 +147,10 @@ describe("AuthenticateWithPasskeyService", () => {
       expect(answer.result.credential.response.authenticatorData).toBeTruthy();
     });
 
-    it("should verify the user when the site requires it, with the passphrase entered in QuickAccess", async () => {
-      expect.assertions(2);
+    it("should tell the site the user is verified when they entered the passphrase", async () => {
+      expect.assertions(1);
       mockPendingRequest({ userVerification: "required" });
-      await authenticate(passkey.id);
-      expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-        rpId: "example.com",
-        purpose: "verify-organisation",
-        ceremony: "get",
-      });
+      await authenticate(passkey.id, true);
       expect(PasskeyAuthenticatorService.getAssertion.mock.calls[0][0].userVerified).toStrictEqual(true);
     });
 
@@ -230,16 +221,6 @@ describe("AuthenticateWithPasskeyService", () => {
       expect(settledAnswer()).toMatchObject({ success: true, result: { action: "answer" } });
     });
 
-    it("should leave the request waiting for another choice, without decrypting, when the user cancels the passphrase", async () => {
-      expect.assertions(3);
-      mockPendingRequest({ userVerification: "required" });
-      const error = { name: "UserAbortsOperationError", message: "The dialog has been closed." };
-      GetPassphraseService.prototype.requestPassphrase.mockRejectedValue(error);
-      await expect(authenticate(passkey.id)).rejects.toBe(error);
-      expect(DecryptPasskeySecretService.prototype.findAndDecrypt).not.toHaveBeenCalled();
-      expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
-    });
-
     it("should refuse a passkey the request did not offer, without answering the site", async () => {
       expect.assertions(3);
       mockPendingRequest();
@@ -248,22 +229,10 @@ describe("AuthenticateWithPasskeyService", () => {
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
 
-    it("should sign nothing when the page ends the request while the user enters the passphrase", async () => {
-      expect.assertions(2);
-      mockPendingRequest({ userVerification: "required" });
-      GetPassphraseService.prototype.requestPassphrase.mockImplementation(async () => {
-        PendingPasskeyRequestService.get.mockImplementation(() => {
-          throw new Error("The passkey request is no longer pending.");
-        });
-        return "passphrase";
-      });
-      await expect(authenticate(passkey.id)).rejects.toThrow("The passkey request is no longer pending.");
-      expect(DecryptPasskeySecretService.prototype.findAndDecrypt).not.toHaveBeenCalled();
-    });
-
-    it("should do nothing when the request is no longer pending", async () => {
-      expect.assertions(2);
+    it("should sign nothing when the page ended the request while the user entered the passphrase", async () => {
+      expect.assertions(3);
       await expect(authenticate(passkeyDto().id)).rejects.toThrow("The passkey request is no longer pending.");
+      expect(DecryptPasskeySecretService.prototype.findAndDecrypt).not.toHaveBeenCalled();
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
   });

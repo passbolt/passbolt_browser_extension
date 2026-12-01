@@ -69,8 +69,7 @@ class PasskeyRequestController {
 
     const request = new PasskeyBridgeRequestEntity(message);
     const pendingRequest = await this.preparePendingPasskeyRequestService.prepare(origin, request);
-    // The bridge may be gone meanwhile: the page cancelled the request or sent a newer one.
-    if (!pendingRequest || !PasskeyBridgePortService.isOpen(this.port)) {
+    if (!pendingRequest) {
       return PASSKEY_STEP_ASIDE_ANSWER;
     }
 

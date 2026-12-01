@@ -11,8 +11,11 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
+import { PASSKEY_CEREMONY_GET } from "passbolt-styleguide/src/shared/constants/passkey.const";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import AuthenticateWithPasskeyService from "../../service/passkey/authenticateWithPasskeyService";
+import PasskeyUserVerificationService from "../../service/passkey/passkeyUserVerificationService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 
 /**
  * Sign the site in with the passkey the user picked in QuickAccess or the in-form menu, and answer the site.
@@ -28,6 +31,7 @@ class AuthenticateWithPasskeyController {
     this.worker = worker;
     this.requestId = requestId;
     this.authenticateWithPasskeyService = new AuthenticateWithPasskeyService(account, apiClientOptions);
+    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account, apiClientOptions);
   }
 
   /**
@@ -47,16 +51,23 @@ class AuthenticateWithPasskeyController {
   }
 
   /**
-   * Sign in with the picked passkey and answer the site.
+   * Get the passphrase in QuickAccess or the in-form menu, then sign in with the picked passkey and answer the site.
    * @param {string} pendingRequestId The id of the pending request the user picks for.
    * @param {string} resourceId The id of the passkey resource the user picked.
    * @returns {Promise<void>}
-   * @throws {Error} If an id is not a uuid, or the sign-in fails.
+   * @throws {Error} If an id is not a uuid, the request is no longer pending, or the sign-in fails.
    */
   async exec(pendingRequestId, resourceId) {
     assertUuid(pendingRequestId);
     assertUuid(resourceId);
-    return this.authenticateWithPasskeyService.authenticate(this.worker, pendingRequestId, resourceId);
+    const { options, rpId } = PendingPasskeyRequestService.get(pendingRequestId).preparedRequest;
+    const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
+      this.worker,
+      options.userVerification,
+      rpId,
+      PASSKEY_CEREMONY_GET,
+    );
+    return this.authenticateWithPasskeyService.authenticate(pendingRequestId, resourceId, passphrase, userVerified);
   }
 }
 

@@ -171,15 +171,6 @@ class PendingPasskeyRequestService {
   }
 
   /**
-   * Assert a request still waits for the user.
-   * @param {string} requestId The request id QuickAccess was opened with.
-   * @throws {Error} If the page or the user ended it.
-   */
-  static assertPending(requestId) {
-    PendingPasskeyRequestService.get(requestId);
-  }
-
-  /**
    * Give the answer of a request waiting for the user. The first answer wins.
    * @param {string} requestId The request id QuickAccess was opened with.
    * @param {{success: boolean, result: object}} answer The answer for the hook.

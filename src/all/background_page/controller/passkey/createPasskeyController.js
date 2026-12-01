@@ -17,7 +17,7 @@ import { assertString } from "../../utils/assertions";
 import i18n from "../../sdk/i18n";
 import VerifyOrTrustMetadataKeyService from "../../service/metadata/verifyOrTrustMetadataKeyService";
 import CreatePasskeyService from "../../service/passkey/createPasskeyService";
-import PasskeyUserVerificationService from "../../service/passkey/passkeyUserVerificationService";
+import GetPasskeyPassphraseService from "../../service/passkey/getPasskeyPassphraseService";
 import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import ProgressService from "../../service/progress/progressService";
 
@@ -36,7 +36,7 @@ class CreatePasskeyController {
     this.requestId = requestId;
     this.progressService = new ProgressService(this.worker, i18n.t("Creating resource"));
     this.createPasskeyService = new CreatePasskeyService(account, apiClientOptions, this.progressService);
-    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account, apiClientOptions);
+    this.getPasskeyPassphraseService = new GetPasskeyPassphraseService(account, apiClientOptions);
     this.verifyOrTrustMetadataKeyService = new VerifyOrTrustMetadataKeyService(worker, account, apiClientOptions);
   }
 
@@ -68,7 +68,7 @@ class CreatePasskeyController {
     assertUuid(pendingRequestId);
     assertString(name);
     const { options, rpId } = PendingPasskeyRequestService.get(pendingRequestId).preparedRequest;
-    const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
+    const { passphrase, userVerified } = await this.getPasskeyPassphraseService.getPassphrase(
       this.worker,
       options.userVerification,
       rpId,

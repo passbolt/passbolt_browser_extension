@@ -20,7 +20,7 @@ import PasskeyVerificationModeService from "./passkeyVerificationModeService";
 /**
  * Gets the passphrase a passkey ceremony needs, and whether the user verified themselves.
  */
-class PasskeyUserVerificationService {
+class GetPasskeyPassphraseService {
   /**
    * @constructor
    * @param {AccountEntity} account The user account.
@@ -96,4 +96,4 @@ class PasskeyUserVerificationService {
   }
 }
 
-export default PasskeyUserVerificationService;
+export default GetPasskeyPassphraseService;

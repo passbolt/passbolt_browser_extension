@@ -14,7 +14,7 @@
 import { PASSKEY_CEREMONY_GET } from "passbolt-styleguide/src/shared/constants/passkey.const";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import AuthenticateWithPasskeyService from "../../service/passkey/authenticateWithPasskeyService";
-import PasskeyUserVerificationService from "../../service/passkey/passkeyUserVerificationService";
+import GetPasskeyPassphraseService from "../../service/passkey/getPasskeyPassphraseService";
 import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 
 /**
@@ -31,7 +31,7 @@ class AuthenticateWithPasskeyController {
     this.worker = worker;
     this.requestId = requestId;
     this.authenticateWithPasskeyService = new AuthenticateWithPasskeyService(account, apiClientOptions);
-    this.passkeyUserVerificationService = new PasskeyUserVerificationService(account, apiClientOptions);
+    this.getPasskeyPassphraseService = new GetPasskeyPassphraseService(account, apiClientOptions);
   }
 
   /**
@@ -61,7 +61,7 @@ class AuthenticateWithPasskeyController {
     assertUuid(pendingRequestId);
     assertUuid(resourceId);
     const { options, rpId } = PendingPasskeyRequestService.get(pendingRequestId).preparedRequest;
-    const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
+    const { passphrase, userVerified } = await this.getPasskeyPassphraseService.getPassphrase(
       this.worker,
       options.userVerification,
       rpId,

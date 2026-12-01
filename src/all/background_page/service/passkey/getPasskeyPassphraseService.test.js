@@ -18,13 +18,13 @@ import { defaultAccountDto } from "../../model/entity/account/accountEntity.test
 import InformMenuPagemod from "../../pagemod/informMenuPagemod";
 import GetPassphraseService from "../passphrase/getPassphraseService";
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
-import PasskeyUserVerificationService from "./passkeyUserVerificationService";
+import GetPasskeyPassphraseService from "./getPasskeyPassphraseService";
 import PasskeyVerificationModeService from "./passkeyVerificationModeService";
 
-describe("PasskeyUserVerificationService", () => {
+describe("GetPasskeyPassphraseService", () => {
   const worker = { port: { emit: jest.fn() } };
   const informMenuWorker = { name: InformMenuPagemod.appName, port: { emit: jest.fn() } };
-  const service = new PasskeyUserVerificationService(new AccountEntity(defaultAccountDto()), defaultApiClientOptions());
+  const service = new GetPasskeyPassphraseService(new AccountEntity(defaultAccountDto()), defaultApiClientOptions());
 
   beforeEach(() => {
     jest.restoreAllMocks();

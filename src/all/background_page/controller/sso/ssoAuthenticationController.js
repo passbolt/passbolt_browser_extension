@@ -26,6 +26,8 @@ import PostLoginService from "../../service/auth/postLoginService";
 import KeepSessionAliveService from "../../service/session_storage/keepSessionAliveService";
 import PromiseTimeoutService from "../../utils/promise/promiseTimeoutService";
 import BrowserTabService from "../../service/ui/browserTab.service";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
+import MigrateUserAccountService from "../../service/account/migrateUserAccountService";
 import ReplaceServerKeyService from "../../service/auth/replaceServerKeyService";
 
 class SsoAuthenticationController {
@@ -115,6 +117,17 @@ class SsoAuthenticationController {
         await this.replaceServerKeyService.exec(this.account, passphrase);
       }
       await Promise.all([PassphraseStorageService.set(passphrase, -1), KeepSessionAliveService.start()]);
+
+      const activeAccount = await AccountLocalStorage.getActiveAccount();
+      if (!activeAccount) {
+        try {
+          // Migrate legacy account
+          await MigrateUserAccountService.migrate(this.account, passphrase);
+        } catch (error) {
+          // Do not block the user if the migration failed and continue to use legacy account
+          console.warn(error);
+        }
+      }
       await PostLoginService.exec(this.account, this.apiClientOptions);
       if (isInQuickAccessMode) {
         await this.ensureRedirectionInQuickaccessMode();

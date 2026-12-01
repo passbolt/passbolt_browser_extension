@@ -11,9 +11,8 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import CreatePasskeyResourceService from "../../service/passkey/createPasskeyResourceService";
-import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
+import GetPendingPasskeyRequestService from "../../service/passkey/getPendingPasskeyRequestService";
 
 /**
  * Give QuickAccess what it shows of a request waiting for the user.
@@ -26,6 +25,7 @@ class GetPendingPasskeyRequestController {
   constructor(worker, requestId) {
     this.worker = worker;
     this.requestId = requestId;
+    this.getPendingPasskeyRequestService = new GetPendingPasskeyRequestService();
   }
 
   /**
@@ -44,28 +44,15 @@ class GetPendingPasskeyRequestController {
   }
 
   /**
-   * Get the site of the request, after the rp id passbolt verified. A create request comes with the name and user name
-   * the passkey will be saved with, written by the site: QuickAccess shows them as plain text, with the PRF support of
-   * the passkey. A get request comes with the passkeys the user can pick, without their secret.
+   * Get what QuickAccess shows of a pending request.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
    * @returns {Promise<{rp_id: string, name: string, user_name: string, prf_support: boolean}|{rp_id: string,
    *   passkeys: Array<{id: string, name: string, username: string}>}>}
+   * @throws {Error} If the request id is not a uuid, or the request is no longer pending.
    */
   async exec(pendingRequestId) {
     assertUuid(pendingRequestId);
-    const pendingRequest = PendingPasskeyRequestService.get(pendingRequestId);
-    const { requestType, preparedRequest } = pendingRequest;
-    const { options, rpId } = preparedRequest;
-    if (requestType === "get") {
-      return { rp_id: rpId, passkeys: PendingPasskeyRequestService.getPasskeyChoices(pendingRequest) };
-    }
-    const names = CreatePasskeyResourceService.getNames(options, rpId);
-    return {
-      rp_id: rpId,
-      name: names.name,
-      user_name: names.username,
-      prf_support: true,
-    };
+    return this.getPendingPasskeyRequestService.get(pendingRequestId);
   }
 }
 

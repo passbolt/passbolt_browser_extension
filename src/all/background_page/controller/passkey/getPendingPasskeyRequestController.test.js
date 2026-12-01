@@ -11,84 +11,53 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import PasskeyCredentialCreationOptionsEntity from "../../model/entity/passkey/passkeyCredentialCreationOptionsEntity";
-import { defaultPasskeyCredentialCreationOptionsDto } from "../../model/entity/passkey/passkeyCredentialCreationOptionsEntity.test.data";
-import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
-import PasskeyCredentialRequestOptionsEntity from "../../model/entity/passkey/passkeyCredentialRequestOptionsEntity";
-import { defaultPasskeyCredentialRequestOptionsDto } from "../../model/entity/passkey/passkeyCredentialRequestOptionsEntity.test.data";
-import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
-import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
+import GetPendingPasskeyRequestService from "../../service/passkey/getPendingPasskeyRequestService";
 import GetPendingPasskeyRequestController from "./getPendingPasskeyRequestController";
 
 describe("GetPendingPasskeyRequestController", () => {
   const pendingRequestId = "d57c10f5-639d-5160-9c81-8a0c6c4ec856";
+  const shownRequest = { rp_id: "example.com", passkeys: [] };
+  let worker;
 
   beforeEach(() => {
     jest.restoreAllMocks();
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    worker = { port: { emit: jest.fn() } };
+    jest.spyOn(GetPendingPasskeyRequestService.prototype, "get").mockReturnValue(shownRequest);
   });
 
   describe("::exec", () => {
-    it("should give the verified rp id, the names the site wrote and the PRF support", async () => {
+    it("should give what QuickAccess shows of the request, through the service", async () => {
       expect.assertions(2);
-      const options = new PasskeyCredentialCreationOptionsEntity(defaultPasskeyCredentialCreationOptionsDto());
-      jest
-        .spyOn(PendingPasskeyRequestService, "get")
-        .mockReturnValue({ requestType: "create", preparedRequest: { options, rpId: "example.com" } });
-      const result = await new GetPendingPasskeyRequestController({}, "request-id").exec(pendingRequestId);
-      expect(PendingPasskeyRequestService.get).toHaveBeenCalledWith(pendingRequestId);
-      expect(result).toStrictEqual({
-        rp_id: "example.com",
-        name: "Example",
-        user_name: "ada@example.com",
-        prf_support: true,
-      });
+      const result = await new GetPendingPasskeyRequestController(worker, "request-id").exec(pendingRequestId);
+      expect(GetPendingPasskeyRequestService.prototype.get).toHaveBeenCalledWith(pendingRequestId);
+      expect(result).toBe(shownRequest);
     });
 
-    it("should truncate the names the site wrote", async () => {
-      expect.assertions(1);
-      const options = new PasskeyCredentialCreationOptionsEntity(
-        defaultPasskeyCredentialCreationOptionsDto({ rp: { id: "example.com", name: "a".repeat(300) } }),
+    it("should refuse a request id that is not a uuid", async () => {
+      expect.assertions(2);
+      await expect(new GetPendingPasskeyRequestController(worker, "request-id").exec("not-a-uuid")).rejects.toThrow(
+        "The given parameter is not a valid UUID",
       );
-      jest
-        .spyOn(PendingPasskeyRequestService, "get")
-        .mockReturnValue({ requestType: "create", preparedRequest: { options, rpId: "example.com" } });
-      const result = await new GetPendingPasskeyRequestController({}, "request-id").exec(pendingRequestId);
-      expect(result.name).toHaveLength(255);
+      expect(GetPendingPasskeyRequestService.prototype.get).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("::_exec", () => {
+    it("should give QuickAccess the request", async () => {
+      expect.assertions(1);
+      await new GetPendingPasskeyRequestController(worker, "request-id")._exec(pendingRequestId);
+      expect(worker.port.emit).toHaveBeenCalledWith("request-id", "SUCCESS", shownRequest);
     });
 
-    it("should give the name the passkey will be saved with when the site gives none", async () => {
+    it("should tell QuickAccess when the request is no longer pending", async () => {
       expect.assertions(1);
-      const options = new PasskeyCredentialCreationOptionsEntity(
-        defaultPasskeyCredentialCreationOptionsDto({ rp: { id: "example.com", name: "" } }),
-      );
-      jest
-        .spyOn(PendingPasskeyRequestService, "get")
-        .mockReturnValue({ requestType: "create", preparedRequest: { options, rpId: "example.com" } });
-      const result = await new GetPendingPasskeyRequestController({}, "request-id").exec(pendingRequestId);
-      expect(result.name).toStrictEqual("example.com");
-    });
-
-    it("should give the verified rp id and the name and username of the passkeys the user can pick", async () => {
-      expect.assertions(1);
-      const passkey = resourcePasskeyDto();
-      const options = new PasskeyCredentialRequestOptionsEntity(defaultPasskeyCredentialRequestOptionsDto());
-      jest.spyOn(PendingPasskeyRequestService, "get").mockReturnValue({
-        requestType: "get",
-        preparedRequest: { options, rpId: "example.com" },
-        passkeys: new ResourcesCollection([passkey]),
+      const error = new Error("The passkey request is no longer pending.");
+      GetPendingPasskeyRequestService.prototype.get.mockImplementation(() => {
+        throw error;
       });
-      const result = await new GetPendingPasskeyRequestController({}, "request-id").exec(pendingRequestId);
-      expect(result).toStrictEqual({
-        rp_id: "example.com",
-        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
-      });
-    });
-
-    it("should refuse when no request waits under the id", async () => {
-      expect.assertions(1);
-      await expect(new GetPendingPasskeyRequestController({}, "request-id").exec(pendingRequestId)).rejects.toThrow(
-        "The passkey request is no longer pending.",
-      );
+      await new GetPendingPasskeyRequestController(worker, "request-id")._exec(pendingRequestId);
+      expect(worker.port.emit).toHaveBeenCalledWith("request-id", "ERROR", error);
     });
   });
 });

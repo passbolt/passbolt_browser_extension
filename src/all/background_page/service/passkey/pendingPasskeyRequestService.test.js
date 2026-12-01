@@ -52,7 +52,7 @@ describe("PendingPasskeyRequestService", () => {
 
   beforeEach(() => {
     jest.restoreAllMocks();
-    PasskeyBridgePortService.openPortsByDocument = new Map();
+    PasskeyBridgePortService.flushAll();
     PendingPasskeyRequestsRuntimeCache.flushAll();
     quickAccessPort = { _port: mockRuntimePort(), emit: jest.fn() };
     jest.spyOn(QuickAccessService, "isAttachedModeAvailable").mockReturnValue(false);

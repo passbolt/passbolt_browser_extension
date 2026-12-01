@@ -23,7 +23,7 @@ import { defaultBridgeSender, mockBridgePort, senderInTab } from "../../event/pa
 describe("PasskeyBridgePortService", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
-    PasskeyBridgePortService.openPortsByDocument = new Map();
+    PasskeyBridgePortService.flushAll();
     jest.spyOn(console, "debug").mockImplementation(() => {});
   });
 

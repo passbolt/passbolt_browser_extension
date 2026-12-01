@@ -24,7 +24,7 @@ import { mockBridgePort } from "./passkeyBridgeEvents.test.data";
 describe("PasskeyBridgeEvents", () => {
   beforeEach(() => {
     jest.restoreAllMocks();
-    PasskeyBridgePortService.openPortsByDocument = new Map();
+    PasskeyBridgePortService.flushAll();
     jest.spyOn(console, "debug").mockImplementation(() => {});
     jest.spyOn(GetActiveAccountService, "get").mockResolvedValue(new AccountEntity(defaultAccountDto()));
     jest.spyOn(PasskeyRequestController.prototype, "_exec");

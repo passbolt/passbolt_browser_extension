@@ -36,7 +36,7 @@ describe("PasskeyRequestController", () => {
 
   beforeEach(() => {
     jest.restoreAllMocks();
-    PasskeyBridgePortService.openPortsByDocument = new Map();
+    PasskeyBridgePortService.flushAll();
     jest.spyOn(console, "debug").mockImplementation(() => {});
     jest.spyOn(PreparePendingPasskeyRequestService.prototype, "prepare").mockResolvedValue(pendingRequest);
     jest.spyOn(PendingPasskeyRequestService, "waitForUser").mockResolvedValue(userAnswer);

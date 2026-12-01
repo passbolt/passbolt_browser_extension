@@ -26,7 +26,7 @@ const COSE_CURVE_P256 = 1;
 /**
  * Encodes the credential public key of the attested credential data as a COSE_Key.
  */
-class CoseKey {
+class CoseKeyEncoder {
   /**
    * Encode a P-256 public key as an ES256 COSE_Key: kty, alg, crv, x and y, no other parameter (WebAuthn 6.5.1).
    * @param {CryptoKey} publicKey The ECDSA P-256 public key.
@@ -47,4 +47,4 @@ class CoseKey {
   }
 }
 
-export default CoseKey;
+export default CoseKeyEncoder;

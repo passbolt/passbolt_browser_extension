@@ -13,7 +13,7 @@
  */
 import AuthenticatorDataBuilder from "../../utils/webauthn/authenticatorDataBuilder";
 import CborEncoder from "../../utils/format/cborEncoder";
-import CoseKey from "../../utils/webauthn/coseKey";
+import CoseKeyEncoder from "../../utils/webauthn/coseKeyEncoder";
 import CryptoRandomValuesService from "../crypto/cryptoRandomValuesService";
 import GeneratePasskeyKeyPairService from "../crypto/generatePasskeyKeyPairService";
 import SignPasskeyAssertionService from "../crypto/signPasskeyAssertionService";
@@ -38,7 +38,7 @@ class PasskeyAuthenticatorService {
   static async makeCredential({ rpId, userVerified }) {
     const { keyPair, privateKey, publicKey } = await GeneratePasskeyKeyPairService.generate();
     const credentialId = CryptoRandomValuesService.randomValuesArray(CREDENTIAL_ID_LENGTH);
-    const cosePublicKey = await CoseKey.encodeEs256PublicKey(keyPair.publicKey);
+    const cosePublicKey = await CoseKeyEncoder.encodeEs256PublicKey(keyPair.publicKey);
     const authenticatorData = await AuthenticatorDataBuilder.build({
       rpId,
       userVerified,

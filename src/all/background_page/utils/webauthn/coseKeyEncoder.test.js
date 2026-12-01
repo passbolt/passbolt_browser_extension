@@ -11,19 +11,19 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import CoseKey from "./coseKey";
+import CoseKeyEncoder from "./coseKeyEncoder";
 import { ES256_KEY_ALGORITHM } from "../../service/crypto/generatePasskeyKeyPairService";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import Uint8ArrayConvert from "../format/uint8ArrayConvert";
 
-describe("CoseKey", () => {
-  describe("CoseKey::encodeEs256PublicKey", () => {
+describe("CoseKeyEncoder", () => {
+  describe("CoseKeyEncoder::encodeEs256PublicKey", () => {
     it("should encode the public key in the 77 bytes ES256 layout of WebAuthn 6.5.1.1", async () => {
       expect.assertions(2);
       const { publicKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
       const { x, y } = await crypto.subtle.exportKey("jwk", publicKey);
 
-      const coseKey = await CoseKey.encodeEs256PublicKey(publicKey);
+      const coseKey = await CoseKeyEncoder.encodeEs256PublicKey(publicKey);
 
       expect(coseKey).toHaveLength(77);
       // {1: 2, 3: -7, -1: 1, -2: x, -3: y}
@@ -44,7 +44,7 @@ describe("CoseKey", () => {
       const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", privateKey);
       const publicKey = await crypto.subtle.importKey("jwk", { kty, crv, x, y }, ES256_KEY_ALGORITHM, true, ["verify"]);
 
-      const coseKey = await CoseKey.encodeEs256PublicKey(publicKey);
+      const coseKey = await CoseKeyEncoder.encodeEs256PublicKey(publicKey);
 
       // The credentialPublicKey within the vector's attestationObject.
       expect(Uint8ArrayConvert.toHex(coseKey)).toStrictEqual(

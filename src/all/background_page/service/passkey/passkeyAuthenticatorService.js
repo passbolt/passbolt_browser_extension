@@ -36,9 +36,9 @@ class PasskeyAuthenticatorService {
    *   attestationObject: Uint8Array}>} The private key in PKCS#8, the public key in SubjectPublicKeyInfo.
    */
   static async makeCredential({ rpId, userVerified }) {
-    const { keyPair, privateKey, publicKey } = await GeneratePasskeyKeyPairService.generate();
+    const { privateKey, publicKey, rawPublicKey } = await GeneratePasskeyKeyPairService.generate();
     const credentialId = CryptoRandomValuesService.randomValuesArray(CREDENTIAL_ID_LENGTH);
-    const cosePublicKey = await CoseKeyEncoder.encodeEs256PublicKey(keyPair.publicKey);
+    const cosePublicKey = CoseKeyEncoder.encodeEs256PublicKey(rawPublicKey);
     const authenticatorData = await AuthenticatorDataBuilder.build({
       rpId,
       userVerified,

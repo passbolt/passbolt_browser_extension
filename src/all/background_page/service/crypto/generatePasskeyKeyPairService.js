@@ -21,15 +21,15 @@ export const ES256_KEY_ALGORITHM = Object.freeze({ name: "ECDSA", namedCurve: "P
 class GeneratePasskeyKeyPairService {
   /**
    * Generate an ES256 key pair, and export it.
-   * @returns {Promise<{keyPair: CryptoKeyPair, privateKey: Uint8Array, publicKey: Uint8Array}>} The key pair, its
-   *   private key in PKCS#8 and its public key in SubjectPublicKeyInfo.
+   * @returns {Promise<{privateKey: Uint8Array, publicKey: Uint8Array, rawPublicKey: Uint8Array}>} The private key in
+   *   PKCS#8, and the public key in SubjectPublicKeyInfo and as its uncompressed point.
    */
   static async generate() {
     const keyPair = await crypto.subtle.generateKey(ES256_KEY_ALGORITHM, true, ["sign"]);
     return {
-      keyPair,
       privateKey: new Uint8Array(await crypto.subtle.exportKey("pkcs8", keyPair.privateKey)),
       publicKey: new Uint8Array(await crypto.subtle.exportKey("spki", keyPair.publicKey)),
+      rawPublicKey: new Uint8Array(await crypto.subtle.exportKey("raw", keyPair.publicKey)),
     };
   }
 }

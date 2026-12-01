@@ -15,14 +15,18 @@ import GeneratePasskeyKeyPairService, { ES256_KEY_ALGORITHM } from "./generatePa
 
 describe("GeneratePasskeyKeyPairService", () => {
   describe("::generate", () => {
-    it("should generate an ES256 key pair, exported as PKCS#8 and SubjectPublicKeyInfo", async () => {
-      expect.assertions(4);
-      const { keyPair, privateKey, publicKey } = await GeneratePasskeyKeyPairService.generate();
-      expect(keyPair.privateKey.algorithm).toEqual(ES256_KEY_ALGORITHM);
-      expect(keyPair.privateKey.usages).toStrictEqual(["sign"]);
+    it("should generate an ES256 key pair, exported as PKCS#8, SubjectPublicKeyInfo and uncompressed point", async () => {
+      expect.assertions(5);
+      const { privateKey, publicKey, rawPublicKey } = await GeneratePasskeyKeyPairService.generate();
+      await expect(crypto.subtle.importKey("pkcs8", privateKey, ES256_KEY_ALGORITHM, false, ["sign"])).resolves.toEqual(
+        expect.objectContaining({ algorithm: ES256_KEY_ALGORITHM }),
+      );
       // PKCS#8 with the public key, as WebCrypto exports a P-256 key.
       expect(privateKey).toHaveLength(138);
       expect(publicKey).toHaveLength(91);
+      // The point ends the SubjectPublicKeyInfo: 0x04, then x and y.
+      expect(rawPublicKey[0]).toBe(0x04);
+      expect(rawPublicKey).toStrictEqual(publicKey.slice(26));
     });
 
     it("should generate another key pair each time", async () => {

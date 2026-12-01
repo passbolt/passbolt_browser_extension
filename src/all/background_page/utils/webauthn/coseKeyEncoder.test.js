@@ -20,10 +20,11 @@ describe("CoseKeyEncoder", () => {
   describe("CoseKeyEncoder::encodeEs256PublicKey", () => {
     it("should encode the public key in the 77 bytes ES256 layout of WebAuthn 6.5.1.1", async () => {
       expect.assertions(2);
-      const { publicKey } = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign"]);
+      const { publicKey } = await crypto.subtle.generateKey(ES256_KEY_ALGORITHM, true, ["sign"]);
       const { x, y } = await crypto.subtle.exportKey("jwk", publicKey);
+      const rawPublicKey = new Uint8Array(await crypto.subtle.exportKey("raw", publicKey));
 
-      const coseKey = await CoseKeyEncoder.encodeEs256PublicKey(publicKey);
+      const coseKey = CoseKeyEncoder.encodeEs256PublicKey(rawPublicKey);
 
       expect(coseKey).toHaveLength(77);
       // {1: 2, 3: -7, -1: 1, -2: x, -3: y}
@@ -43,8 +44,9 @@ describe("CoseKeyEncoder", () => {
       const privateKey = await crypto.subtle.importKey("pkcs8", pkcs8, ES256_KEY_ALGORITHM, true, ["sign"]);
       const { kty, crv, x, y } = await crypto.subtle.exportKey("jwk", privateKey);
       const publicKey = await crypto.subtle.importKey("jwk", { kty, crv, x, y }, ES256_KEY_ALGORITHM, true, ["verify"]);
+      const rawPublicKey = new Uint8Array(await crypto.subtle.exportKey("raw", publicKey));
 
-      const coseKey = await CoseKeyEncoder.encodeEs256PublicKey(publicKey);
+      const coseKey = CoseKeyEncoder.encodeEs256PublicKey(rawPublicKey);
 
       // The credentialPublicKey within the vector's attestationObject.
       expect(Uint8ArrayConvert.toHex(coseKey)).toStrictEqual(

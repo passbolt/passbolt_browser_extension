@@ -29,19 +29,17 @@ const COSE_CURVE_P256 = 1;
 class CoseKeyEncoder {
   /**
    * Encode a P-256 public key as an ES256 COSE_Key: kty, alg, crv, x and y, no other parameter (WebAuthn 6.5.1).
-   * @param {CryptoKey} publicKey The ECDSA P-256 public key.
-   * @returns {Promise<Uint8Array>} The 77 bytes of the COSE_Key.
+   * @param {Uint8Array} rawPublicKey The uncompressed point of the P-256 public key: 0x04, then x and y of 32 bytes each.
+   * @returns {Uint8Array} The 77 bytes of the COSE_Key.
    */
-  static async encodeEs256PublicKey(publicKey) {
-    // The uncompressed point: 0x04, then x and y of 32 bytes each.
-    const raw = new Uint8Array(await crypto.subtle.exportKey("raw", publicKey));
+  static encodeEs256PublicKey(rawPublicKey) {
     return CborEncoder.encode(
       new Map([
         [COSE_KEY_TYPE, COSE_KEY_TYPE_EC2],
         [COSE_KEY_ALGORITHM, PASSKEY_ES256_ALGORITHM],
         [COSE_EC2_CURVE, COSE_CURVE_P256],
-        [COSE_EC2_X, raw.slice(1, 33)],
-        [COSE_EC2_Y, raw.slice(33, 65)],
+        [COSE_EC2_X, rawPublicKey.slice(1, 33)],
+        [COSE_EC2_Y, rawPublicKey.slice(33, 65)],
       ]),
     );
   }

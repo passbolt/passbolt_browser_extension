@@ -141,6 +141,58 @@ describe("AuthLoginController", () => {
       expect(PostLoginService.exec).toHaveBeenCalledTimes(1);
     });
 
+    describe("When the user accepted a new server key on the login page", () => {
+      const mockSignIn = (controller) => {
+        jest
+          .spyOn(controller.authVerifyLoginChallengeService, "verifyAndValidateLoginChallenge")
+          .mockImplementation(async () => {});
+        jest.spyOn(PassphraseStorageService, "set").mockImplementation(async () => {});
+        jest.spyOn(PostLoginService, "exec").mockImplementation(async () => {});
+        jest.spyOn(MigrateUserAccountService, "migrate").mockImplementation(async () => {});
+      };
+
+      it("Should save the new server key once the passphrase is checked.", async () => {
+        expect.assertions(2);
+        const account = new AccountEntity(defaultAccountDto());
+        const controller = new AuthLoginController(null, null, defaultApiClientOptions(), account);
+        mockSignIn(controller);
+        jest.spyOn(controller.checkPassphraseService, "checkPassphrase");
+        jest.spyOn(controller.replaceServerKeyService, "exec").mockImplementation(async () => {});
+
+        await controller.exec(passphrase, false, false, true);
+
+        expect(controller.replaceServerKeyService.exec).toHaveBeenCalledWith(account, passphrase);
+        expect(controller.checkPassphraseService.checkPassphrase.mock.invocationCallOrder[0]).toBeLessThan(
+          controller.replaceServerKeyService.exec.mock.invocationCallOrder[0],
+        );
+      });
+
+      it("Should not save the server key if the user did not accept a new one.", async () => {
+        expect.assertions(1);
+        const account = new AccountEntity(defaultAccountDto());
+        const controller = new AuthLoginController(null, null, defaultApiClientOptions(), account);
+        mockSignIn(controller);
+        jest.spyOn(controller.replaceServerKeyService, "exec");
+
+        await controller.exec(passphrase, false, false, false);
+
+        expect(controller.replaceServerKeyService.exec).not.toHaveBeenCalled();
+      });
+
+      it("Should not sign in if the new server key cannot be saved.", async () => {
+        expect.assertions(2);
+        const account = new AccountEntity(defaultAccountDto());
+        const controller = new AuthLoginController(null, null, defaultApiClientOptions(), account);
+        mockSignIn(controller);
+        jest
+          .spyOn(controller.replaceServerKeyService, "exec")
+          .mockImplementation(async () => Promise.reject(new Error("Cannot save the server key")));
+
+        await expect(controller.exec(passphrase, false, false, true)).rejects.toThrow("Cannot save the server key");
+        expect(controller.authVerifyLoginChallengeService.verifyAndValidateLoginChallenge).not.toHaveBeenCalled();
+      });
+    });
+
     it("Should throw an exception if the passphrase is not a valid.", async () => {
       const account = new AccountEntity(defaultAccountDto());
       const controller = new AuthLoginController(null, null, defaultApiClientOptions(), account);

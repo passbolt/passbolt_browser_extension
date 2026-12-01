@@ -51,40 +51,36 @@ beforeEach(async () => {
 
 describe("UpdateAccountService", () => {
   describe("::updateServerPublicKey", () => {
-    // TODO: uncomment with https://app.clickup.com/t/2593179/PB-56751
+    it("Should update the server public key of the active account and sign it", async () => {
+      expect.assertions(2);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await storeActiveAccount(account);
+      const service = new UpdateAccountService();
+      // execution
+      await service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase);
+      // expectations
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      expect(storedAccountDto).toStrictEqual({
+        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+        server_public_armored_key: pgpKeys.ada.public,
+        signature: expect.any(String),
+      });
+      expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+    });
 
-    /*
-     * it("Should update the server public key of the active account and sign it", async () => {
-     *   expect.assertions(2);
-     *   // data
-     *   const account = new AccountEntity(defaultAccountDto());
-     *   await storeActiveAccount(account);
-     *   const service = new UpdateAccountService();
-     *   // execution
-     *   await service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase);
-     *   // expectations
-     *   const storedAccountDto = await AccountLocalStorage.getActiveAccount();
-     *   expect(storedAccountDto).toStrictEqual({
-     *     ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-     *     server_public_armored_key: pgpKeys.ada.public,
-     *     signature: expect.any(String),
-     *   });
-     *   expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
-     * });
-     *
-     * it("Should throw if the local storage cannot be written", async () => {
-     *   expect.assertions(1);
-     *   // data
-     *   const account = new AccountEntity(defaultAccountDto());
-     *   await storeActiveAccount(account);
-     *   jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("Write error")));
-     *   const service = new UpdateAccountService();
-     *   // execution
-     *   await expect(service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase)).rejects.toThrow(
-     *     "Write error",
-     *   );
-     * });
-     */
+    it("Should throw if the local storage cannot be written", async () => {
+      expect.assertions(1);
+      // data
+      const account = new AccountEntity(defaultAccountDto());
+      await storeActiveAccount(account);
+      jest.spyOn(browser.storage.local, "set").mockImplementationOnce(() => Promise.reject(new Error("Write error")));
+      const service = new UpdateAccountService();
+      // execution
+      await expect(service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase)).rejects.toThrow(
+        "Write error",
+      );
+    });
 
     it("Should log an error and not throw if no active account is stored", async () => {
       expect.assertions(3);
@@ -95,7 +91,7 @@ describe("UpdateAccountService", () => {
       jest.spyOn(AccountLocalStorage, "updateActiveAccount");
       const service = new UpdateAccountService();
       // execution
-      await service.updateServerPublicKey(pgpKeys.ada.public);
+      await service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase);
       // expectations
       expect(console.error).toHaveBeenCalledWith(new Error("No active account is stored"));
       expect(AccountLocalStorage.updateActiveAccount).not.toHaveBeenCalled();
@@ -111,7 +107,7 @@ describe("UpdateAccountService", () => {
       await browser.storage.local.set({ [AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]: [invalidAccountDto] });
       const service = new UpdateAccountService();
       // execution
-      await expect(service.updateServerPublicKey(pgpKeys.ada.public)).rejects.toThrow();
+      await expect(service.updateServerPublicKey(pgpKeys.ada.public, pgpKeys.ada.passphrase)).rejects.toThrow();
       // expectations
       expect(await AccountLocalStorage.get()).toStrictEqual([invalidAccountDto]);
     });
@@ -123,7 +119,7 @@ describe("UpdateAccountService", () => {
       const storedAccountDto = await storeActiveAccount(account);
       const service = new UpdateAccountService();
       // execution
-      await expect(service.updateServerPublicKey(42)).rejects.toThrow();
+      await expect(service.updateServerPublicKey(42, pgpKeys.ada.passphrase)).rejects.toThrow();
       // expectations
       expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });

@@ -20,6 +20,8 @@ import themes from "passbolt-styleguide/build/css/themes/themes.json";
  */
 const THEME_LOCAL_STORAGE_KEY = "theme";
 const LEGACY_LOCAL_STORAGE_KEY = "_passbolt_data";
+const ACCOUNTS_LOCAL_STORAGE_KEY = "accounts";
+const ACCOUNT_TYPE = "Account";
 
 export class Stylesheet {
   constructor() {
@@ -90,7 +92,10 @@ export class Stylesheet {
    * @param changes The change from the local storage
    */
   async handleStorageChange(changes) {
-    const isThemeChange = changes[LEGACY_LOCAL_STORAGE_KEY] || (this.themeStorageKey && changes[this.themeStorageKey]);
+    const isThemeChange =
+      changes[ACCOUNTS_LOCAL_STORAGE_KEY] ||
+      changes[LEGACY_LOCAL_STORAGE_KEY] ||
+      (this.themeStorageKey && changes[this.themeStorageKey]);
     if (!isThemeChange) {
       return;
     }
@@ -118,9 +123,10 @@ export class Stylesheet {
    * @returns {Promise<string|null>} null if no valid theme is defined
    */
   async getThemeFromLocalStorage() {
-    const { [LEGACY_LOCAL_STORAGE_KEY]: legacyData } = await this.getLocalStorage([LEGACY_LOCAL_STORAGE_KEY]);
+    const { [ACCOUNTS_LOCAL_STORAGE_KEY]: accounts, [LEGACY_LOCAL_STORAGE_KEY]: legacyData } =
+      await this.getLocalStorage([ACCOUNTS_LOCAL_STORAGE_KEY, LEGACY_LOCAL_STORAGE_KEY]);
     const config = legacyData?.config;
-    const accountId = this.getActiveAccountId(config);
+    const accountId = this.getActiveAccountId(accounts, config);
     this.themeStorageKey = accountId ? `${THEME_LOCAL_STORAGE_KEY}-${accountId}` : null;
 
     if (this.themeStorageKey) {
@@ -137,21 +143,21 @@ export class Stylesheet {
   }
 
   /**
-   * Get the active account id from the legacy config.
+   * Get the active account id from the accounts local storage, or fallback on the legacy config.
    * Keep it in sync with GetActiveAccountService, it cannot be imported here as it would bundle openpgp.
+   * The account signature is not verified here: it only selects the theme to display.
+   * @param {array} [accounts] The accounts local storage
    * @param {object} [config] The legacy config
    * @returns {string|null} null if no account is configured
    */
-  getActiveAccountId(config) {
+  getActiveAccountId(accounts, config) {
     /*
-     * TODO: Should follow the GetActiveAccountService migration of the account to the accounts local storage:
-     * - When the account is migrated: read the domain and user_id of the "Account" type entry of the "accounts" local
-     *   storage first, fallback on this legacy config, and watch "accounts" in handleStorageChange.
-     * - When the legacy storage is removed: read the account only from "accounts", remove the legacy config reads
-     *   (account and theme fallback), and stop watching LEGACY_LOCAL_STORAGE_KEY in handleStorageChange.
+     * TODO: When the legacy storage is removed: read the account only from "accounts", remove the legacy config reads
+     * (account and theme fallback), and stop watching LEGACY_LOCAL_STORAGE_KEY in handleStorageChange.
      */
-    const domain = config?.["user.settings.trustedDomain"];
-    const userId = config?.["user.id"];
+    const account = Array.isArray(accounts) ? accounts.find((item) => item?.type === ACCOUNT_TYPE) : null;
+    const domain = account?.domain ?? config?.["user.settings.trustedDomain"];
+    const userId = account?.user_id ?? config?.["user.id"];
     return domain && userId ? generateAccountId(domain, userId) : null;
   }
 

@@ -17,18 +17,20 @@ import AccountEntity from "../../model/entity/account/accountEntity";
 
 class UpdateAccountService {
   /**
-   * Update the server public key of the active account
+   * Update the server public key of the active account.
+   * Errors are thrown, so a sign-in accepting a new server key fails rather than continuing with the old key stored.
+   * No active account stored (legacy account not migrated yet) is logged, not thrown.
    * @param {string} serverPublicArmoredKey The server public armored key
+   * @param {string} passphrase The passphrase
    * @returns {Promise<void>}
    */
-  async updateServerPublicKey(serverPublicArmoredKey) {
+  async updateServerPublicKey(serverPublicArmoredKey, passphrase) {
     // updateServer public key calls this method:
     // 1. schema and write errors reach ReplaceServerKeyController -> emits ERROR -> UI shows UNEXPECTED_ERROR
     // 2. No account stored -> logged silently (legacy fallback)
-    // TODO: pass the passphrase to sign the updated account after https://app.clickup.com/t/2593179/PB-56751 work.
     await this.updateActiveAccount((accountEntity) => {
       accountEntity.serverPublicArmoredKey = serverPublicArmoredKey;
-    });
+    }, passphrase);
   }
 
   /**

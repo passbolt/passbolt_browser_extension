@@ -26,6 +26,7 @@ import PostLoginService from "../../service/auth/postLoginService";
 import KeepSessionAliveService from "../../service/session_storage/keepSessionAliveService";
 import PromiseTimeoutService from "../../utils/promise/promiseTimeoutService";
 import BrowserTabService from "../../service/ui/browserTab.service";
+import ReplaceServerKeyService from "../../service/auth/replaceServerKeyService";
 
 class SsoAuthenticationController {
   /**
@@ -45,17 +46,19 @@ class SsoAuthenticationController {
     this.popupHandler = new PopupHandlerService(account.domain, worker?.tab?.id, false);
     this.authVerifyLoginChallengeService = new AuthVerifyLoginChallengeService(apiClientOptions);
     this.ssoSettingsModel = new SsoSettingsModel(apiClientOptions);
+    this.replaceServerKeyService = new ReplaceServerKeyService(apiClientOptions);
   }
 
   /**
    * Wrapper of exec function to run it with worker.
    *
    * @param {boolean} isInQuickAccessMode true if the controller has been called from the quickaccess
+   * @param {boolean} isNewServerKeyAccepted Has the user accepted a new server key on the login page, default false
    * @return {Promise<void>}
    */
-  async _exec(providerId, isInQuickAccessMode = false) {
+  async _exec(providerId, isInQuickAccessMode = false, isNewServerKeyAccepted = false) {
     try {
-      await this.exec(providerId, isInQuickAccessMode);
+      await this.exec(providerId, isInQuickAccessMode, isNewServerKeyAccepted);
       this.worker.port.emit(this.requestId, "SUCCESS");
     } catch (error) {
       console.error(error);
@@ -67,9 +70,10 @@ class SsoAuthenticationController {
    * Authenticate the user using a third-party SSO provider.
    *
    * @param {boolean} isInQuickAccessMode true if the controller has been called from the quickaccess
+   * @param {boolean} isNewServerKeyAccepted Has the user accepted a new server key on the login page
    * @return {Promise<void>}
    */
-  async exec(providerId, isInQuickAccessMode) {
+  async exec(providerId, isInQuickAccessMode, isNewServerKeyAccepted) {
     const clientPartSsoKit = await SsoDataStorage.get();
     if (!clientPartSsoKit) {
       throw new Error("The Single Sign-On cannot proceed as there is no SSO kit registered on this browser profile.");
@@ -106,6 +110,10 @@ class SsoAuthenticationController {
         this.account.userPrivateArmoredKey,
         passphrase,
       );
+      if (isNewServerKeyAccepted) {
+        // The new server key accepted on the login page is saved now that the passphrase is known to sign the account.
+        await this.replaceServerKeyService.exec(this.account, passphrase);
+      }
       await Promise.all([PassphraseStorageService.set(passphrase, -1), KeepSessionAliveService.start()]);
       await PostLoginService.exec(this.account, this.apiClientOptions);
       if (isInQuickAccessMode) {

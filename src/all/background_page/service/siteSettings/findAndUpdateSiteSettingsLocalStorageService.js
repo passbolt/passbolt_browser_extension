@@ -16,7 +16,7 @@ import SiteSettingsLocalStorage from "../local_storage/siteSettingsLocalStorage"
 import FindSiteSettingsService from "./findSiteSettingsService";
 import SiteSettingsRuntimeCache from "./siteSettingsRuntimeCache";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
-import PasskeyContentScriptRegistrationService from "../passkey/passkeyContentScriptRegistrationService";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 const FIND_AND_UPDATE_SITE_SETTINGS_LS_LOCK_PREFIX = "FIND_AND_UPDATE_SITE_SETTINGS_LS_LOCK-";
 
@@ -65,7 +65,7 @@ export default class FindAndUpdateSiteSettingsLocalStorageService {
       if (activeSession.isSessionOnline && activeSession.isAuthenticated) {
         await this.siteSettingsLocalStorage.set(siteSettings);
         // The organisation switch for the passkey interception may have changed.
-        await PasskeyContentScriptRegistrationService.reconcile(this.account);
+        await ReconcilePasskeyContentScriptsService.reconcile(this.account);
       }
       /*
        * PB-53134:

@@ -28,7 +28,7 @@ import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessi
 import GetSessionTimestampsService from "../sessionTimestamps/getSessionTimestampsService";
 import SessionTimestampsEntity from "passbolt-styleguide/src/shared/models/entity/sessionTimestamps/sessionTimestampsEntity";
 import { defaultSessionTimestampsDto } from "passbolt-styleguide/src/shared/models/entity/sessionTimestamps/sessionTimestampsEntity.test.data";
-import PasskeyContentScriptRegistrationService from "../passkey/passkeyContentScriptRegistrationService";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 const mockActiveSession = ({ last_logged_in, ...data } = {}) => {
   jest
@@ -84,24 +84,24 @@ describe("GetOrFindResourceTypesService", () => {
       mockActiveSession();
       jest.spyOn(service.resourceTypeService, "findAll").mockImplementation(() => resourceTypesCollectionDto());
       let storedWhenReconciled;
-      jest.spyOn(PasskeyContentScriptRegistrationService, "reconcile").mockImplementation(async () => {
+      jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile").mockImplementation(async () => {
         storedWhenReconciled = await storage.getData();
       });
 
       await service.getOrFindAll();
 
-      expect(PasskeyContentScriptRegistrationService.reconcile).toHaveBeenCalledWith(account);
+      expect(ReconcilePasskeyContentScriptsService.reconcile).toHaveBeenCalledWith(account);
       expect(storedWhenReconciled).toEqual(resourceTypesCollectionDto());
     });
 
     it("does not reconcile the passkey content scripts when it returns the stored resource types", async () => {
       expect.assertions(1);
       await storage.setData(new ResourceTypesCollection(resourceTypesCollectionDto()));
-      jest.spyOn(PasskeyContentScriptRegistrationService, "reconcile");
+      jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile");
 
       await service.getOrFindAll();
 
-      expect(PasskeyContentScriptRegistrationService.reconcile).not.toHaveBeenCalled();
+      expect(ReconcilePasskeyContentScriptsService.reconcile).not.toHaveBeenCalled();
     });
 
     it("refreshes from the API when the online session logged in after the cache was written.", async () => {

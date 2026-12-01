@@ -19,7 +19,7 @@ import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entit
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
-import PasskeyContentScriptRegistrationService from "../passkey/passkeyContentScriptRegistrationService";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -159,7 +159,7 @@ describe("UpdateResourceTypesService", () => {
       jest.spyOn(service.resourceTypeService, "undelete").mockImplementation(() => {});
       jest.spyOn(service.resourceTypeService, "findAll").mockImplementation(() => {});
       jest.spyOn(service.resourceTypeLocalStorage, "setData").mockImplementation(() => {});
-      jest.spyOn(PasskeyContentScriptRegistrationService, "reconcile").mockImplementation(async () => {});
+      jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile").mockImplementation(async () => {});
 
       await service.updateAllDeletedStatus(resourcesTypesCollection);
 
@@ -181,7 +181,7 @@ describe("UpdateResourceTypesService", () => {
 
       expect(service.resourceTypeService.findAll).toHaveBeenCalledTimes(1);
       expect(service.resourceTypeLocalStorage.setData).toHaveBeenCalledTimes(1);
-      expect(PasskeyContentScriptRegistrationService.reconcile).toHaveBeenCalledWith(account);
+      expect(ReconcilePasskeyContentScriptsService.reconcile).toHaveBeenCalledWith(account);
     });
   });
 });

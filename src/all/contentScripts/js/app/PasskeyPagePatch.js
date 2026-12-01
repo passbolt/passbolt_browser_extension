@@ -15,6 +15,6 @@ import PasskeyPagePatchService from "../service/passkey/passkeyPagePatchService"
 
 /*
  * Runs in the page MAIN world at document_start, next to the passkey bridge (see
- * PasskeyContentScriptRegistrationService).
+ * ReconcilePasskeyContentScriptsService).
  */
 PasskeyPagePatchService.install();

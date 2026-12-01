@@ -19,7 +19,7 @@ import WorkerService from "../worker/workerService";
 import SiteSettingsRuntimeCache from "../siteSettings/siteSettingsRuntimeCache";
 import FindAndUpdateActiveSessionSessionStorageService from "../activeSession/findAndUpdateActiveSessionSessionStorageService";
 import PasswordDraftsSessionStorageService from "../sessionStorage/passwordDraftsSessionStorageService";
-import PasskeyContentScriptRegistrationService from "../passkey/passkeyContentScriptRegistrationService";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 class PostLoginService {
   /**
@@ -44,7 +44,7 @@ class PostLoginService {
     await PostLoginService.sendLoginEventForWorkers();
     toolbarService.handleUserLoggedIn();
     // Apply the passkey scripts registration from the cached settings.
-    await PasskeyContentScriptRegistrationService.reconcile(account);
+    await ReconcilePasskeyContentScriptsService.reconcile(account);
   }
 
   /**

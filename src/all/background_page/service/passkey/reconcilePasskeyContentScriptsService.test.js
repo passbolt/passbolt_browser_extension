@@ -21,13 +21,13 @@ import {
   passkeyInterceptionDisabledSiteSettings,
   passkeyInterceptionEnabledSiteSettings,
 } from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
-import PasskeyContentScriptRegistrationService from "./passkeyContentScriptRegistrationService";
+import ReconcilePasskeyContentScriptsService from "./reconcilePasskeyContentScriptsService";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import ResourceTypeLocalStorage from "../local_storage/resourceTypeLocalStorage";
 import SiteSettingsLocalStorage from "../local_storage/siteSettingsLocalStorage";
 
-describe("PasskeyContentScriptRegistrationService", () => {
+describe("ReconcilePasskeyContentScriptsService", () => {
   const matches = ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"];
   const excludeMatches = ["https://passbolt.local/*"];
   const bridgeScript = {
@@ -112,7 +112,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       expect.assertions(2);
       await storeAllowingConditions();
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.registerContentScripts).toHaveBeenCalledWith([bridgeScript, pagePatchScript]);
       expect(browser.scripting.unregisterContentScripts).not.toHaveBeenCalled();
@@ -123,7 +123,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeAllowingConditions();
       registeredScripts = [bridgeScript, pagePatchScript];
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
       await waitForTheInjection();
 
       expect(browser.scripting.registerContentScripts).not.toHaveBeenCalled();
@@ -136,7 +136,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeAllowingConditions();
       registeredScripts = [bridgeScript];
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.unregisterContentScripts).toHaveBeenCalledWith({ ids: ["passkey-bridge"] });
       expect(browser.scripting.registerContentScripts).toHaveBeenCalledWith([bridgeScript, pagePatchScript]);
@@ -151,7 +151,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
         { ...pagePatchScript, ...otherInstance },
       ];
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.unregisterContentScripts).toHaveBeenCalledWith({
         ids: ["passkey-bridge", "passkey-page-patch"],
@@ -181,7 +181,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeConditions(conditions);
       registeredScripts = [bridgeScript, pagePatchScript];
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.unregisterContentScripts).toHaveBeenCalledWith({
         ids: ["passkey-bridge", "passkey-page-patch"],
@@ -194,7 +194,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeConditions({ siteSettings: passkeyInterceptionDisabledSiteSettings() });
       registeredScripts = [pagePatchScript];
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.unregisterContentScripts).toHaveBeenCalledWith({ ids: ["passkey-page-patch"] });
     });
@@ -203,7 +203,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       expect.assertions(1);
       await storeConditions({ siteSettings: passkeyInterceptionDisabledSiteSettings() });
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.unregisterContentScripts).not.toHaveBeenCalled();
     });
@@ -217,7 +217,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeConditions(conditions);
       registeredScripts = [bridgeScript];
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.getRegisteredContentScripts).not.toHaveBeenCalled();
       expect(browser.scripting.registerContentScripts).not.toHaveBeenCalled();
@@ -229,7 +229,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeAllowingConditions();
       mockOpenTabs([{ id: 1 }, { id: 2 }]);
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
       await waitForTheInjection();
 
       expect(browser.tabs.query).toHaveBeenCalledWith({ url: matches });
@@ -248,7 +248,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       mockOpenTabs([{ id: 1 }, { id: 2 }]);
       browser.scripting.executeScript.mockRejectedValueOnce(new Error("Cannot access contents of the page."));
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
       await waitForTheInjection();
 
       expect(browser.scripting.executeScript).toHaveBeenCalledTimes(4);
@@ -260,7 +260,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeAllowingConditions();
       mockOpenTabs([{ id: 1 }, { id: 2 }], [{ id: 1 }]);
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
       await waitForTheInjection();
 
       expect(browser.tabs.query).toHaveBeenCalledWith({ url: "https://passbolt.local/*" });
@@ -275,7 +275,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       await storeConditions({ siteSettings: passkeyInterceptionDisabledSiteSettings() });
       registeredScripts = [bridgeScript, pagePatchScript];
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
       await waitForTheInjection();
 
       expect(browser.tabs.query).not.toHaveBeenCalled();
@@ -287,9 +287,9 @@ describe("PasskeyContentScriptRegistrationService", () => {
       mockOpenTabs([{ id: 1 }]);
       browser.scripting.executeScript.mockReturnValue(new Promise(() => {}));
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
       registeredScripts = [];
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
 
       expect(browser.scripting.registerContentScripts).toHaveBeenCalledTimes(2);
       expect(browser.scripting.executeScript).toHaveBeenCalled();
@@ -301,7 +301,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       const error = new Error("tabs.query failed");
       browser.tabs.query.mockRejectedValue(error);
 
-      await PasskeyContentScriptRegistrationService.reconcile(account);
+      await ReconcilePasskeyContentScriptsService.reconcile(account);
       await waitForTheInjection();
 
       expect(console.error).toHaveBeenCalledWith(error);
@@ -313,7 +313,7 @@ describe("PasskeyContentScriptRegistrationService", () => {
       const error = new Error("Duplicate script ID");
       browser.scripting.registerContentScripts.mockRejectedValue(error);
 
-      await expect(PasskeyContentScriptRegistrationService.reconcile(account)).resolves.toBeUndefined();
+      await expect(ReconcilePasskeyContentScriptsService.reconcile(account)).resolves.toBeUndefined();
       expect(console.error).toHaveBeenCalledWith(error);
     });
   });

@@ -17,7 +17,7 @@ import PasskeyPageChannelService from "./passkeyPageChannelService";
 
 /**
  * The passkey patch. Runs in the page MAIN world at document_start, in the top frame (see
- * PasskeyContentScriptRegistrationService).
+ * ReconcilePasskeyContentScriptsService).
  * It only plugs passbolt into navigator.credentials: the ceremony service it is given handles every call.
  */
 class PasskeyPagePatchService {

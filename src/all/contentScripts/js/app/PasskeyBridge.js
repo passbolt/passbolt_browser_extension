@@ -14,6 +14,6 @@
 import { PasskeyBridgeEvents } from "../event/passkeyBridgeEvents";
 
 /*
- * Runs in the ISOLATED world at document_start, next to the passkey hook (see PasskeyContentScriptRegistrationService).
+ * Runs in the ISOLATED world at document_start, next to the passkey hook (see ReconcilePasskeyContentScriptsService).
  */
 PasskeyBridgeEvents.listen();

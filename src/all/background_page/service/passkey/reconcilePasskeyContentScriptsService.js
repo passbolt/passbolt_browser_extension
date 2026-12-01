@@ -37,7 +37,7 @@ const PASSKEY_CONTENT_SCRIPTS = [
  * pages get nothing otherwise. Only top documents get them, and none on the passbolt instance's host. The registration
  * persists across browser restarts, an extension update removes it.
  */
-class PasskeyContentScriptRegistrationService {
+class ReconcilePasskeyContentScriptsService {
   /**
    * Register or unregister the passkey scripts after the conditions in the account storages: the organisation switch
    * for the interception and the passkey resource type. An empty storage (signed out, not fetched yet) leaves the
@@ -48,7 +48,7 @@ class PasskeyContentScriptRegistrationService {
   static async reconcile(account) {
     try {
       await navigator.locks.request(PASSKEY_CONTENT_SCRIPT_REGISTRATION_LOCK, () =>
-        PasskeyContentScriptRegistrationService.apply(account),
+        ReconcilePasskeyContentScriptsService.apply(account),
       );
     } catch (error) {
       console.error(error);
@@ -62,11 +62,11 @@ class PasskeyContentScriptRegistrationService {
    * @private
    */
   static async apply(account) {
-    const isAllowed = await PasskeyContentScriptRegistrationService.isAllowed(account);
+    const isAllowed = await ReconcilePasskeyContentScriptsService.isAllowed(account);
     if (isAllowed === null) {
       return;
     }
-    const instanceHostPattern = PasskeyContentScriptRegistrationService.getInstanceHostPattern(account);
+    const instanceHostPattern = ReconcilePasskeyContentScriptsService.getInstanceHostPattern(account);
     const ids = PASSKEY_CONTENT_SCRIPTS.map((script) => script.id);
     const registeredScripts = await browser.scripting.getRegisteredContentScripts({ ids });
     const registeredIds = registeredScripts.map((script) => script.id);
@@ -91,7 +91,7 @@ class PasskeyContentScriptRegistrationService {
         })),
       );
       // Not awaited: a slow tab must hold neither the lock nor the caller (sign-in, the settings fetches).
-      PasskeyContentScriptRegistrationService.injectIntoOpenTabs(instanceHostPattern).catch(console.error);
+      ReconcilePasskeyContentScriptsService.injectIntoOpenTabs(instanceHostPattern).catch(console.error);
     }
   }
 
@@ -155,4 +155,4 @@ class PasskeyContentScriptRegistrationService {
   }
 }
 
-export default PasskeyContentScriptRegistrationService;
+export default ReconcilePasskeyContentScriptsService;

@@ -70,11 +70,10 @@ class RequestInQuickAccessService {
    * @param {string} event The event.
    */
   static emit(port, event) {
-    // Emitting on a closed QuickAccess throws.
     try {
       port.emit(event);
     } catch {
-      // Nothing to tell a closed QuickAccess.
+      // Emitting on a closed QuickAccess throws.
     }
   }
 

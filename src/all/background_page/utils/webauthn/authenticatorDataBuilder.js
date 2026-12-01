@@ -27,9 +27,8 @@ const AUTHENTICATOR_DATA_FLAGS = Object.freeze({
 });
 
 /**
- * Builds the authenticator data passbolt signs and returns (WebAuthn 6.1). Passbolt passkeys are multi-device
- * credentials stored on the server, so backup eligible and backed up are always set, and they keep no signature
- * counter, which stays 0. Every passbolt ceremony asks the user to confirm, so user present is always set.
+ * Builds the authenticator data passbolt signs and returns (WebAuthn 6.1): user present, backup eligible and backed up
+ * set, sign count 0.
  */
 class AuthenticatorDataBuilder {
   /**

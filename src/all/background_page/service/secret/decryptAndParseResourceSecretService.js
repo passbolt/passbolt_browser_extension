@@ -51,7 +51,7 @@ class DecryptAndParseResourceSecretService {
     DecryptAndParseResourceSecretService.assertSecretMatchesResourceType(decryptedSecretMessage, resourceType);
     // The secret matches its resource type at this point, so the type decides: a passkey secret stays in the background.
     if (!resourceType.canDiscloseSecret()) {
-      throw new Error("The secret of a passkey cannot be displayed.");
+      throw new Error("The secret of this resource type cannot be disclosed.");
     }
     const schema = resourceType.definition.secret;
     if (schema.type === "string") {

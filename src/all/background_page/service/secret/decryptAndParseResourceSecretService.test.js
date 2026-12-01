@@ -136,7 +136,7 @@ describe("DecryptAndParseResourceSecretService", () => {
         JSON.stringify(defaultSecretDataV5PasskeyDto()),
         resourceType,
       );
-      await expect(promise).rejects.toThrow("The secret of a passkey cannot be displayed.");
+      await expect(promise).rejects.toThrow("The secret of this resource type cannot be disclosed.");
     });
 
     it.each(SECRETS_BY_RESOURCE_TYPE.filter((data) => data.slug !== "v5-passkey"))(

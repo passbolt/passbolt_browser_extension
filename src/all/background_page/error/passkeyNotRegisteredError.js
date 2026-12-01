@@ -12,8 +12,7 @@
  * @since         5.18.0
  */
 /**
- * The site could not register a passkey that passbolt saved, or may have saved: saving it again could store a second
- * passkey for the same account, so the request ends.
+ * The site could not register a passkey that passbolt saved or may have saved.
  */
 class PasskeyNotRegisteredError extends Error {
   constructor(message) {

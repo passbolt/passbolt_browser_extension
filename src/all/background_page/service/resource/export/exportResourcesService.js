@@ -99,7 +99,7 @@ class ExportResourcesService {
     const resourceTypesCollection = await this.getOrfindResourceTypesService.getOrFindAll();
     const resourcesCount = resourcesCollection.length;
     resourcesCollection.filterByCallback(
-      (resource) => resourceTypesCollection.getFirstById(resource.resourceTypeId)?.canDiscloseSecret() !== false,
+      (resource) => !resourceTypesCollection.getFirstById(resource.resourceTypeId)?.hasPasskey(),
     );
     return resourcesCount - resourcesCollection.length;
   }

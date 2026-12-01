@@ -115,7 +115,9 @@ describe("SecretDecryptController", () => {
         .mockImplementation(() => undefined);
       controller.getPassphraseService.getPassphrase.mockResolvedValue(pgpKeys.ada.passphrase);
 
-      await expect(controller.exec(resourceDto.id)).rejects.toThrow("The secret of a passkey cannot be displayed.");
+      await expect(controller.exec(resourceDto.id)).rejects.toThrow(
+        "The secret of this resource type cannot be disclosed.",
+      );
     });
 
     it("Decrypt successfully a resource with password string.", async () => {

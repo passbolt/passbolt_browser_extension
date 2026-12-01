@@ -33,8 +33,8 @@ class GetOrFindPasskeysService {
 
   /**
    * Get or find the passkeys of a relying party: passkey resources with decrypted metadata whose passkey rp id is
-   * exactly this rp id. A passkey with encrypted metadata, without passkey metadata or of another rp id is never
-   * offered. A non-empty list of credential ids keeps only the passkeys it lists, compared as base64url strings.
+   * exactly this rp id. A non-empty list of credential ids keeps only the passkeys it lists, compared as base64url
+   * strings.
    * @param {string} rpId The rp id of the request.
    * @param {Array<Uint8Array>} [credentialIds = []] The credential ids the site lists, none to keep every passkey.
    * @param {string|null} [passphrase = null] The passphrase to decrypt the metadata when the resources are not cached

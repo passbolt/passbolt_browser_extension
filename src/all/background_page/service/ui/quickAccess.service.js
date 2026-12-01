@@ -128,14 +128,6 @@ async function openInAttachedMode(queryParameters = []) {
 }
 
 /**
- * Open the quick access.
- * Determines the best mode (attached or detached) based on browser capabilities.
- * In attached mode, opens as the browser action popup.
- * In detached mode, opens as a detached popup window with uiMode=detached query parameter.
- * @param {array<{name: string, value: string}>} queryParameters The query parameters to attach to the quick access popup url
- * @returns {Promise<windows.Window|string>} The quickaccess window in detached mode, the worker id in attached mode.
- */
-/**
  * Wait for the port of the attached QuickAccess popup to connect.
  * @param {string} portId The worker id QuickAccess was opened with.
  * @returns {Promise<Port>}
@@ -152,6 +144,14 @@ async function waitForPort(portId) {
   throw new Error("The QuickAccess port did not connect in time.");
 }
 
+/**
+ * Open the quick access.
+ * Determines the best mode (attached or detached) based on browser capabilities.
+ * In attached mode, opens as the browser action popup.
+ * In detached mode, opens as a detached popup window with uiMode=detached query parameter.
+ * @param {array<{name: string, value: string}>} queryParameters The query parameters to attach to the quick access popup url
+ * @returns {Promise<windows.Window|string>} The quickaccess window in detached mode, the worker id in attached mode.
+ */
 async function open(queryParameters = []) {
   if (isAttachedModeAvailable()) {
     return openInAttachedMode(queryParameters);

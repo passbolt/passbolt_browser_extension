@@ -16,10 +16,16 @@ import AbstractPasskeyOptionsEntity, {
   PASSKEY_BYTES_SCHEMA,
   PASSKEY_CREDENTIAL_DESCRIPTOR_SCHEMA,
 } from "./abstractPasskeyOptionsEntity";
+import TextTruncate from "../../../utils/format/textTruncate";
 
 // WebAuthn 5.1.3 step 5: user.id is 1 to 64 bytes.
 const USER_ID_MIN_BYTES = 1;
 const USER_ID_MAX_BYTES = 64;
+/**
+ * The longest site name, user name and display name passbolt stores, in code points. WebAuthn lets the authenticator
+ * truncate them (WebAuthn 6.4.1.1).
+ */
+const USER_TEXT_MAX_LENGTH = 255;
 
 /**
  * PublicKeyCredentialCreationOptions of a navigator.credentials.create() call, bytes as the passkey bridge relays
@@ -178,6 +184,20 @@ class PasskeyCredentialCreationOptionsEntity extends AbstractPasskeyOptionsEntit
    */
   get isCredPropsRequested() {
     return this._props.extensions?.credProps === true;
+  }
+
+  /**
+   * Get the names a new passkey is saved with: the default name (the site name, else the rp id), the user name and
+   * the display name, truncated to what passbolt stores.
+   * @param {string} rpId The rp id of the request.
+   * @returns {{name: string, username: string, displayName: string}}
+   */
+  getNames(rpId) {
+    return {
+      name: TextTruncate.truncate(this.rpName, USER_TEXT_MAX_LENGTH) || rpId,
+      username: TextTruncate.truncate(this.userName, USER_TEXT_MAX_LENGTH),
+      displayName: TextTruncate.truncate(this.userDisplayName, USER_TEXT_MAX_LENGTH),
+    };
   }
 }
 

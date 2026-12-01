@@ -279,4 +279,32 @@ describe("PasskeyCredentialCreationOptionsEntity", () => {
       expect(entity.userVerification).toStrictEqual("preferred");
     });
   });
+
+  describe("PasskeyCredentialCreationOptionsEntity::getNames", () => {
+    it("should give the site name, the user name and the display name the site gave", () => {
+      expect.assertions(1);
+      const entity = new PasskeyCredentialCreationOptionsEntity(defaultPasskeyCredentialCreationOptionsDto());
+      expect(entity.getNames("example.com")).toStrictEqual({
+        name: "Example",
+        username: "ada@example.com",
+        displayName: "Ada Lovelace",
+      });
+    });
+
+    it("should name the passkey after the rp id when the site gives no name", () => {
+      expect.assertions(1);
+      const entity = new PasskeyCredentialCreationOptionsEntity(
+        defaultPasskeyCredentialCreationOptionsDto({ rp: { id: "example.com", name: "" } }),
+      );
+      expect(entity.getNames("example.com").name).toStrictEqual("example.com");
+    });
+
+    it("should truncate the names to 255 code points", () => {
+      expect.assertions(1);
+      const entity = new PasskeyCredentialCreationOptionsEntity(
+        defaultPasskeyCredentialCreationOptionsDto({ rp: { id: "example.com", name: "a".repeat(300) } }),
+      );
+      expect(entity.getNames("example.com").name).toHaveLength(255);
+    });
+  });
 });

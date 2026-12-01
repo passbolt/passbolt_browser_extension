@@ -11,7 +11,6 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.19.0
  */
-import CreatePasskeyResourceService from "./createPasskeyResourceService";
 import PendingPasskeyRequestService from "./pendingPasskeyRequestService";
 
 /**
@@ -34,7 +33,7 @@ class GetPendingPasskeyRequestService {
       return { rp_id: rpId, passkeys: GetPendingPasskeyRequestService.toPasskeyChoices(pendingRequest.passkeys) };
     }
 
-    const names = CreatePasskeyResourceService.getNames(options, rpId);
+    const names = options.getNames(rpId);
     return {
       rp_id: rpId,
       name: names.name,

@@ -14,8 +14,13 @@
 import { PASSKEY_ACTION, PASSKEY_ERROR_NAME } from "../../../common/passkey/passkeyBridgeProtocol";
 import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExcludedError";
 import PasskeyNotRegisteredError from "../../error/passkeyNotRegisteredError";
+import PublicKeyCredentialJsonBuilder from "../../utils/webauthn/publicKeyCredentialJsonBuilder";
+import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import CreatePasskeyResourceService from "./createPasskeyResourceService";
+import GetOrFindPasskeysService from "./getOrFindPasskeysService";
+import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import PendingPasskeyRequestService from "./pendingPasskeyRequestService";
+import WebauthnClientService from "./webauthnClientService";
 
 /**
  * Registers a passkey for the site once the user chose to save it in QuickAccess, and answers the site.
@@ -28,6 +33,7 @@ class CreatePasskeyService {
    * @param {ProgressService} progressService The progress service.
    */
   constructor(account, apiClientOptions, progressService) {
+    this.getOrFindPasskeysService = new GetOrFindPasskeysService(account, apiClientOptions);
     this.createPasskeyResourceService = new CreatePasskeyResourceService(account, apiClientOptions, progressService);
   }
 
@@ -45,13 +51,7 @@ class CreatePasskeyService {
   async create(pendingRequestId, userVerified, passphrase, name) {
     const { preparedRequest } = PendingPasskeyRequestService.get(pendingRequestId);
     try {
-      await this.createPasskeyResourceService.assertNotExcluded(preparedRequest, passphrase);
-      const credential = await this.createPasskeyResourceService.create(
-        preparedRequest,
-        userVerified,
-        passphrase,
-        name,
-      );
+      const credential = await this.register(preparedRequest, userVerified, passphrase, name);
       PendingPasskeyRequestService.settle(pendingRequestId, {
         success: true,
         result: { action: PASSKEY_ACTION.ANSWER, credential },
@@ -70,6 +70,74 @@ class CreatePasskeyService {
       }
       throw error;
     }
+  }
+
+  /**
+   * Check the excluded credentials, create the credential and save the passkey, then build the registration
+   * response: the site only gets it once the passkey is saved.
+   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
+   *   The prepared request.
+   * @param {boolean} userVerified Whether the user entered the passphrase.
+   * @param {string} passphrase The user passphrase.
+   * @param {string} name The name the user chose for the passkey, possibly empty.
+   * @returns {Promise<object>} The RegistrationResponseJSON.
+   * @throws {PasskeyCredentialExcludedError} If the site excludes a passkey the user holds.
+   * @throws {PasskeyNotRegisteredError} If the passkey may be saved but the response could not be built.
+   * @private
+   */
+  async register(preparedRequest, userVerified, passphrase, name) {
+    await this.assertNotExcluded(preparedRequest, passphrase);
+    const credential = await PasskeyAuthenticatorService.makeCredential({ rpId: preparedRequest.rpId, userVerified });
+    await this.createPasskeyResourceService.create(preparedRequest, credential, passphrase, name);
+
+    try {
+      return await CreatePasskeyService.buildRegistrationResponse(preparedRequest, credential);
+    } catch (error) {
+      console.error(error);
+      throw new PasskeyNotRegisteredError();
+    }
+  }
+
+  /**
+   * Assert none of the credentials the site excludes is a passkey the user can see for this site. Compares the
+   * metadata credential ids, so no secret is decrypted.
+   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string}} preparedRequest The prepared request.
+   * @param {string} passphrase The user passphrase, to decrypt the metadata when the resources are not cached yet.
+   * @returns {Promise<void>}
+   * @throws {PasskeyCredentialExcludedError} If the user already holds one of the excluded credentials.
+   * @private
+   */
+  async assertNotExcluded({ options, rpId }, passphrase) {
+    if (options.excludeCredentialIds.length === 0) {
+      return;
+    }
+
+    const passkeys = await this.getOrFindPasskeysService.getOrFindByRpId(
+      rpId,
+      options.excludeCredentialIds,
+      passphrase,
+    );
+    if (passkeys.length > 0) {
+      throw new PasskeyCredentialExcludedError();
+    }
+  }
+
+  /**
+   * Build the registration response of a saved passkey.
+   * @param {{options: PasskeyCredentialCreationOptionsEntity, clientDataJson: Uint8Array}} preparedRequest The
+   *   prepared request.
+   * @param {object} credential The credential, as PasskeyAuthenticatorService.makeCredential gives it.
+   * @returns {Promise<object>} The RegistrationResponseJSON.
+   * @private
+   */
+  static async buildRegistrationResponse({ options, clientDataJson }, credential) {
+    const prfKey = await EvaluatePasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
+    const clientExtensionResults = await WebauthnClientService.getCreateExtensionResults(options, prfKey);
+    return PublicKeyCredentialJsonBuilder.buildRegistrationResponse({
+      credential,
+      clientDataJson,
+      clientExtensionResults,
+    });
   }
 }
 

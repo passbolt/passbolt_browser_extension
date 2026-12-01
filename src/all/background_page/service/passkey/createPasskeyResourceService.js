@@ -17,26 +17,13 @@ import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/ent
 import { PASSKEY_HMAC_ALGORITHM } from "passbolt-styleguide/src/shared/constants/passkey.const";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/PassboltApiFetchError";
-import PasskeyCredentialExcludedError from "../../error/passkeyCredentialExcludedError";
 import PasskeyNotRegisteredError from "../../error/passkeyNotRegisteredError";
-import TextTruncate from "../../utils/format/textTruncate";
 import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
 import ResourceCreateService from "../resource/create/resourceCreateService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
-import GetOrFindPasskeysService from "./getOrFindPasskeysService";
-import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
-import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
-import WebauthnClientService from "./webauthnClientService";
-import PublicKeyCredentialJsonBuilder from "../../utils/webauthn/publicKeyCredentialJsonBuilder";
 
 /**
- * The longest site name, user name and display name passbolt stores, in code points. WebAuthn lets the authenticator
- * truncate them (WebAuthn 6.4.1.1).
- */
-const USER_TEXT_MAX_LENGTH = 255;
-
-/**
- * Registers a new passkey for a site: stores it as a passkey resource, then builds the answer for the site.
+ * Saves a new passkey as a passkey resource: its secret, and its metadata bound to the secret.
  */
 class CreatePasskeyResourceService {
   /**
@@ -46,64 +33,24 @@ class CreatePasskeyResourceService {
    * @param {ProgressService} progressService The progress service.
    */
   constructor(account, apiClientOptions, progressService) {
-    this.getOrFindPasskeysService = new GetOrFindPasskeysService(account, apiClientOptions);
     this.getOrFindResourceTypesService = new GetOrFindResourceTypesService(account, apiClientOptions);
     this.resourceCreateService = new ResourceCreateService(account, apiClientOptions, progressService);
   }
 
   /**
-   * Get the names a new passkey is saved with, as the user sees them before saving: the default name, the site name or,
-   * when the site gives none, its rp id; the user name and display name the site gave, truncated.
-   * @param {PasskeyCredentialCreationOptionsEntity} options The options of the page.
-   * @param {string} rpId The rp id of the request.
-   * @returns {{name: string, username: string, displayName: string}}
-   */
-  static getNames(options, rpId) {
-    return {
-      name: TextTruncate.truncate(options.rpName, USER_TEXT_MAX_LENGTH) || rpId,
-      username: TextTruncate.truncate(options.userName, USER_TEXT_MAX_LENGTH),
-      displayName: TextTruncate.truncate(options.userDisplayName, USER_TEXT_MAX_LENGTH),
-    };
-  }
-
-  /**
-   * Assert none of the credentials the site excludes is a passkey the user can see for this site. Compares the
-   * metadata credential ids, so no secret is decrypted.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string}} preparedRequest The prepared request.
-   * @param {string} passphrase The user passphrase, to decrypt the metadata when the resources are not cached yet.
-   * @returns {Promise<void>}
-   * @throws {PasskeyCredentialExcludedError} If the user already holds one of the excluded credentials.
-   */
-  async assertNotExcluded({ options, rpId }, passphrase) {
-    if (options.excludeCredentialIds.length === 0) {
-      return;
-    }
-    const passkeys = await this.getOrFindPasskeysService.getOrFindByRpId(
-      rpId,
-      options.excludeCredentialIds,
-      passphrase,
-    );
-    if (passkeys.length > 0) {
-      throw new PasskeyCredentialExcludedError();
-    }
-  }
-
-  /**
-   * Create the passkey with its PRF secrets, save it in the root folder, then build the registration response. The
-   * site gets the response only once the passkey is saved, so it never registers a key passbolt does not hold.
-   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
-   *   The prepared request.
-   * @param {boolean} userVerified Whether the user verified in this ceremony.
+   * Save a new passkey in the root folder.
+   * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, origin: string}} preparedRequest The
+   *   prepared request.
+   * @param {object} credential The credential, as PasskeyAuthenticatorService.makeCredential gives it.
    * @param {string} passphrase The user passphrase.
    * @param {string} name The name the user chose, saved as it is: an empty name stays empty.
-   * @returns {Promise<object>} The RegistrationResponseJSON.
+   * @returns {Promise<void>}
    * @throws {PassboltApiFetchError} If the API refused the passkey: nothing was saved, it can be saved again.
-   * @throws {PasskeyNotRegisteredError} If the passkey is or may be saved but the response could not be built: saving
-   *   it again could store a second passkey for the same account.
+   * @throws {PasskeyNotRegisteredError} If the passkey may be saved: saving it again could store a second passkey for
+   *   the same account.
    */
-  async create({ options, rpId, clientDataJson, origin }, userVerified, passphrase, name) {
-    const credential = await PasskeyAuthenticatorService.makeCredential({ rpId, userVerified });
-    const names = CreatePasskeyResourceService.getNames(options, rpId);
+  async create({ options, rpId, origin }, credential, passphrase, name) {
+    const names = options.getNames(rpId);
     const secret = SecretDataV5PasskeyEntity.createFromDefault({
       username: names.username,
       passkey: {
@@ -139,40 +86,17 @@ class CreatePasskeyResourceService {
         },
       },
     };
+
     try {
       await this.resourceCreateService.create(resourceDto, secret.toDto(), passphrase);
     } catch (error) {
-      // Only a refusal of the API tells nothing was saved: a lost answer or a later step may follow a saved passkey.
+      // Only an API error proves nothing was saved.
       if (error instanceof PassboltApiFetchError) {
         throw error;
       }
       console.error(error);
       throw new PasskeyNotRegisteredError();
     }
-    try {
-      return await this.buildRegistrationResponse(options, clientDataJson, credential);
-    } catch (error) {
-      console.error(error);
-      throw new PasskeyNotRegisteredError();
-    }
-  }
-
-  /**
-   * Build the registration response of a saved passkey.
-   * @param {PasskeyCredentialCreationOptionsEntity} options The options of the page.
-   * @param {Uint8Array} clientDataJson The client data of the request.
-   * @param {object} credential The credential, as PasskeyAuthenticatorService.makeCredential gives it.
-   * @returns {Promise<object>} The RegistrationResponseJSON.
-   * @private
-   */
-  async buildRegistrationResponse(options, clientDataJson, credential) {
-    const prfKey = await EvaluatePasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
-    const clientExtensionResults = await WebauthnClientService.getCreateExtensionResults(options, prfKey);
-    return PublicKeyCredentialJsonBuilder.buildRegistrationResponse({
-      credential,
-      clientDataJson,
-      clientExtensionResults,
-    });
   }
 }
 

@@ -15,30 +15,14 @@ import PasskeyRequestController from "../controller/passkey/passkeyRequestContro
 import PasskeyBridgePortService from "../service/passkey/passkeyBridgePortService";
 
 /**
- * Listens the port the passkey bridge opens for a passkey request. The listener is attached synchronously, as the
- * bridge sends its request right after connecting.
+ * Listens to the port the passkey bridge opens for a passkey request.
  * @param {Port} port The runtime port the bridge opened.
  */
 const listen = function (port) {
-  if (!PasskeyBridgePortService.open(port)) {
-    return;
-  }
-
-  /*
-   * Whenever the bridge sends its passkey request, only the first message of the port is answered. The listener stays:
-   * the bridge's later keepalive messages keep the service worker alive while passbolt waits for the user.
-   * @param message {object} The request, written by the page.
-   */
-  let hasRequest = false;
-  const onMessage = async (message) => {
-    if (hasRequest) {
-      return;
-    }
-    hasRequest = true;
+  PasskeyBridgePortService.onRequest(port, async (message) => {
     const controller = new PasskeyRequestController(port);
     await controller._exec(message);
-  };
-  port.onMessage.addListener(onMessage);
+  });
 };
 
 export const PasskeyBridgeEvents = { listen };

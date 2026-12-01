@@ -17,6 +17,7 @@ import {
   PASSKEY_STEP_ASIDE_ANSWER,
   PASSKEY_TAKEN_ANSWER,
 } from "../../../common/passkey/passkeyBridgeProtocol";
+import { defaultPasskeyRequestDto } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
 import { defaultBridgeSender, mockBridgePort, senderInTab } from "../../event/passkeyBridgeEvents.test.data";
 
 describe("PasskeyBridgePortService", () => {
@@ -119,6 +120,47 @@ describe("PasskeyBridgePortService", () => {
       expect(PasskeyBridgePortService.isOpen(port)).toBe(false);
       PasskeyBridgePortService.open(mockBridgePort());
       expect(port.disconnect).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("PasskeyBridgePortService::onRequest", () => {
+    it("should open the port and hand its first message to the handler", async () => {
+      expect.assertions(2);
+      const port = mockBridgePort();
+      const handler = jest.fn();
+      PasskeyBridgePortService.onRequest(port, handler);
+      await port.emitMessage(defaultPasskeyRequestDto());
+      expect(PasskeyBridgePortService.isOpen(port)).toBe(true);
+      expect(handler).toHaveBeenCalledWith(defaultPasskeyRequestDto());
+    });
+
+    it("should not listen to a port from a prerendered document", () => {
+      expect.assertions(2);
+      const port = mockBridgePort(defaultBridgeSender({ documentLifecycle: "prerender" }));
+      PasskeyBridgePortService.onRequest(port, jest.fn());
+      expect(port.onMessage.addListener).not.toHaveBeenCalled();
+      expect(port.disconnect).toHaveBeenCalledTimes(1);
+    });
+
+    it("should ignore any message after the first one", async () => {
+      expect.assertions(1);
+      const port = mockBridgePort();
+      const handler = jest.fn();
+      PasskeyBridgePortService.onRequest(port, handler);
+      await port.emitMessage(defaultPasskeyRequestDto());
+      await port.emitMessage(defaultPasskeyRequestDto({ requestType: "create" }));
+      expect(handler).toHaveBeenCalledTimes(1);
+    });
+
+    it("should ignore a second message sent before the first one is handled", async () => {
+      expect.assertions(1);
+      const port = mockBridgePort();
+      const handler = jest.fn(() => new Promise((resolve) => setImmediate(resolve)));
+      PasskeyBridgePortService.onRequest(port, handler);
+      const firstMessage = port.emitMessage(defaultPasskeyRequestDto());
+      const secondMessage = port.emitMessage(defaultPasskeyRequestDto({ requestType: "create" }));
+      await Promise.all([firstMessage, secondMessage]);
+      expect(handler).toHaveBeenCalledTimes(1);
     });
   });
 

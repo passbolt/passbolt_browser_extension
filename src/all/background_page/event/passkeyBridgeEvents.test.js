@@ -19,7 +19,7 @@ import { defaultPasskeyRequestDto } from "../../common/passkey/passkeyBridgeProt
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import AccountEntity from "../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../model/entity/account/accountEntity.test.data";
-import { defaultBridgeSender, mockBridgePort } from "./passkeyBridgeEvents.test.data";
+import { mockBridgePort } from "./passkeyBridgeEvents.test.data";
 
 describe("PasskeyBridgeEvents", () => {
   beforeEach(() => {
@@ -39,14 +39,6 @@ describe("PasskeyBridgeEvents", () => {
       expect(port.onDisconnect.addListener).toHaveBeenCalledTimes(1);
     });
 
-    it("should not listen to a port from a prerendered document", () => {
-      expect.assertions(2);
-      const port = mockBridgePort(defaultBridgeSender({ documentLifecycle: "prerender" }));
-      PasskeyBridgeEvents.listen(port);
-      expect(port.onMessage.addListener).not.toHaveBeenCalled();
-      expect(port.disconnect).toHaveBeenCalledTimes(1);
-    });
-
     it("should hand the request to the passkey request controller, answer, then close the port", async () => {
       expect.assertions(3);
       const port = mockBridgePort();
@@ -56,27 +48,6 @@ describe("PasskeyBridgeEvents", () => {
       expect(PasskeyRequestController.prototype._exec).toHaveBeenCalledWith(message);
       expect(port.postMessage).toHaveBeenCalledWith(PASSKEY_STEP_ASIDE_ANSWER);
       expect(port.disconnect).toHaveBeenCalledTimes(1);
-    });
-
-    it("should ignore any message after the first one", async () => {
-      expect.assertions(2);
-      const port = mockBridgePort();
-      PasskeyBridgeEvents.listen(port);
-      await port.emitMessage(defaultPasskeyRequestDto());
-      await port.emitMessage(defaultPasskeyRequestDto({ requestType: "create" }));
-      expect(PasskeyRequestController.prototype._exec).toHaveBeenCalledTimes(1);
-      expect(port.postMessage).toHaveBeenCalledTimes(1);
-    });
-
-    it("should ignore a second message sent before the first one is answered", async () => {
-      expect.assertions(2);
-      const port = mockBridgePort();
-      PasskeyBridgeEvents.listen(port);
-      const firstMessage = port.emitMessage(defaultPasskeyRequestDto());
-      const secondMessage = port.emitMessage(defaultPasskeyRequestDto({ requestType: "create" }));
-      await Promise.all([firstMessage, secondMessage]);
-      expect(PasskeyRequestController.prototype._exec).toHaveBeenCalledTimes(1);
-      expect(port.postMessage).toHaveBeenCalledTimes(1);
     });
 
     it("should close the open port of a tab when a newer one connects, and only tell it so", async () => {

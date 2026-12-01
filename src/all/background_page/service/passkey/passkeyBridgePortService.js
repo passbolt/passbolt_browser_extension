@@ -51,6 +51,29 @@ class PasskeyBridgePortService {
   }
 
   /**
+   * Open the port, then hand its first message, the passkey request, to the handler. The listener is attached
+   * synchronously, as the bridge sends its request right after connecting, and stays: the bridge's later keepalive
+   * messages keep the service worker alive while passbolt waits for the user.
+   * @param {Port} port The runtime port the bridge opened.
+   * @param {function(object): Promise<void>} handler Called with the request, written by the page.
+   */
+  static onRequest(port, handler) {
+    if (!PasskeyBridgePortService.open(port)) {
+      return;
+    }
+
+    let hasRequest = false;
+    port.onMessage.addListener(async (message) => {
+      if (hasRequest) {
+        return;
+      }
+
+      hasRequest = true;
+      await handler(message);
+    });
+  }
+
+  /**
    * Send the answer, unless the bridge is gone meanwhile, then close the port. Firefox throws when posting on a port
    * that just disconnected: there is then nobody left to answer.
    * @param {Port} port The runtime port the bridge opened.

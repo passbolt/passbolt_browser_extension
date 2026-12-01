@@ -31,8 +31,6 @@ import {
 } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
 import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
-import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
-import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
 import ResourceLocalStorage from "../../service/local_storage/resourceLocalStorage";
@@ -86,27 +84,29 @@ describe("InformCallToActionController", () => {
 
     it("Should count the passkeys of the conditional request the page holds on a username field", async () => {
       expect.assertions(2);
-      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValueOnce({
-        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-        pendingRequest: { passkeys: new ResourcesCollection([resourcePasskeyDto(), resourcePasskeyDto()]) },
-      });
+      jest.spyOn(PendingPasskeyRequestService, "countHeldPasskeysForField").mockReturnValueOnce(2);
 
       await controller.getSuggestedResourcesCount(requestId, "username");
 
-      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "username", false);
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "username",
+        false,
+      );
       expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length + 2);
     });
 
     it("Should count the passkeys of the conditional request the page holds on a password field asking for a passkey", async () => {
       expect.assertions(2);
-      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValueOnce({
-        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-        pendingRequest: { passkeys: new ResourcesCollection([resourcePasskeyDto(), resourcePasskeyDto()]) },
-      });
+      jest.spyOn(PendingPasskeyRequestService, "countHeldPasskeysForField").mockReturnValueOnce(2);
 
       await controller.getSuggestedResourcesCount(requestId, "password", true);
 
-      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "password", true);
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        true,
+      );
       expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length + 2);
     });
 

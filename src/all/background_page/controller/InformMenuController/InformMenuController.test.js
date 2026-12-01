@@ -86,6 +86,9 @@ describe("InformMenuController", () => {
       jest
         .spyOn(GetOrFindOfflineResourcesService.prototype, "getOrFindSuggested")
         .mockResolvedValue(suggestedResources);
+      jest
+        .spyOn(PendingPasskeyRequestService, "getHeldChoicesForField")
+        .mockReturnValue({ requestId: null, passkeys: [] });
     });
 
     it("Should emit SUCCESS with configuration containing inputType, inputValue, and suggestedResources", async () => {
@@ -181,14 +184,18 @@ describe("InformMenuController", () => {
       expect.assertions(2);
       const passkey = resourcePasskeyDto();
       jest.spyOn(webIntegrationPort, "request").mockResolvedValue({ type: "username", value: "" });
-      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValueOnce({
+      jest.spyOn(PendingPasskeyRequestService, "getHeldChoicesForField").mockReturnValueOnce({
         requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-        pendingRequest: { passkeys: new ResourcesCollection([passkey]) },
+        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
       });
 
       await controller.getInitialConfiguration(requestId);
 
-      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "username", false);
+      expect(PendingPasskeyRequestService.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "username",
+        false,
+      );
       expect(port.emit).toHaveBeenCalledWith(
         requestId,
         "SUCCESS",
@@ -205,14 +212,14 @@ describe("InformMenuController", () => {
       jest
         .spyOn(webIntegrationPort, "request")
         .mockResolvedValue({ type: "password", value: "", isPasskeyField: true });
-      jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValueOnce({
+      jest.spyOn(PendingPasskeyRequestService, "getHeldChoicesForField").mockReturnValueOnce({
         requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-        pendingRequest: { passkeys: new ResourcesCollection([passkey]) },
+        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
       });
 
       await controller.getInitialConfiguration(requestId);
 
-      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "password", true);
+      expect(PendingPasskeyRequestService.getHeldChoicesForField).toHaveBeenCalledWith(worker.tab.id, "password", true);
       expect(port.emit).toHaveBeenCalledWith(
         requestId,
         "SUCCESS",
@@ -226,11 +233,14 @@ describe("InformMenuController", () => {
 
     it("Should ask for the passkeys of a password field as not asking for a passkey when the web integration does not say", async () => {
       expect.assertions(1);
-      jest.spyOn(PendingPasskeyRequestService, "findHeldForField");
 
       await controller.getInitialConfiguration(requestId);
 
-      expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(worker.tab.id, "password", false);
+      expect(PendingPasskeyRequestService.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        false,
+      );
     });
 
     it("Should catch and emit ERROR when WorkerService throws an error", async () => {

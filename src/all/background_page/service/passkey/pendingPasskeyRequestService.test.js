@@ -308,6 +308,46 @@ describe("PendingPasskeyRequestService", () => {
     });
   });
 
+  describe("::getHeldChoicesForField and ::countHeldPasskeysForField", () => {
+    const passkey = resourcePasskeyDto();
+    const conditionalRequest = { requestType: "get", preparedRequest, passkeys: new ResourcesCollection([passkey]) };
+
+    it("should give the held request and its passkeys, as the user picks from them, on a field that offers them", async () => {
+      expect.assertions(2);
+      PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
+      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
+        await Promise.resolve();
+      }
+      expect(PendingPasskeyRequestService.getHeldChoicesForField(42, "password", true)).toStrictEqual({
+        requestId: [...PendingPasskeyRequestService.pendingByRequestId.keys()][0],
+        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+      });
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "username")).toStrictEqual(1);
+    });
+
+    it("should give no request and no passkey on a field that does not offer them", async () => {
+      expect.assertions(2);
+      PendingPasskeyRequestService.hold(openBridgePort(), conditionalRequest);
+      while (PendingPasskeyRequestService.pendingByRequestId.size < 1) {
+        await Promise.resolve();
+      }
+      expect(PendingPasskeyRequestService.getHeldChoicesForField(42, "password")).toStrictEqual({
+        requestId: null,
+        passkeys: [],
+      });
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "otp")).toStrictEqual(0);
+    });
+
+    it("should give no request and no passkey when the tab holds none", () => {
+      expect.assertions(2);
+      expect(PendingPasskeyRequestService.getHeldChoicesForField(42, "username")).toStrictEqual({
+        requestId: null,
+        passkeys: [],
+      });
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField(42, "username")).toStrictEqual(0);
+    });
+  });
+
   describe("::getPasskeyChoices", () => {
     it("should give the passkeys of the request without their secret", () => {
       expect.assertions(1);

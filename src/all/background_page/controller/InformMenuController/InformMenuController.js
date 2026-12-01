@@ -78,7 +78,7 @@ class InformMenuController {
         callToActionInput.type,
       );
 
-      const heldPasskeyRequest = PendingPasskeyRequestService.findHeldForField(
+      const heldPasskeyChoices = PendingPasskeyRequestService.getHeldChoicesForField(
         this.worker.tab.id,
         callToActionInput.type,
         callToActionInput.isPasskeyField === true,
@@ -88,9 +88,8 @@ class InformMenuController {
         inputType: callToActionInput.type,
         inputValue: callToActionInput.value,
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResources.toDto(), this.worker.tab.url),
-        passkeyRequestId: heldPasskeyRequest?.requestId ?? null,
-        // The passkeys are listed as the suggested resources are, with their resource icon.
-        suggestedPasskeys: heldPasskeyRequest ? heldPasskeyRequest.pendingRequest.passkeys.toDto() : [],
+        passkeyRequestId: heldPasskeyChoices.requestId,
+        suggestedPasskeys: heldPasskeyChoices.passkeys,
       };
 
       this.worker.port.emit(requestId, "SUCCESS", configuration);

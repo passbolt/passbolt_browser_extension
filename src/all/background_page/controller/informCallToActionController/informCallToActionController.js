@@ -62,12 +62,11 @@ class InformCallToActionController {
     try {
       const getOrFindResourcesService = await this._getOrFindResourcesService();
       const suggestedResources = await getOrFindResourcesService.getOrFindSuggested(this.worker.tab.url, fieldType);
-      const heldPasskeyRequest = PendingPasskeyRequestService.findHeldForField(
+      const suggestedPasskeysCount = PendingPasskeyRequestService.countHeldPasskeysForField(
         this.worker.tab.id,
         fieldType,
         isPasskeyField,
       );
-      const suggestedPasskeysCount = heldPasskeyRequest?.pendingRequest.passkeys.length ?? 0;
       this.worker.port.emit(requestId, "SUCCESS", suggestedResources.length + suggestedPasskeysCount);
     } catch (error) {
       console.error(error);

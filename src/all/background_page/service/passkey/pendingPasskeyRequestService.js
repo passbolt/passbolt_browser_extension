@@ -116,6 +116,39 @@ class PendingPasskeyRequestService {
   }
 
   /**
+   * Get the passkeys an in-form field offers: those of the conditional request held for the tab, as the user picks
+   * from them.
+   * @param {number} tabId The id of the tab.
+   * @param {string} fieldType The type of the field: "username", "password" or "otp".
+   * @param {boolean} [isPasskeyField=false] Whether the autocomplete of the field asks for a passkey.
+   * @returns {{requestId: (string|null), passkeys: Array<{id: string, name: string, username: string}>}} The id of the
+   *   held request, null when there is none, and its passkeys.
+   */
+  static getHeldChoicesForField(tabId, fieldType, isPasskeyField = false) {
+    const heldRequest = PendingPasskeyRequestService.findHeldForField(tabId, fieldType, isPasskeyField);
+    if (!heldRequest) {
+      return { requestId: null, passkeys: [] };
+    }
+
+    return {
+      requestId: heldRequest.requestId,
+      passkeys: PendingPasskeyRequestService.getPasskeyChoices(heldRequest.pendingRequest),
+    };
+  }
+
+  /**
+   * Count the passkeys an in-form field offers: those of the conditional request held for the tab.
+   * @param {number} tabId The id of the tab.
+   * @param {string} fieldType The type of the field: "username", "password" or "otp".
+   * @param {boolean} [isPasskeyField=false] Whether the autocomplete of the field asks for a passkey.
+   * @returns {number}
+   */
+  static countHeldPasskeysForField(tabId, fieldType, isPasskeyField = false) {
+    const heldRequest = PendingPasskeyRequestService.findHeldForField(tabId, fieldType, isPasskeyField);
+    return heldRequest?.pendingRequest.passkeys.length ?? 0;
+  }
+
+  /**
    * The passkeys a get request offers, as the user picks from them: without their secret.
    * @param {{passkeys: ResourcesCollection}} pendingRequest The get request.
    * @returns {Array<{id: string, name: string, username: string}>}

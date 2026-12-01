@@ -344,4 +344,23 @@ describe("PendingPasskeyRequestService", () => {
       );
     });
   });
+
+  describe("::assertPending", () => {
+    it("should accept a request waiting for the user", async () => {
+      expect.assertions(1);
+      PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
+      const requestId = await waitForQuickAccess();
+      expect(() => PendingPasskeyRequestService.assertPending(requestId)).not.toThrow();
+    });
+
+    it("should refuse a request whose bridge port another port of its document replaced", async () => {
+      expect.assertions(1);
+      PendingPasskeyRequestService.waitForUser(openBridgePort(), pendingRequest);
+      const requestId = await waitForQuickAccess();
+      openBridgePort();
+      expect(() => PendingPasskeyRequestService.assertPending(requestId)).toThrow(
+        "The passkey request is no longer pending.",
+      );
+    });
+  });
 });

@@ -115,8 +115,7 @@ class AbstractLocalStorage {
   /**
    * Get the data from the local storage after verifying its signature with the user public key.
    * @return {Promise<object|Array|undefined>}
-   * @throws {EntityValidationError} If the stored metadata is invalid.
-   * @throws {Error} If the signature is missing or does not verify the stored data.
+   * Return unverified data If the metadata is not valid or the signature is missing or the signature is invalid.
    */
   async getAndVerifyData() {
     // No lock on read: do not read while a write of this storage is in flight, or data and metadata can mismatch.
@@ -124,12 +123,18 @@ class AbstractLocalStorage {
     if (!data) {
       return;
     }
-    const metadata = new LocalStorageMetadataEntity(await this.getMetadata());
-    const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(data));
-    const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
-    const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([this.account.userPublicArmoredKey]);
-    await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, verificationKeys);
-    return data;
+    // Return unverified data if metadata is not valid or the signature is missing or signature is invalid (should be removed to secure data reading)
+    try {
+      const metadata = new LocalStorageMetadataEntity(await this.getMetadata());
+      const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(data));
+      const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
+      const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([this.account.userPublicArmoredKey]);
+      await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, verificationKeys);
+      return data;
+    } catch (error) {
+      console.warn(error);
+      return data;
+    }
   }
 
   /**

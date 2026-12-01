@@ -11,8 +11,7 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
-import BrowserTabService from "../../service/ui/browserTab.service";
+import GetTabPendingPasskeyRequestsService from "../../service/passkey/getTabPendingPasskeyRequestsService";
 
 /**
  * Give QuickAccess the conditional passkey requests the pages of a tab hold, so it can offer their passkeys.
@@ -25,6 +24,7 @@ class GetTabPendingPasskeyRequestsController {
   constructor(worker, requestId) {
     this.worker = worker;
     this.requestId = requestId;
+    this.getTabPendingPasskeyRequestsService = new GetTabPendingPasskeyRequestsService();
   }
 
   /**
@@ -43,20 +43,13 @@ class GetTabPendingPasskeyRequestsController {
   }
 
   /**
-   * Get the conditional requests the top document of the tab holds: the site each is for and the passkeys it offers.
+   * Get the conditional requests the top document of the tab holds.
    * @param {number|string} [tabId] The id of the tab QuickAccess was opened for, the active tab when not given.
    * @returns {Promise<Array<{id: string, rp_id: string, passkey_ids: Array<string>}>>}
+   * @throws {Error} If the tab id is not a number.
    */
   async exec(tabId) {
-    const tab = tabId ? await BrowserTabService.getById(tabId) : await BrowserTabService.getCurrent();
-    if (!tab) {
-      return [];
-    }
-    return PendingPasskeyRequestService.findHeldInTab(tab.id).map(({ requestId, pendingRequest }) => ({
-      id: requestId,
-      rp_id: pendingRequest.preparedRequest.rpId,
-      passkey_ids: pendingRequest.passkeys.items.map((resource) => resource.id),
-    }));
+    return this.getTabPendingPasskeyRequestsService.get(tabId);
   }
 }
 

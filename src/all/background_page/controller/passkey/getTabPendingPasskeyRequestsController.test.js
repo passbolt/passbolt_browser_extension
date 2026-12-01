@@ -11,51 +11,45 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
-import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
-import ResourcesCollection from "../../model/entity/resource/resourcesCollection";
-import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
-import BrowserTabService from "../../service/ui/browserTab.service";
+import GetTabPendingPasskeyRequestsService from "../../service/passkey/getTabPendingPasskeyRequestsService";
 import GetTabPendingPasskeyRequestsController from "./getTabPendingPasskeyRequestsController";
 
 describe("GetTabPendingPasskeyRequestsController", () => {
-  const passkey = resourcePasskeyDto();
-  const heldRequest = {
-    requestId: "d57c10f5-639d-5160-9c81-8a0c6c4ec856",
-    pendingRequest: {
-      requestType: "get",
-      preparedRequest: { rpId: "example.com" },
-      passkeys: new ResourcesCollection([passkey]),
-    },
-  };
+  const heldRequests = [{ id: "d57c10f5-639d-5160-9c81-8a0c6c4ec856", rp_id: "example.com", passkey_ids: [] }];
+  let worker;
 
   beforeEach(() => {
     jest.restoreAllMocks();
-    jest.spyOn(PendingPasskeyRequestService, "findHeldInTab").mockReturnValue([heldRequest]);
+    jest.spyOn(console, "error").mockImplementation(() => {});
+    worker = { port: { emit: jest.fn() } };
+    jest.spyOn(GetTabPendingPasskeyRequestsService.prototype, "get").mockResolvedValue(heldRequests);
   });
 
   describe("::exec", () => {
-    it("should give the requests the tab QuickAccess was opened for holds, with the passkeys each offers", async () => {
-      expect.assertions(3);
-      jest.spyOn(BrowserTabService, "getById").mockResolvedValue({ id: 7 });
-      const result = await new GetTabPendingPasskeyRequestsController({}, "request-id").exec("7");
-      expect(BrowserTabService.getById).toHaveBeenCalledWith("7");
-      expect(PendingPasskeyRequestService.findHeldInTab).toHaveBeenCalledWith(7);
-      expect(result).toStrictEqual([
-        { id: "d57c10f5-639d-5160-9c81-8a0c6c4ec856", rp_id: "example.com", passkey_ids: [passkey.id] },
-      ]);
+    it.each([
+      ["the tab QuickAccess was opened for", "7"],
+      ["the active tab", undefined],
+    ])("should give the requests %s holds, through the service", async (_, tabId) => {
+      expect.assertions(2);
+      const result = await new GetTabPendingPasskeyRequestsController(worker, "request-id").exec(tabId);
+      expect(GetTabPendingPasskeyRequestsService.prototype.get).toHaveBeenCalledWith(tabId);
+      expect(result).toBe(heldRequests);
+    });
+  });
+
+  describe("::_exec", () => {
+    it("should give QuickAccess the requests", async () => {
+      expect.assertions(1);
+      await new GetTabPendingPasskeyRequestsController(worker, "request-id")._exec("7");
+      expect(worker.port.emit).toHaveBeenCalledWith("request-id", "SUCCESS", heldRequests);
     });
 
-    it("should read the active tab when QuickAccess was not opened for a tab", async () => {
+    it("should tell QuickAccess when the tab cannot be read", async () => {
       expect.assertions(1);
-      jest.spyOn(BrowserTabService, "getCurrent").mockResolvedValue({ id: 9 });
-      await new GetTabPendingPasskeyRequestsController({}, "request-id").exec();
-      expect(PendingPasskeyRequestService.findHeldInTab).toHaveBeenCalledWith(9);
-    });
-
-    it("should give no request when there is no active tab", async () => {
-      expect.assertions(1);
-      jest.spyOn(BrowserTabService, "getCurrent").mockResolvedValue(undefined);
-      await expect(new GetTabPendingPasskeyRequestsController({}, "request-id").exec()).resolves.toStrictEqual([]);
+      const error = new Error("The given parameter is not a valid number");
+      GetTabPendingPasskeyRequestsService.prototype.get.mockRejectedValue(error);
+      await new GetTabPendingPasskeyRequestsController(worker, "request-id")._exec("not-a-tab");
+      expect(worker.port.emit).toHaveBeenCalledWith("request-id", "ERROR", error);
     });
   });
 });

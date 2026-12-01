@@ -34,6 +34,7 @@ import CreatePasskeyResourceService from "./createPasskeyResourceService";
 import GetOrFindPasskeysService from "./getOrFindPasskeysService";
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import WebauthnClientService from "./webauthnClientService";
+import PublicKeyCredentialJsonBuilder from "../../utils/webauthn/publicKeyCredentialJsonBuilder";
 
 describe("CreatePasskeyResourceService", () => {
   const account = new AccountEntity(defaultAccountDto());
@@ -217,7 +218,7 @@ describe("CreatePasskeyResourceService", () => {
     it("should tell the passkey may be saved when its registration cannot be built", async () => {
       expect.assertions(2);
       jest.spyOn(console, "error").mockImplementation(() => {});
-      jest.spyOn(WebauthnClientService, "buildRegistrationResponse").mockImplementation(() => {
+      jest.spyOn(PublicKeyCredentialJsonBuilder, "buildRegistrationResponse").mockImplementation(() => {
         throw new Error("Could not encode the attestation.");
       });
       await expect(createService().create(preparedCreateRequest(), true, "passphrase", "Example")).rejects.toThrow(

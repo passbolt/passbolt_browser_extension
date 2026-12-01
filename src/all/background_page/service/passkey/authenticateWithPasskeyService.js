@@ -20,6 +20,7 @@ import PendingPasskeyRequestService from "./pendingPasskeyRequestService";
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
 import ImportPasskeyKeysService from "../crypto/importPasskeyKeysService";
 import WebauthnClientService from "./webauthnClientService";
+import PublicKeyCredentialJsonBuilder from "../../utils/webauthn/publicKeyCredentialJsonBuilder";
 
 /**
  * Signs the site in with the passkey the user picked in QuickAccess or the in-form menu, and answers the site.
@@ -90,7 +91,7 @@ class AuthenticateWithPasskeyService {
     });
     const clientExtensionResults = await WebauthnClientService.getGetExtensionResults(options, credentialId, prfKey);
 
-    return WebauthnClientService.buildAuthenticationResponse({
+    return PublicKeyCredentialJsonBuilder.buildAuthenticationResponse({
       credentialId,
       userHandle,
       clientDataJson,

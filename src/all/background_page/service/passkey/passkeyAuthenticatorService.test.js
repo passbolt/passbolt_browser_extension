@@ -27,6 +27,7 @@ import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/ent
 import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
 import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import WebauthnClientService from "./webauthnClientService";
+import PublicKeyCredentialJsonBuilder from "../../utils/webauthn/publicKeyCredentialJsonBuilder";
 import { PASSBOLT_AAGUID } from "../../utils/webauthn/authenticatorDataBuilder";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import Uint8ArrayConvert from "../../utils/format/uint8ArrayConvert";
@@ -127,7 +128,7 @@ describe("PasskeyAuthenticatorService", () => {
       const credential = await PasskeyAuthenticatorService.makeCredential({ rpId, userVerified });
       const prfKey = await EvaluatePasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
       const clientExtensionResults = await WebauthnClientService.getCreateExtensionResults(options, prfKey);
-      const response = WebauthnClientService.buildRegistrationResponse({
+      const response = PublicKeyCredentialJsonBuilder.buildRegistrationResponse({
         credential,
         clientDataJson,
         clientExtensionResults,
@@ -197,7 +198,7 @@ describe("PasskeyAuthenticatorService", () => {
         privateKey,
       });
       const clientExtensionResults = await WebauthnClientService.getGetExtensionResults(options, credentialId, prfKey);
-      const response = WebauthnClientService.buildAuthenticationResponse({
+      const response = PublicKeyCredentialJsonBuilder.buildAuthenticationResponse({
         credentialId,
         userHandle,
         clientDataJson,

@@ -27,6 +27,7 @@ import GetOrFindPasskeysService from "./getOrFindPasskeysService";
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import WebauthnClientService from "./webauthnClientService";
+import PublicKeyCredentialJsonBuilder from "../../utils/webauthn/publicKeyCredentialJsonBuilder";
 
 /**
  * The longest site name, user name and display name passbolt stores, in code points. WebAuthn lets the authenticator
@@ -167,7 +168,11 @@ class CreatePasskeyResourceService {
   async buildRegistrationResponse(options, clientDataJson, credential) {
     const prfKey = await EvaluatePasskeyPrfService.importSecret(credential.hmacCredentials.credWithUv);
     const clientExtensionResults = await WebauthnClientService.getCreateExtensionResults(options, prfKey);
-    return WebauthnClientService.buildRegistrationResponse({ credential, clientDataJson, clientExtensionResults });
+    return PublicKeyCredentialJsonBuilder.buildRegistrationResponse({
+      credential,
+      clientDataJson,
+      clientExtensionResults,
+    });
   }
 }
 

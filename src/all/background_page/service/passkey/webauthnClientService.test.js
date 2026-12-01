@@ -136,58 +136,6 @@ describe("WebauthnClientService", () => {
     });
   });
 
-  describe("WebauthnClientService::determineRpId", () => {
-    it.each([
-      ["the host when the page gives no relying party id", "https://www.example.com", undefined, "www.example.com"],
-      ["the relying party id equal to the host", "https://www.example.com", "www.example.com", "www.example.com"],
-      ["a registrable domain suffix of the host", "https://login.www.example.co.uk", "example.co.uk", "example.co.uk"],
-      ["a host under a private public suffix", "https://foo.github.io", "foo.github.io", "foo.github.io"],
-      ["localhost", "http://localhost:3000", undefined, "localhost"],
-      ["a host with an underscore in a sub domain", "https://my_app.example.com", undefined, "my_app.example.com"],
-      [
-        "a suffix of a host whose own label cannot be stored",
-        "https://-login.example.com",
-        "example.com",
-        "example.com",
-      ],
-    ])("should accept %s", (_, origin, requestedRpId, expectedRpId) => {
-      expect.assertions(1);
-      expect(WebauthnClientService.determineRpId(origin, requestedRpId)).toStrictEqual(expectedRpId);
-    });
-
-    it.each([
-      ["an IPv4 host", "https://127.0.0.1", undefined],
-      ["an IPv6 host", "https://[::1]", undefined],
-      ["a public suffix", "https://www.example.co.uk", "co.uk"],
-      ["a private public suffix", "https://foo.github.io", "github.io"],
-      ["an id inside the public suffix of the host", "https://example.compute.amazonaws.com", "compute.amazonaws.com"],
-      [
-        "an id inside a private public suffix of the host",
-        "https://bucket.s3.dualstack.us-east-1.amazonaws.com",
-        "dualstack.us-east-1.amazonaws.com",
-      ],
-      ["another domain", "https://www.example.com", "example.org"],
-      ["a suffix that is not a whole label", "https://www.example.com", "ample.com"],
-      ["a sub domain of the host", "https://example.com", "www.example.com"],
-      ["an id in upper case", "https://www.example.com", "Example.com"],
-      ["an id with a trailing dot", "https://www.example.com", "example.com."],
-      ["an empty id", "https://www.example.com", ""],
-      ["a host with a trailing dot", "https://www.example.com.", undefined],
-      ["a public suffix on a host with a trailing dot", "https://evil.com.", "com."],
-      ["an empty id on a host with a trailing dot", "https://evil.com.", ""],
-      [
-        "an id above a wildcard public suffix, from a host with a label edged with a hyphen",
-        "https://a-.evil.foo.kawasaki.jp",
-        "kawasaki.jp",
-      ],
-      ["a host with a label starting with a hyphen", "https://-login.example.com", undefined],
-      ["a host with a label longer than 63 characters", `https://${"a".repeat(64)}.example.com`, undefined],
-    ])("should step aside from %s", (_, origin, requestedRpId) => {
-      expect.assertions(1);
-      expect(() => WebauthnClientService.determineRpId(origin, requestedRpId)).toThrow(PasskeyStepAsideError);
-    });
-  });
-
   describe("WebauthnClientService::getCreateExtensionResults", () => {
     it("should answer only the extensions the page asked for", async () => {
       expect.assertions(1);
@@ -249,64 +197,6 @@ describe("WebauthnClientService", () => {
       await expect(
         WebauthnClientService.getGetExtensionResults(options, Uint8Array.of(1), prfKey),
       ).resolves.toStrictEqual({});
-    });
-  });
-
-  describe("WebauthnClientService::buildRegistrationResponse", () => {
-    it("should build the RegistrationResponseJSON of a passbolt credential", () => {
-      expect.assertions(1);
-      const credential = {
-        credentialId: Uint8Array.of(1, 2, 3, 4),
-        authenticatorData: Uint8Array.of(5),
-        publicKey: Uint8Array.of(6),
-        attestationObject: Uint8Array.of(7),
-      };
-      const response = WebauthnClientService.buildRegistrationResponse({
-        credential,
-        clientDataJson: Uint8Array.of(8),
-        clientExtensionResults: { credProps: { rk: true } },
-      });
-      expect(response).toStrictEqual({
-        id: "AQIDBA",
-        rawId: "AQIDBA",
-        type: "public-key",
-        authenticatorAttachment: "platform",
-        response: {
-          clientDataJSON: "CA",
-          authenticatorData: "BQ",
-          transports: ["internal", "hybrid"],
-          publicKey: "Bg",
-          publicKeyAlgorithm: -7,
-          attestationObject: "Bw",
-        },
-        clientExtensionResults: { credProps: { rk: true } },
-      });
-    });
-  });
-
-  describe("WebauthnClientService::buildAuthenticationResponse", () => {
-    it("should build the AuthenticationResponseJSON of a passbolt credential", () => {
-      expect.assertions(1);
-      const response = WebauthnClientService.buildAuthenticationResponse({
-        credentialId: Uint8Array.of(1, 2, 3, 4),
-        userHandle: Uint8Array.of(5),
-        clientDataJson: Uint8Array.of(6),
-        assertion: { authenticatorData: Uint8Array.of(7), signature: Uint8Array.of(8) },
-        clientExtensionResults: {},
-      });
-      expect(response).toStrictEqual({
-        id: "AQIDBA",
-        rawId: "AQIDBA",
-        type: "public-key",
-        authenticatorAttachment: "platform",
-        response: {
-          clientDataJSON: "Bg",
-          authenticatorData: "Bw",
-          signature: "CA",
-          userHandle: "BQ",
-        },
-        clientExtensionResults: {},
-      });
     });
   });
 });

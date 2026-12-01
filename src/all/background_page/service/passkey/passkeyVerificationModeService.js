@@ -17,9 +17,8 @@ import {
   PASSKEY_PROMPT_PURPOSE_VERIFY,
   PASSKEY_PROMPT_PURPOSE_VERIFY_ORGANISATION,
 } from "passbolt-styleguide/src/shared/constants/passkey.const";
-import InformMenuPagemod from "../../pagemod/informMenuPagemod";
 import GetOrFindSiteSettingsService from "../siteSettings/getOrFindSiteSettingsService";
-import RequestInQuickAccessService from "../ui/requestInQuickAccessService";
+import RequestPasskeyVerificationPreferenceService from "../ui/requestPasskeyVerificationPreferenceService";
 import GetOrFindPasskeyVerificationPreferenceService from "./getOrFindPasskeyVerificationPreferenceService";
 import UpdatePasskeyVerificationPreferenceService from "./updatePasskeyVerificationPreferenceService";
 
@@ -65,8 +64,7 @@ class PasskeyVerificationModeService {
   }
 
   /**
-   * Ask the user for their preference and save it: QuickAccess shows the choice screen itself, the in-form menu opens
-   * QuickAccess for it.
+   * Ask the user for their preference and save it.
    * @param {Worker} worker The worker of the user's choice.
    * @returns {Promise<PasskeyVerificationPreferenceEntity>}
    * @private

@@ -21,21 +21,18 @@ import PasskeyVerificationPreferenceEntity from "passbolt-styleguide/src/shared/
 import UserAbortsOperationError from "../../error/userAbortsOperationError";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
-import InformMenuPagemod from "../../pagemod/informMenuPagemod";
 import GetOrFindSiteSettingsService from "../siteSettings/getOrFindSiteSettingsService";
-import RequestInQuickAccessService from "../ui/requestInQuickAccessService";
+import RequestPasskeyVerificationPreferenceService from "../ui/requestPasskeyVerificationPreferenceService";
 import GetOrFindPasskeyVerificationPreferenceService from "./getOrFindPasskeyVerificationPreferenceService";
 import UpdatePasskeyVerificationPreferenceService from "./updatePasskeyVerificationPreferenceService";
 import PasskeyVerificationModeService from "./passkeyVerificationModeService";
 
 describe("PasskeyVerificationModeService", () => {
-  let worker;
-  const informMenuWorker = { name: InformMenuPagemod.appName, port: { request: jest.fn() } };
+  const worker = { port: { request: jest.fn() } };
   const service = new PasskeyVerificationModeService(new AccountEntity(defaultAccountDto()), defaultApiClientOptions());
 
   beforeEach(() => {
     jest.restoreAllMocks();
-    worker = { port: { request: jest.fn() } };
     jest
       .spyOn(GetOrFindSiteSettingsService.prototype, "getOrFind")
       .mockResolvedValue(new SiteSettingsEntity(passkeyUserChoiceSiteSettings()));
@@ -43,7 +40,7 @@ describe("PasskeyVerificationModeService", () => {
     jest
       .spyOn(UpdatePasskeyVerificationPreferenceService.prototype, "update")
       .mockImplementation(async (preference) => preference);
-    jest.spyOn(RequestInQuickAccessService, "request");
+    jest.spyOn(RequestPasskeyVerificationPreferenceService, "request");
   });
 
   describe("::getPromptPurpose", () => {
@@ -74,9 +71,9 @@ describe("PasskeyVerificationModeService", () => {
       expect(worker.port.request).not.toHaveBeenCalled();
     });
 
-    it("asks QuickAccess for the preference the first time and saves it", async () => {
+    it("asks the user for the preference the first time and saves it", async () => {
       expect.assertions(3);
-      worker.port.request.mockResolvedValue("non_strict");
+      RequestPasskeyVerificationPreferenceService.request.mockResolvedValue("non_strict");
 
       await expect(service.getPromptPurpose(worker)).resolves.toEqual("unlock");
       expect(worker.port.request).toHaveBeenCalledWith("passbolt.passkey.request-verification-preference");
@@ -96,7 +93,7 @@ describe("PasskeyVerificationModeService", () => {
     it("saves nothing when the user closes the choice screen", async () => {
       expect.assertions(2);
       const error = new UserAbortsOperationError("The dialog has been closed.");
-      worker.port.request.mockRejectedValue(error);
+      RequestPasskeyVerificationPreferenceService.request.mockRejectedValue(error);
 
       await expect(service.getPromptPurpose(worker)).rejects.toBe(error);
       expect(UpdatePasskeyVerificationPreferenceService.prototype.update).not.toHaveBeenCalled();

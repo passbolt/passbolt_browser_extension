@@ -36,7 +36,7 @@ const listen = function (worker, apiClientOptions, account) {
   });
 
   /*
-   * Get the conditional passkey requests the pages of the tab QuickAccess was opened for hold.
+   * Get the conditional passkey requests held for the tab QuickAccess was opened for.
    *
    * @listens passbolt.passkey.get-tab-pending-requests
    * @param requestId {uuid} The request identifier
@@ -48,7 +48,7 @@ const listen = function (worker, apiClientOptions, account) {
   });
 
   /*
-   * Save a passkey for the pending create request, the user chose to.
+   * Save a passkey for the pending create request.
    *
    * @listens passbolt.passkey.create
    * @param requestId {uuid} The request identifier

@@ -14,6 +14,9 @@
 import PasskeyVerificationPreferenceEntity from "passbolt-styleguide/src/shared/models/entity/passkey/passkeyVerificationPreferenceEntity";
 import PasskeyVerificationPreferenceApiService from "../api/accountSettings/passkeyVerificationPreferenceApiService";
 
+/**
+ * Finds the user's passkey verification preference with the API.
+ */
 class FindPasskeyVerificationPreferenceService {
   /**
    * @constructor

@@ -69,7 +69,7 @@ export default class DecryptSecretsService {
     for (let i = 0; i < secretRevisionsCollection.length; i++) {
       const secretRevisionEntity = secretRevisionsCollection.items[i];
       const resourceType = resourceTypesCollection.getFirstById(secretRevisionEntity.resourceTypeId);
-      // The secret of a passkey never leaves the background: its revisions stay encrypted.
+      // A secret that cannot be disclosed keeps its revisions encrypted.
       if (resourceType?.canDiscloseSecret() === false) {
         continue;
       }

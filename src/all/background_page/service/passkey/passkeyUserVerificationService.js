@@ -37,14 +37,13 @@ class PasskeyUserVerificationService {
    * without verifying the user, and a site discouraging verification is never told the user verified.
    * @param {Worker} worker The worker of the user's choice: QuickAccess or the in-form menu.
    * @param {string} userVerification "required", "preferred" or "discouraged".
-   * @param {string} rpId The relying party id the prompts name.
    * @param {string} ceremony "create" or "get".
    * @returns {Promise<{passphrase: string, userVerified: boolean}>}
    * @throws {UserAbortsOperationError} If the user closes the choice screen or the passphrase prompt.
    */
-  async getPassphrase(worker, userVerification, rpId, ceremony) {
+  async getPassphrase(worker, userVerification, ceremony) {
     if (userVerification === "required") {
-      return { passphrase: await this.getVerifiedPassphrase(worker, rpId, ceremony), userVerified: true };
+      return { passphrase: await this.getVerifiedPassphrase(worker, ceremony), userVerified: true };
     }
 
     const storedPassphrase = await PassphraseStorageService.get();
@@ -59,20 +58,19 @@ class PasskeyUserVerificationService {
    * Get the passphrase of a request requiring user verification: the remembered one when the user's preference lets
    * the unlocked session count, otherwise the passkey prompt.
    * @param {Worker} worker The worker of the user's choice.
-   * @param {string} rpId The relying party id.
    * @param {string} ceremony "create" or "get".
    * @returns {Promise<string>}
    * @private
    */
-  async getVerifiedPassphrase(worker, rpId, ceremony) {
-    const purpose = await this.passkeyVerificationModeService.getPromptPurpose(worker, rpId);
+  async getVerifiedPassphrase(worker, ceremony) {
+    const purpose = await this.passkeyVerificationModeService.getPromptPurpose(worker);
     if (purpose === PASSKEY_PROMPT_PURPOSE_UNLOCK) {
       const storedPassphrase = await PassphraseStorageService.get();
       if (storedPassphrase) {
         return storedPassphrase;
       }
     }
-    return this.promptPassphrase(worker, { passkeyPrompt: { rpId, purpose, ceremony } });
+    return this.promptPassphrase(worker, { passkeyPrompt: { purpose, ceremony } });
   }
 
   /**

@@ -38,13 +38,9 @@ async function main() {
   const urlSearchParams = new URLSearchParams(window.location.search);
   const bootstrapFeature = urlSearchParams.get("feature");
   const bootstrapRequestId = urlSearchParams.get("requestId");
-  const passkeyRpId = urlSearchParams.get("passkeyRpId");
-  const bootstrapPasskeyPrompt = passkeyRpId
-    ? {
-        rpId: passkeyRpId,
-        purpose: urlSearchParams.get("passkeyPurpose"),
-        ceremony: urlSearchParams.get("passkeyCeremony"),
-      }
+  const passkeyPurpose = urlSearchParams.get("passkeyPurpose");
+  const bootstrapPasskeyPrompt = passkeyPurpose
+    ? { purpose: passkeyPurpose, ceremony: urlSearchParams.get("passkeyCeremony") }
     : null;
   const openerTabId = urlSearchParams.get("tabId");
   const passwordDraftId = urlSearchParams.get("passwordDraftId");

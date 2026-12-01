@@ -121,7 +121,7 @@ describe("CreatePasskeyController", () => {
       mockPendingRequest("required");
       await createController().exec(pendingRequestId, name);
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-        passkeyPrompt: { rpId: "example.com", purpose: "verify-organisation", ceremony: "create" },
+        passkeyPrompt: { purpose: "verify-organisation", ceremony: "create" },
       });
     });
 

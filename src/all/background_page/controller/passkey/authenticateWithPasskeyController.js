@@ -94,7 +94,6 @@ class AuthenticateWithPasskeyController {
     const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
       this.worker,
       options.userVerification,
-      rpId,
       PASSKEY_CEREMONY_GET,
     );
     // The page may have ended the request while the user entered the passphrase: nothing is signed for it.

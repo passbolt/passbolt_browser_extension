@@ -57,7 +57,7 @@ describe("PasskeyVerificationModeService", () => {
         new PasskeyVerificationPreferenceEntity({ value: "non_strict" }),
       );
 
-      await expect(service.getPromptPurpose(worker, "example.com")).resolves.toEqual("verify-organisation");
+      await expect(service.getPromptPurpose(worker)).resolves.toEqual("verify-organisation");
       expect(GetOrFindPasskeyVerificationPreferenceService.prototype.getOrFind).not.toHaveBeenCalled();
     });
 
@@ -70,7 +70,7 @@ describe("PasskeyVerificationModeService", () => {
         new PasskeyVerificationPreferenceEntity({ value }),
       );
 
-      await expect(service.getPromptPurpose(worker, "example.com")).resolves.toEqual(purpose);
+      await expect(service.getPromptPurpose(worker)).resolves.toEqual(purpose);
       expect(worker.port.request).not.toHaveBeenCalled();
     });
 
@@ -78,10 +78,8 @@ describe("PasskeyVerificationModeService", () => {
       expect.assertions(3);
       worker.port.request.mockResolvedValue("non_strict");
 
-      await expect(service.getPromptPurpose(worker, "example.com")).resolves.toEqual("unlock");
-      expect(worker.port.request).toHaveBeenCalledWith("passbolt.passkey.request-verification-preference", {
-        rpId: "example.com",
-      });
+      await expect(service.getPromptPurpose(worker)).resolves.toEqual("unlock");
+      expect(worker.port.request).toHaveBeenCalledWith("passbolt.passkey.request-verification-preference");
       expect(UpdatePasskeyVerificationPreferenceService.prototype.update).toHaveBeenCalledWith(
         new PasskeyVerificationPreferenceEntity({ value: "non_strict" }),
       );
@@ -91,10 +89,8 @@ describe("PasskeyVerificationModeService", () => {
       expect.assertions(2);
       RequestInQuickAccessService.request.mockResolvedValue("strict");
 
-      await expect(service.getPromptPurpose(informMenuWorker, "example.com")).resolves.toEqual("verify");
-      expect(RequestInQuickAccessService.request).toHaveBeenCalledWith("passkey-verification-preference", [
-        { name: "passkeyRpId", value: "example.com" },
-      ]);
+      await expect(service.getPromptPurpose(informMenuWorker)).resolves.toEqual("verify");
+      expect(RequestInQuickAccessService.request).toHaveBeenCalledWith("passkey-verification-preference");
     });
 
     it("saves nothing when the user closes the choice screen", async () => {
@@ -102,7 +98,7 @@ describe("PasskeyVerificationModeService", () => {
       const error = new UserAbortsOperationError("The dialog has been closed.");
       worker.port.request.mockRejectedValue(error);
 
-      await expect(service.getPromptPurpose(worker, "example.com")).rejects.toBe(error);
+      await expect(service.getPromptPurpose(worker)).rejects.toBe(error);
       expect(UpdatePasskeyVerificationPreferenceService.prototype.update).not.toHaveBeenCalled();
     });
   });

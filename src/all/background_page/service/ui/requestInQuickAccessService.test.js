@@ -39,18 +39,18 @@ describe("RequestInQuickAccessService", () => {
   describe("::request", () => {
     it("opens a detached QuickAccess on the feature and resolves with its answer", async () => {
       expect.assertions(3);
-      const promise = RequestInQuickAccessService.request("passkey-verification-preference", [
-        { name: "passkeyRpId", value: "example.com" },
+      const promise = RequestInQuickAccessService.request("request-passphrase", [
+        { name: "passkeyPurpose", value: "verify" },
       ]);
       await waitForOpen();
       const [queryParameters] = QuickAccessService.openInDetachedMode.mock.calls[0];
-      port.emitListener[queryParameters[1].value]("SUCCESS", "non_strict");
+      port.emitListener[queryParameters[1].value]("SUCCESS", { passphrase: "passphrase", rememberMe: false });
 
-      await expect(promise).resolves.toEqual("non_strict");
+      await expect(promise).resolves.toEqual({ passphrase: "passphrase", rememberMe: false });
       expect(queryParameters).toStrictEqual([
-        { name: "feature", value: "passkey-verification-preference" },
+        { name: "feature", value: "request-passphrase" },
         { name: "requestId", value: expect.any(String) },
-        { name: "passkeyRpId", value: "example.com" },
+        { name: "passkeyPurpose", value: "verify" },
       ]);
       expect(WorkerService.get).toHaveBeenCalledWith("QuickAccess", 3);
     });

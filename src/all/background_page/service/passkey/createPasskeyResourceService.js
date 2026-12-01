@@ -59,6 +59,14 @@ class CreatePasskeyResourceService {
   }
 
   /**
+   * Whether a passkey passbolt creates supports PRF: every one gets PRF secrets.
+   * @returns {boolean}
+   */
+  static hasPrfSupport() {
+    return true;
+  }
+
+  /**
    * Assert none of the credentials the site excludes is a passkey the user can see for this site. Compares the
    * metadata credential ids, so no secret is decrypted.
    * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string}} preparedRequest The prepared request.
@@ -127,7 +135,7 @@ class CreatePasskeyResourceService {
           rp_id: secret.rpId,
           credential_id: secret.credentialId,
           user_handle: Base64UrlConvert.toBase64Url(options.userId),
-          prf_support: true,
+          prf_support: CreatePasskeyResourceService.hasPrfSupport(),
         },
       },
     };

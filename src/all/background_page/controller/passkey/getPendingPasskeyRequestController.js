@@ -44,11 +44,11 @@ class GetPendingPasskeyRequestController {
   }
 
   /**
-   * Get the site of the request, after the rp id passbolt verified. A create request comes with the account and the
-   * names the passkey will be saved with, written by the site: QuickAccess shows them as plain text. A get request comes
-   * with the passkeys the user can pick, without their secret.
+   * Get the site of the request, after the rp id passbolt verified. A create request comes with the name and user name
+   * the passkey will be saved with, written by the site: QuickAccess shows them as plain text, with the PRF support of
+   * the passkey. A get request comes with the passkeys the user can pick, without their secret.
    * @param {string} pendingRequestId The request id QuickAccess was opened with.
-   * @returns {Promise<{rp_id: string, name: string, user_name: string, user_display_name: string}|{rp_id: string,
+   * @returns {Promise<{rp_id: string, name: string, user_name: string, prf_support: boolean}|{rp_id: string,
    *   passkeys: Array<{id: string, name: string, username: string}>}>}
    */
   async exec(pendingRequestId) {
@@ -64,7 +64,7 @@ class GetPendingPasskeyRequestController {
       rp_id: rpId,
       name: names.name,
       user_name: names.username,
-      user_display_name: names.displayName,
+      prf_support: CreatePasskeyResourceService.hasPrfSupport(),
     };
   }
 }

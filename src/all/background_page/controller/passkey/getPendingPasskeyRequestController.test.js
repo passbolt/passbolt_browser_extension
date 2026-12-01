@@ -28,7 +28,7 @@ describe("GetPendingPasskeyRequestController", () => {
   });
 
   describe("::exec", () => {
-    it("should give the verified rp id and the names the site wrote", async () => {
+    it("should give the verified rp id, the names the site wrote and the PRF support", async () => {
       expect.assertions(2);
       const options = new PasskeyCredentialCreationOptionsEntity(defaultPasskeyCredentialCreationOptionsDto());
       jest
@@ -40,7 +40,7 @@ describe("GetPendingPasskeyRequestController", () => {
         rp_id: "example.com",
         name: "Example",
         user_name: "ada@example.com",
-        user_display_name: "Ada Lovelace",
+        prf_support: true,
       });
     });
 

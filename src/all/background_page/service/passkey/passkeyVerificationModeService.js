@@ -50,19 +50,17 @@ class PasskeyVerificationModeService {
    * every time: "verify-organisation" when the organisation policy enforces it, "verify" when the user chose it. The
    * user's non strict choice gives "unlock", a prompt only when the passphrase is not remembered.
    * @param {Worker} worker The worker of the user's choice: QuickAccess or the in-form menu.
-   * @param {string} rpId The relying party id the choice screen names.
    * @returns {Promise<string>}
    * @throws {UserAbortsOperationError} If the user closes the choice screen.
    */
-  async getPromptPurpose(worker, rpId) {
+  async getPromptPurpose(worker) {
     const siteSettings = await this.getOrFindSiteSettingsService.getOrFind();
     if (!siteSettings?.canUsersChoosePasskeyVerification) {
       return PASSKEY_PROMPT_PURPOSE_VERIFY_ORGANISATION;
     }
 
     const preference =
-      (await this.getOrFindPasskeyVerificationPreferenceService.getOrFind()) ??
-      (await this.askPreference(worker, rpId));
+      (await this.getOrFindPasskeyVerificationPreferenceService.getOrFind()) ?? (await this.askPreference(worker));
     return preference.isStrict ? PASSKEY_PROMPT_PURPOSE_VERIFY : PASSKEY_PROMPT_PURPOSE_UNLOCK;
   }
 
@@ -70,17 +68,14 @@ class PasskeyVerificationModeService {
    * Ask the user for their preference and save it: QuickAccess shows the choice screen itself, the in-form menu opens
    * QuickAccess for it.
    * @param {Worker} worker The worker of the user's choice.
-   * @param {string} rpId The relying party id the choice screen names.
    * @returns {Promise<PasskeyVerificationPreferenceEntity>}
    * @private
    */
-  async askPreference(worker, rpId) {
+  async askPreference(worker) {
     const value =
       worker.name === InformMenuPagemod.appName
-        ? await RequestInQuickAccessService.request("passkey-verification-preference", [
-            { name: "passkeyRpId", value: rpId },
-          ])
-        : await worker.port.request("passbolt.passkey.request-verification-preference", { rpId });
+        ? await RequestInQuickAccessService.request("passkey-verification-preference")
+        : await worker.port.request("passbolt.passkey.request-verification-preference");
     const preference = new PasskeyVerificationPreferenceEntity({ value });
     return this.updatePasskeyVerificationPreferenceService.update(preference);
   }

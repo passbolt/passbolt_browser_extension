@@ -53,7 +53,7 @@ export default class GetPassphraseService {
    *
    * @param {Worker} worker The worker from which the request comes from.
    * @param {object} [options] The prompt options.
-   * @param {{rpId: string, purpose: string, ceremony: string}} [options.passkeyPrompt] The passkey variant of the prompt.
+   * @param {{purpose: string, ceremony: string}} [options.passkeyPrompt] The passkey variant of the prompt.
    * @throw Error if the passphrase is not valid.
    * @return {Promise<string>}
    */
@@ -81,7 +81,7 @@ export default class GetPassphraseService {
   /**
    * Prompt the user passphrase in the Quick Access, even when it is remembered.
    * @param {object} [options] The prompt options.
-   * @param {{rpId: string, purpose: string, ceremony: string}} [options.passkeyPrompt] The passkey variant of the prompt.
+   * @param {{purpose: string, ceremony: string}} [options.passkeyPrompt] The passkey variant of the prompt.
    * @returns {Promise<string>}
    * @throws {UserAbortsOperationError} If the user closes the Quick Access.
    */
@@ -89,7 +89,6 @@ export default class GetPassphraseService {
     const { passkeyPrompt } = options;
     const parameters = passkeyPrompt
       ? [
-          { name: "passkeyRpId", value: passkeyPrompt.rpId },
           { name: "passkeyPurpose", value: passkeyPrompt.purpose },
           { name: "passkeyCeremony", value: passkeyPrompt.ceremony },
         ]

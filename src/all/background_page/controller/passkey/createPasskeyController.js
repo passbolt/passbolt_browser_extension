@@ -109,7 +109,6 @@ class CreatePasskeyController {
     const { passphrase, userVerified } = await this.passkeyUserVerificationService.getPassphrase(
       this.worker,
       preparedRequest.options.userVerification,
-      preparedRequest.rpId,
       PASSKEY_CEREMONY_CREATE,
     );
     await this.createPasskeyResourceService.assertNotExcluded(preparedRequest, passphrase);

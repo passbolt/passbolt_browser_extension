@@ -45,7 +45,7 @@ describe("PasskeyUserVerificationService", () => {
       async (userVerification, storedPassphrase, passphrase, userVerified) => {
         expect.assertions(3);
         jest.spyOn(PassphraseStorageService, "get").mockResolvedValue(storedPassphrase);
-        await expect(service.getPassphrase(worker, userVerification, "example.com", "get")).resolves.toStrictEqual({
+        await expect(service.getPassphrase(worker, userVerification, "get")).resolves.toStrictEqual({
           passphrase,
           userVerified,
         });
@@ -57,7 +57,7 @@ describe("PasskeyUserVerificationService", () => {
     it("should prompt without the passkey variant for preferred verification", async () => {
       expect.assertions(1);
       jest.spyOn(PassphraseStorageService, "get").mockResolvedValue(null);
-      await service.getPassphrase(worker, "preferred", "example.com", "get");
+      await service.getPassphrase(worker, "preferred", "get");
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, undefined);
     });
 
@@ -68,13 +68,13 @@ describe("PasskeyUserVerificationService", () => {
         jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
         PasskeyVerificationModeService.prototype.getPromptPurpose.mockResolvedValue(purpose);
 
-        await expect(service.getPassphrase(worker, "required", "example.com", "get")).resolves.toStrictEqual({
+        await expect(service.getPassphrase(worker, "required", "get")).resolves.toStrictEqual({
           passphrase: "entered passphrase",
           userVerified: true,
         });
-        expect(PasskeyVerificationModeService.prototype.getPromptPurpose).toHaveBeenCalledWith(worker, "example.com");
+        expect(PasskeyVerificationModeService.prototype.getPromptPurpose).toHaveBeenCalledWith(worker);
         expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-          passkeyPrompt: { rpId: "example.com", purpose, ceremony: "get" },
+          passkeyPrompt: { purpose, ceremony: "get" },
         });
       },
     );
@@ -84,7 +84,7 @@ describe("PasskeyUserVerificationService", () => {
       jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
       PasskeyVerificationModeService.prototype.getPromptPurpose.mockResolvedValue("unlock");
 
-      await expect(service.getPassphrase(worker, "required", "example.com", "create")).resolves.toStrictEqual({
+      await expect(service.getPassphrase(worker, "required", "create")).resolves.toStrictEqual({
         passphrase: "stored passphrase",
         userVerified: true,
       });
@@ -96,12 +96,12 @@ describe("PasskeyUserVerificationService", () => {
       jest.spyOn(PassphraseStorageService, "get").mockResolvedValue(null);
       PasskeyVerificationModeService.prototype.getPromptPurpose.mockResolvedValue("unlock");
 
-      await expect(service.getPassphrase(worker, "required", "example.com", "create")).resolves.toStrictEqual({
+      await expect(service.getPassphrase(worker, "required", "create")).resolves.toStrictEqual({
         passphrase: "entered passphrase",
         userVerified: true,
       });
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-        passkeyPrompt: { rpId: "example.com", purpose: "unlock", ceremony: "create" },
+        passkeyPrompt: { purpose: "unlock", ceremony: "create" },
       });
     });
 
@@ -110,10 +110,10 @@ describe("PasskeyUserVerificationService", () => {
       jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("stored passphrase");
       PasskeyVerificationModeService.prototype.getPromptPurpose.mockResolvedValue("verify");
 
-      await service.getPassphrase(informMenuWorker, "required", "example.com", "get");
+      await service.getPassphrase(informMenuWorker, "required", "get");
 
       expect(GetPassphraseService.prototype.promptPassphraseInQuickAccess).toHaveBeenCalledWith({
-        passkeyPrompt: { rpId: "example.com", purpose: "verify", ceremony: "get" },
+        passkeyPrompt: { purpose: "verify", ceremony: "get" },
       });
       expect(GetPassphraseService.prototype.requestPassphrase).not.toHaveBeenCalled();
     });
@@ -123,7 +123,7 @@ describe("PasskeyUserVerificationService", () => {
       const error = new UserAbortsOperationError("The dialog has been closed.");
       PasskeyVerificationModeService.prototype.getPromptPurpose.mockRejectedValue(error);
 
-      await expect(service.getPassphrase(worker, "required", "example.com", "get")).rejects.toBe(error);
+      await expect(service.getPassphrase(worker, "required", "get")).rejects.toBe(error);
       expect(GetPassphraseService.prototype.requestPassphrase).not.toHaveBeenCalled();
     });
   });

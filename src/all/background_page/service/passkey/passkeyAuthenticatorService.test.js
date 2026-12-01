@@ -21,6 +21,7 @@ import {
 import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
+import ImportPasskeyKeysService from "../crypto/importPasskeyKeysService";
 import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
 import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
@@ -187,11 +188,8 @@ describe("PasskeyAuthenticatorService", () => {
         relyingPartyRequestOptionsToBridgeDto({ ...optionsJson, extensions }),
       );
       const { rpId, clientDataJson } = WebauthnClientService.prepareGet(ORIGIN, options);
-      const { credentialId, userHandle, privateKey, prfKey } = await ValidatePasskeySecretService.validate(
-        secret,
-        metadata,
-        rpId,
-      );
+      const { credentialId, userHandle } = ValidatePasskeySecretService.validate(secret, metadata, rpId);
+      const { privateKey, prfKey } = await ImportPasskeyKeysService.importKeys(secret);
       const assertion = await PasskeyAuthenticatorService.getAssertion({
         rpId,
         clientDataJson,

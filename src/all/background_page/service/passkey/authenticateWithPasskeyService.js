@@ -18,6 +18,7 @@ import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import PasskeyUserVerificationService from "./passkeyUserVerificationService";
 import PendingPasskeyRequestService from "./pendingPasskeyRequestService";
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
+import ImportPasskeyKeysService from "../crypto/importPasskeyKeysService";
 import WebauthnClientService from "./webauthnClientService";
 
 /**
@@ -79,11 +80,8 @@ class AuthenticateWithPasskeyService {
     PendingPasskeyRequestService.assertPending(pendingRequestId);
 
     const secret = await this.decryptPasskeySecretService.findAndDecrypt(passkey.id, passphrase);
-    const { credentialId, userHandle, privateKey, prfKey } = await ValidatePasskeySecretService.validate(
-      secret,
-      passkey.metadata,
-      rpId,
-    );
+    const { credentialId, userHandle } = ValidatePasskeySecretService.validate(secret, passkey.metadata, rpId);
+    const { privateKey, prfKey } = await ImportPasskeyKeysService.importKeys(secret);
     const assertion = await PasskeyAuthenticatorService.getAssertion({
       rpId,
       clientDataJson,

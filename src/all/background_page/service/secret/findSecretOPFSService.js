@@ -60,8 +60,7 @@ class FindSecretOPFSService {
       throw new Error("The resource could not be found in the local storage.");
     }
     const resource = new ResourceEntity(resourceDto);
-    const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
-    const resourceType = resourceTypes.getFirstById(resource.resourceTypeId);
+    const resourceType = await this.getOrFindResourceTypesService.getOrFindById(resource.resourceTypeId);
 
     const decryptedPrivateKey = await GetDecryptedUserPrivateKeyService.getKey(passphrase);
 

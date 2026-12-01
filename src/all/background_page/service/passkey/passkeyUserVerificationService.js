@@ -70,20 +70,29 @@ class PasskeyUserVerificationService {
         return storedPassphrase;
       }
     }
-    return this.promptPassphrase(worker, { passkeyPrompt: { purpose, ceremony } });
+    return this.promptPassphrase(worker, { rpId, purpose, ceremony });
   }
 
   /**
    * Prompt for the passphrase: QuickAccess shows the prompt itself, the in-form menu opens QuickAccess for it.
    * @param {Worker} worker The worker of the user's choice.
-   * @param {object} [options] The prompt options, see GetPassphraseService.requestPassphrase.
+   * @param {{rpId: string, purpose: string, ceremony: string}} [passkeyPrompt] The passkey variant of the prompt.
    * @returns {Promise<string>}
    * @private
    */
-  promptPassphrase(worker, options) {
-    return worker.name === InformMenuPagemod.appName
-      ? this.getPassphraseService.promptPassphraseInQuickAccess(options)
-      : this.getPassphraseService.requestPassphrase(worker, options);
+  promptPassphrase(worker, passkeyPrompt) {
+    if (worker.name !== InformMenuPagemod.appName) {
+      return this.getPassphraseService.requestPassphrase(worker, passkeyPrompt);
+    }
+
+    const queryParameters = passkeyPrompt
+      ? [
+          { name: "passkeyRpId", value: passkeyPrompt.rpId },
+          { name: "passkeyPurpose", value: passkeyPrompt.purpose },
+          { name: "passkeyCeremony", value: passkeyPrompt.ceremony },
+        ]
+      : [];
+    return this.getPassphraseService.promptPassphraseInQuickAccess(queryParameters);
   }
 }
 

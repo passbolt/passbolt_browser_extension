@@ -156,7 +156,9 @@ describe("AuthenticateWithPasskeyService", () => {
       mockPendingRequest({ userVerification: "required" });
       await authenticate(passkey.id);
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-        passkeyPrompt: { rpId: "example.com", purpose: "verify-organisation", ceremony: "get" },
+        rpId: "example.com",
+        purpose: "verify-organisation",
+        ceremony: "get",
       });
       expect(PasskeyAuthenticatorService.getAssertion.mock.calls[0][0].userVerified).toStrictEqual(true);
     });

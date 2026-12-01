@@ -52,13 +52,12 @@ export default class GetPassphraseService {
    * Request the user passphrase.
    *
    * @param {Worker} worker The worker from which the request comes from.
-   * @param {object} [options] The prompt options.
-   * @param {{purpose: string, ceremony: string}} [options.passkeyPrompt] The passkey variant of the prompt.
+   * @param {object} [promptData] The data the passphrase prompt shows, if any.
    * @throw Error if the passphrase is not valid.
    * @return {Promise<string>}
    */
-  async requestPassphrase(worker, options = {}) {
-    const requestResult = await worker.port.request("passbolt.passphrase.request", options.passkeyPrompt);
+  async requestPassphrase(worker, promptData) {
+    const requestResult = await worker.port.request("passbolt.passphrase.request", promptData);
     const { passphrase, rememberMe } = requestResult;
     await this.validatePassphrase(passphrase);
     await this.rememberPassphrase(passphrase, rememberMe);
@@ -67,7 +66,7 @@ export default class GetPassphraseService {
   }
 
   /**
-   * Get the user passphrase from the storage, or request it from the Quick Access in detached mode.
+   * Get the user passphrase from the storage, or request it in QuickAccess.
    * @returns {Promise<string>}
    */
   async requestPassphraseFromQuickAccess() {
@@ -79,21 +78,13 @@ export default class GetPassphraseService {
   }
 
   /**
-   * Prompt the user passphrase in the Quick Access, even when it is remembered.
-   * @param {object} [options] The prompt options.
-   * @param {{purpose: string, ceremony: string}} [options.passkeyPrompt] The passkey variant of the prompt.
+   * Prompt the user passphrase in QuickAccess, even when it is remembered.
+   * @param {array<{name: string, value: string}>} [queryParameters] Further query parameters of the prompt.
    * @returns {Promise<string>}
-   * @throws {UserAbortsOperationError} If the user closes the Quick Access.
+   * @throws {UserAbortsOperationError} If the user closes QuickAccess.
    */
-  async promptPassphraseInQuickAccess(options = {}) {
-    const { passkeyPrompt } = options;
-    const parameters = passkeyPrompt
-      ? [
-          { name: "passkeyPurpose", value: passkeyPrompt.purpose },
-          { name: "passkeyCeremony", value: passkeyPrompt.ceremony },
-        ]
-      : [];
-    const { passphrase, rememberMe } = await RequestInQuickAccessService.request("request-passphrase", parameters);
+  async promptPassphraseInQuickAccess(queryParameters = []) {
+    const { passphrase, rememberMe } = await RequestInQuickAccessService.request("request-passphrase", queryParameters);
     await this.validatePassphrase(passphrase);
     await this.rememberPassphrase(passphrase, rememberMe);
 

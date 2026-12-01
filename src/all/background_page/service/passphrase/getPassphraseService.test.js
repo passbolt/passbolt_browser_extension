@@ -111,17 +111,17 @@ describe("GetPassphraseService", () => {
       expect(receivedPassphrase).toStrictEqual(expectedPassphrase);
     });
 
-    it("should forward the passkey prompt and remember nothing when the prompt sends no remember-me choice", async () => {
+    it("should forward the prompt data and remember nothing when the prompt sends no remember-me choice", async () => {
       expect.assertions(3);
-      const passkeyPrompt = { purpose: "verify", ceremony: "get" };
+      const promptData = { rpId: "example.com", purpose: "verify", ceremony: "get" };
       const worker = getTestWorker();
       const requestListener = jest.fn(async () => ({ passphrase: expectedPassphrase, rememberMe: false }));
       worker.port.addRequestListener("passbolt.passphrase.request", requestListener);
 
-      const receivedPassphrase = await new GetPassphraseService(account).requestPassphrase(worker, { passkeyPrompt });
+      const receivedPassphrase = await new GetPassphraseService(account).requestPassphrase(worker, promptData);
 
       expect(receivedPassphrase).toStrictEqual(expectedPassphrase);
-      expect(requestListener).toHaveBeenCalledWith(passkeyPrompt, undefined); // MockPort appends its storage
+      expect(requestListener).toHaveBeenCalledWith(promptData, undefined); // MockPort appends its storage
       expect(PassphraseStorageService.set).not.toHaveBeenCalled();
     });
 
@@ -250,8 +250,8 @@ describe("GetPassphraseService", () => {
     });
   });
 
-  describe("GetPassphraseService::promptPassphraseInQuickAccess with a passkey prompt", () => {
-    it("should pass the passkey prompt as query parameters", async () => {
+  describe("GetPassphraseService::promptPassphraseInQuickAccess with query parameters", () => {
+    it("should open QuickAccess with the query parameters of the prompt", async () => {
       expect.assertions(2);
       const quickAccessWorker = getTestWorker();
       let requestId = null;
@@ -264,9 +264,11 @@ describe("GetPassphraseService", () => {
         return { tabs: [{ id: uuid() }] };
       });
 
-      const receivedPassphrasePromise = new GetPassphraseService(account).promptPassphraseInQuickAccess({
-        passkeyPrompt: { purpose: "unlock", ceremony: "create" },
-      });
+      const receivedPassphrasePromise = new GetPassphraseService(account).promptPassphraseInQuickAccess([
+        { name: "passkeyRpId", value: "example.com" },
+        { name: "passkeyPurpose", value: "unlock" },
+        { name: "passkeyCeremony", value: "create" },
+      ]);
       await waitFor()();
       quickAccessWorker.port.emitListener[requestId]("SUCCESS", { passphrase: expectedPassphrase, rememberMe: false });
 

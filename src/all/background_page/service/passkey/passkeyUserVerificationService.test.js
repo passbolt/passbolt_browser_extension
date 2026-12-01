@@ -74,7 +74,9 @@ describe("PasskeyUserVerificationService", () => {
         });
         expect(PasskeyVerificationModeService.prototype.getPromptPurpose).toHaveBeenCalledWith(worker);
         expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-          passkeyPrompt: { purpose, ceremony: "get" },
+          rpId: "example.com",
+          purpose,
+          ceremony: "get",
         });
       },
     );
@@ -101,7 +103,9 @@ describe("PasskeyUserVerificationService", () => {
         userVerified: true,
       });
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-        passkeyPrompt: { purpose: "unlock", ceremony: "create" },
+        rpId: "example.com",
+        purpose: "unlock",
+        ceremony: "create",
       });
     });
 
@@ -112,9 +116,11 @@ describe("PasskeyUserVerificationService", () => {
 
       await service.getPassphrase(informMenuWorker, "required", "get");
 
-      expect(GetPassphraseService.prototype.promptPassphraseInQuickAccess).toHaveBeenCalledWith({
-        passkeyPrompt: { purpose: "verify", ceremony: "get" },
-      });
+      expect(GetPassphraseService.prototype.promptPassphraseInQuickAccess).toHaveBeenCalledWith([
+        { name: "passkeyRpId", value: "example.com" },
+        { name: "passkeyPurpose", value: "verify" },
+        { name: "passkeyCeremony", value: "get" },
+      ]);
       expect(GetPassphraseService.prototype.requestPassphrase).not.toHaveBeenCalled();
     });
 

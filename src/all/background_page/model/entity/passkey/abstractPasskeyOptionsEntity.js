@@ -14,6 +14,7 @@
 import EntityV2 from "passbolt-styleguide/src/shared/models/entity/abstract/entityV2";
 import EntitySchema from "passbolt-styleguide/src/shared/models/entity/abstract/entitySchema";
 import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
+import { PASSKEY_BASE64URL_REGEXP } from "passbolt-styleguide/src/shared/constants/passkey.const";
 import Base64UrlConvert from "../../../../common/format/base64UrlConvert";
 
 const USER_VERIFICATION_REQUIREMENTS = ["required", "preferred", "discouraged"];
@@ -26,7 +27,7 @@ export const PASSKEY_BYTES_SCHEMA = {
   type: "object",
   required: ["$bytes"],
   properties: {
-    $bytes: { type: "string", pattern: /^(?:[\w-]{4})*(?:[\w-]{2,3})?$/ },
+    $bytes: { type: "string", pattern: PASSKEY_BASE64URL_REGEXP },
   },
 };
 
@@ -41,7 +42,7 @@ export const PASSKEY_CREDENTIAL_DESCRIPTOR_SCHEMA = {
 };
 
 /** AuthenticationExtensionsPRFValues */
-export const PASSKEY_PRF_VALUES_SCHEMA = {
+const PASSKEY_PRF_VALUES_SCHEMA = {
   type: "object",
   required: ["first"],
   properties: {
@@ -51,7 +52,7 @@ export const PASSKEY_PRF_VALUES_SCHEMA = {
 };
 
 /** AuthenticationExtensionsPRFInputs. The keys of evalByCredential are credential ids: checked by the build rules. */
-export const PASSKEY_PRF_INPUTS_SCHEMA = {
+const PASSKEY_PRF_INPUTS_SCHEMA = {
   type: "object",
   required: [],
   properties: {
@@ -61,7 +62,7 @@ export const PASSKEY_PRF_INPUTS_SCHEMA = {
 };
 
 /** AuthenticationExtensionsLargeBlobInputs. Which members are valid depends on the ceremony: checked by WebauthnClientService. */
-export const PASSKEY_LARGE_BLOB_INPUTS_SCHEMA = {
+const PASSKEY_LARGE_BLOB_INPUTS_SCHEMA = {
   type: "object",
   required: [],
   properties: {

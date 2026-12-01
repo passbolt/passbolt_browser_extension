@@ -13,6 +13,7 @@
  */
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import Uint8ArrayConvert from "../../utils/format/uint8ArrayConvert";
+import AbstractPasskeyOptionsEntity from "../../model/entity/passkey/abstractPasskeyOptionsEntity";
 
 const PRF_SALT_PREFIX = new TextEncoder().encode("WebAuthn PRF");
 export const PRF_SECRET_LENGTH = 32;
@@ -85,7 +86,7 @@ class EvaluatePasskeyPrfService {
    * @private
    */
   static async evaluateOne(input, key) {
-    const bytes = Base64UrlConvert.fromBase64Url(input.$bytes);
+    const bytes = AbstractPasskeyOptionsEntity.decodeBytes(input);
     const salt = await crypto.subtle.digest(
       "SHA-256",
       Uint8ArrayConvert.concat([PRF_SALT_PREFIX, Uint8Array.of(0), bytes]),

@@ -13,6 +13,7 @@
  */
 import EntityV2 from "passbolt-styleguide/src/shared/models/entity/abstract/entityV2";
 import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
+import Base64UrlConvert from "../../../../common/format/base64UrlConvert";
 
 // COSE algorithm identifiers ES256 and RS256, https://www.iana.org/assignments/cose#algorithms
 const ALLOWED_ALGORITHMS = [-7, -257];
@@ -183,28 +184,17 @@ class WebauthnCredentialCreationOptionsEntity extends EntityV2 {
    *
    * @param {string} propName The property path, example: user.id
    * @param {string} propValue The property value
-   * @returns {string} The decoded binary string
+   * @returns {Uint8Array} The decoded bytes
    * @throws {EntityValidationError} If the value is not decodable.
    */
   assertBase64Url(propName, propValue) {
     try {
-      return WebauthnCredentialCreationOptionsEntity.decodeBase64Url(propValue);
+      return Base64UrlConvert.fromBase64Url(propValue);
     } catch {
       const error = new EntityValidationError();
       error.addError(propName, "base64url", `The ${propName} should be base64url.`);
       throw error;
     }
-  }
-
-  /**
-   * Decode a base64url string to a binary string.
-   * @param {string} value
-   * @returns {string}
-   * @throws {DOMException} If the value is not decodable.
-   */
-  static decodeBase64Url(value) {
-    const base64 = value.replace(/-/g, "+").replace(/_/g, "/");
-    return atob(base64 + "=".repeat((4 - (base64.length % 4)) % 4));
   }
 
   /**

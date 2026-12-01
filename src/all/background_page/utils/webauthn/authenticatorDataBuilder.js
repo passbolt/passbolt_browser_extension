@@ -18,7 +18,7 @@ import Uint8ArrayConvert from "../format/uint8ArrayConvert";
 export const PASSBOLT_AAGUID = "cfaab5f6-fc83-4d1c-a1da-007c1c9f2c27";
 
 /** The bits of the flags byte (WebAuthn 6.1). */
-export const AUTHENTICATOR_DATA_FLAGS = Object.freeze({
+const AUTHENTICATOR_DATA_FLAGS = Object.freeze({
   USER_PRESENT: 0x01,
   USER_VERIFIED: 0x04,
   BACKUP_ELIGIBLE: 0x08,

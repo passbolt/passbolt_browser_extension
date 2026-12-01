@@ -19,7 +19,7 @@ import UserActiveSessionEntity, {
   USER_ACTIVE_SESSION_OFFLINE,
 } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
 import { defaultUserActiveSessionDto } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
-import PasskeyRequestPolicyService from "./passkeyRequestPolicyService";
+import PreparePasskeyRequestService from "./preparePasskeyRequestService";
 import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
@@ -39,7 +39,7 @@ import {
 } from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
 import { defaultPasskeyRequestDto } from "../../../common/passkey/passkeyBridgeProtocol.test.data";
 
-describe("PasskeyRequestPolicyService", () => {
+describe("PreparePasskeyRequestService", () => {
   const origin = "https://example.com";
 
   /**
@@ -72,11 +72,11 @@ describe("PasskeyRequestPolicyService", () => {
   /**
    * The policy for an account of the given instance.
    * @param {string} domain The url of the passbolt instance.
-   * @returns {PasskeyRequestPolicyService}
+   * @returns {PreparePasskeyRequestService}
    */
   const policyOf = (domain = "https://passbolt.local") => {
     const account = new AccountEntity(defaultAccountDto({ domain: domain }));
-    return new PasskeyRequestPolicyService(account, BuildApiClientOptionsService.buildFromAccount(account));
+    return new PreparePasskeyRequestService(account, BuildApiClientOptionsService.buildFromAccount(account));
   };
 
   beforeEach(() => {
@@ -92,7 +92,7 @@ describe("PasskeyRequestPolicyService", () => {
       .mockImplementation(async () => new ResourceTypesCollection(resourceTypesCollectionDto()));
   });
 
-  describe("PasskeyRequestPolicyService::prepare", () => {
+  describe("PreparePasskeyRequestService::prepare", () => {
     it("should prepare a get request passbolt may serve", async () => {
       expect.assertions(3);
       const preparedRequest = await policyOf().prepare(origin, getRequest());

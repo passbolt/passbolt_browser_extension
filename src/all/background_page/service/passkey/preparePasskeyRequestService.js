@@ -25,7 +25,7 @@ import WebauthnClientService from "./webauthnClientService";
  * Decides whether passbolt may serve a passkey request, for every way a request reaches passbolt. Anything it refuses
  * steps aside to the browser, which applies its own checks and errors or serves the request with another authenticator.
  */
-class PasskeyRequestPolicyService {
+class PreparePasskeyRequestService {
   /**
    * @constructor
    * @param {AccountEntity} account The user account.
@@ -109,4 +109,4 @@ class PasskeyRequestPolicyService {
   }
 }
 
-export default PasskeyRequestPolicyService;
+export default PreparePasskeyRequestService;

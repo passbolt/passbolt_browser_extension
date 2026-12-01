@@ -8,7 +8,7 @@ participant Bridge as RelayPasskeyRequestContentScriptController (ISOLATED)
 participant BridgeSvc as PasskeyBridgeContentScriptService
 participant PortSvc as PasskeyBridgePortService
 participant Ctrl as PasskeyRequestController
-participant Policy as PasskeyRequestPolicyService
+participant Policy as PreparePasskeyRequestService
 participant Browser as navigator.credentials (previous implementation)
 
 Page->>+Hook: create(options) / get(options)

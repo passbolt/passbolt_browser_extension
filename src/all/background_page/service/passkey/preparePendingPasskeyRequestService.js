@@ -14,7 +14,7 @@
 import BuildApiClientOptionsService from "../account/buildApiClientOptionsService";
 import GetActiveAccountService from "../account/getActiveAccountService";
 import GetOrFindPasskeysService from "./getOrFindPasskeysService";
-import PasskeyRequestPolicyService from "./passkeyRequestPolicyService";
+import PreparePasskeyRequestService from "./preparePasskeyRequestService";
 
 /**
  * Prepares a passkey request of a page for the user: the request the policy prepared from the page's origin and, for a
@@ -32,7 +32,7 @@ class PreparePendingPasskeyRequestService {
   async prepare(origin, request) {
     const account = await GetActiveAccountService.get();
     const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
-    const preparedRequest = await new PasskeyRequestPolicyService(account, apiClientOptions).prepare(origin, request);
+    const preparedRequest = await new PreparePasskeyRequestService(account, apiClientOptions).prepare(origin, request);
     if (request.requestType === "create") {
       return { requestType: "create", preparedRequest };
     }

@@ -24,7 +24,7 @@ import ResourcesCollection from "../../model/entity/resource/resourcesCollection
 import GetActiveAccountService from "../account/getActiveAccountService";
 import GetOrFindResourcesService from "../resource/getOrFindResourcesService";
 import GetOrFindPasskeysService from "./getOrFindPasskeysService";
-import PasskeyRequestPolicyService from "./passkeyRequestPolicyService";
+import PreparePasskeyRequestService from "./preparePasskeyRequestService";
 import PreparePendingPasskeyRequestService from "./preparePendingPasskeyRequestService";
 
 describe("PreparePendingPasskeyRequestService", () => {
@@ -50,7 +50,7 @@ describe("PreparePendingPasskeyRequestService", () => {
       clientDataJson: new Uint8Array(),
     };
     jest.spyOn(GetActiveAccountService, "get").mockResolvedValue(new AccountEntity(defaultAccountDto()));
-    jest.spyOn(PasskeyRequestPolicyService.prototype, "prepare").mockResolvedValue(preparedRequest);
+    jest.spyOn(PreparePasskeyRequestService.prototype, "prepare").mockResolvedValue(preparedRequest);
     jest.spyOn(GetOrFindPasskeysService.prototype, "getOrFindByRpId").mockResolvedValue(new ResourcesCollection([]));
   });
 
@@ -58,7 +58,7 @@ describe("PreparePendingPasskeyRequestService", () => {
     it("should prepare a create request with the request the policy prepared from the origin", async () => {
       expect.assertions(3);
       const pendingRequest = await prepare({ requestType: "create", mediation: undefined });
-      expect(PasskeyRequestPolicyService.prototype.prepare).toHaveBeenCalledWith(
+      expect(PreparePasskeyRequestService.prototype.prepare).toHaveBeenCalledWith(
         origin,
         new PasskeyBridgeRequestEntity(defaultPasskeyRequestDto({ requestType: "create", mediation: undefined })),
       );
@@ -95,7 +95,7 @@ describe("PreparePendingPasskeyRequestService", () => {
     it.each([
       [
         "the policy refuses the request",
-        () => PasskeyRequestPolicyService.prototype.prepare,
+        () => PreparePasskeyRequestService.prototype.prepare,
         new PasskeyStepAsideError(),
       ],
       ["the account cannot be read", () => GetActiveAccountService.get, new Error("No account found.")],

@@ -14,7 +14,7 @@
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PasskeyStepAsideError from "../../error/passkeyStepAsideError";
 import Uint8ArrayConvert from "../../utils/format/uint8ArrayConvert";
-import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
+import { PASSKEY_ES256_ALGORITHM } from "passbolt-styleguide/src/shared/constants/passkey.const";
 import ClientDataBuilder from "../../utils/webauthn/clientDataBuilder";
 import RpIdUtils from "../../utils/webauthn/rpIdUtils";
 import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
@@ -83,7 +83,9 @@ class WebauthnClientService {
   static assertEs256Accepted(pubKeyCredParams) {
     const acceptsEs256 =
       pubKeyCredParams.length === 0 ||
-      pubKeyCredParams.some((param) => param.type === PUBLIC_KEY_CREDENTIAL_TYPE && param.alg === COSE_ALGORITHM_ES256);
+      pubKeyCredParams.some(
+        (param) => param.type === PUBLIC_KEY_CREDENTIAL_TYPE && param.alg === PASSKEY_ES256_ALGORITHM,
+      );
     if (!acceptsEs256) {
       throw new PasskeyStepAsideError("The page does not accept ES256.");
     }

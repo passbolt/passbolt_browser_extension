@@ -22,7 +22,7 @@ import PasskeyAuthenticatorService from "./passkeyAuthenticatorService";
 import EvaluatePasskeyPrfService from "../crypto/evaluatePasskeyPrfService";
 import ValidatePasskeySecretService from "./validatePasskeySecretService";
 import ImportPasskeyKeysService from "../crypto/importPasskeyKeysService";
-import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
+import { PASSKEY_ES256_ALGORITHM } from "passbolt-styleguide/src/shared/constants/passkey.const";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
 import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
 import { resourcePasskeyDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
@@ -146,7 +146,7 @@ describe("PasskeyAuthenticatorService", () => {
         passkey: {
           rp_id: rpId,
           credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
-          algorithm: COSE_ALGORITHM_ES256,
+          algorithm: PASSKEY_ES256_ALGORITHM,
           private_key: Base64UrlConvert.toBase64Url(credential.privateKey),
           hmac_credentials: {
             algorithm: "hmac-sha256",

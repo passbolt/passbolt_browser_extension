@@ -13,7 +13,7 @@
  */
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import { PUBLIC_KEY_CREDENTIAL_TYPE } from "../../model/entity/passkey/abstractPasskeyOptionsEntity";
-import { COSE_ALGORITHM_ES256 } from "./coseKey";
+import { PASSKEY_ES256_ALGORITHM } from "passbolt-styleguide/src/shared/constants/passkey.const";
 
 /** Passbolt passkeys are used on the device itself or, synced, on another one. */
 const PASSBOLT_TRANSPORTS = ["internal", "hybrid"];
@@ -43,7 +43,7 @@ class PublicKeyCredentialJsonBuilder {
         authenticatorData: Base64UrlConvert.toBase64Url(credential.authenticatorData),
         transports: PASSBOLT_TRANSPORTS,
         publicKey: Base64UrlConvert.toBase64Url(credential.publicKey),
-        publicKeyAlgorithm: COSE_ALGORITHM_ES256,
+        publicKeyAlgorithm: PASSKEY_ES256_ALGORITHM,
         attestationObject: Base64UrlConvert.toBase64Url(credential.attestationObject),
       },
       clientExtensionResults,

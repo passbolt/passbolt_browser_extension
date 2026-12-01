@@ -11,10 +11,8 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.18.0
  */
+import { PASSKEY_ES256_ALGORITHM } from "passbolt-styleguide/src/shared/constants/passkey.const";
 import CborEncoder from "../format/cborEncoder";
-
-/** The COSE algorithm identifier of ES256, ECDSA with P-256 and SHA-256 (RFC 9053). */
-export const COSE_ALGORITHM_ES256 = -7;
 
 // COSE key labels and values (RFC 9052, RFC 9053).
 const COSE_KEY_TYPE = 1;
@@ -40,7 +38,7 @@ class CoseKey {
     return CborEncoder.encode(
       new Map([
         [COSE_KEY_TYPE, COSE_KEY_TYPE_EC2],
-        [COSE_KEY_ALGORITHM, COSE_ALGORITHM_ES256],
+        [COSE_KEY_ALGORITHM, PASSKEY_ES256_ALGORITHM],
         [COSE_EC2_CURVE, COSE_CURVE_P256],
         [COSE_EC2_X, raw.slice(1, 33)],
         [COSE_EC2_Y, raw.slice(33, 65)],

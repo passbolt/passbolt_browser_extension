@@ -14,11 +14,13 @@
 import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
 import { RESOURCE_TYPE_V5_PASSKEY_SLUG } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeSchemasDefinition";
 import SecretDataV5PasskeyEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity";
-import { PASSKEY_HMAC_ALGORITHM } from "passbolt-styleguide/src/shared/constants/passkey.const";
+import {
+  PASSKEY_ES256_ALGORITHM,
+  PASSKEY_HMAC_ALGORITHM,
+} from "passbolt-styleguide/src/shared/constants/passkey.const";
 import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/PassboltApiFetchError";
 import PasskeyNotRegisteredError from "../../error/passkeyNotRegisteredError";
-import { COSE_ALGORITHM_ES256 } from "../../utils/webauthn/coseKey";
 import ResourceCreateService from "../resource/create/resourceCreateService";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
 
@@ -56,7 +58,7 @@ class CreatePasskeyResourceService {
       passkey: {
         rp_id: rpId,
         credential_id: Base64UrlConvert.toBase64Url(credential.credentialId),
-        algorithm: COSE_ALGORITHM_ES256,
+        algorithm: PASSKEY_ES256_ALGORITHM,
         private_key: Base64UrlConvert.toBase64Url(credential.privateKey),
         user_display_name: names.displayName,
         hmac_credentials: {

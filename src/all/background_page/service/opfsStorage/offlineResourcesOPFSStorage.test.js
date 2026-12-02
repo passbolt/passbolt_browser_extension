@@ -28,12 +28,17 @@ import TagEntity from "../../model/entity/tag/tagEntity";
 import TagsCollection from "../../model/entity/tag/tagsCollection";
 import { defaultTagDto } from "../../model/entity/tag/tagEntity.test.data";
 import { defaultTagsCollectionDto } from "../../model/entity/tag/tagsCollection.test.data";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 describe("OfflineResourcesOPFSStorage", () => {
   let account, storage;
   beforeEach(async () => {
     account = new AccountEntity(defaultAccountDto());
     storage = new OfflineResourcesOPFSStorage(account);
+    jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
     // flush account related storage before each.
     await storage.flush();
   });
@@ -122,6 +127,48 @@ describe("OfflineResourcesOPFSStorage", () => {
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toHaveLength(2);
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toEqual(
         resources.toDto(OfflineResourcesOPFSStorage.DEFAULT_CONTAIN),
+      );
+    });
+  });
+
+  describe("::_setOPFSStorage", () => {
+    it("Should sign the data with the passphrase stored in session", async () => {
+      expect.assertions(1);
+      const resourcesDto = [resourceMetadataEncryptedDto()];
+      await storage._setOPFSStorage(storage.storageKey, resourcesDto);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
+      await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(resourcesDto);
+    });
+
+    it("Should throw if no passphrase is given nor stored in session", async () => {
+      expect.assertions(1);
+      jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
+      await expect(() => storage._setOPFSStorage(storage.storageKey, [])).rejects.toThrow(UserPassphraseRequiredError);
+    });
+
+    it.each([
+      ["set", () => [new ResourcesCollection([resourceMetadataEncryptedDto()])]],
+      ["addResource", () => [new ResourceEntity(resourceMetadataEncryptedDto())]],
+      ["addResources", () => [new ResourcesCollection([resourceMetadataEncryptedDto()])]],
+      ["updateResource", (dto) => [new ResourceEntity(dto)]],
+      ["updateResourceFavorite", (dto) => [dto.id, new FavoriteEntity(defaultFavoriteDto())]],
+      ["updateResourceTags", (dto) => [dto.id, new TagsCollection(defaultTagsCollectionDto())]],
+      ["updateResourcesTags", (dto) => [new ResourcesCollection([dto])]],
+      ["replaceTag", (dto) => [dto.tags[0].id, new TagEntity(defaultTagDto())]],
+      ["removeTagById", (dto) => [dto.tags[0].id]],
+      ["updateResourcesCollection", (dto) => [new ResourcesCollection([dto])]],
+      ["addOrReplaceResourcesCollection", (dto) => [new ResourcesCollection([dto])]],
+      ["delete", (dto) => [dto.id]],
+      ["deleteResources", (dto) => [[dto.id]]],
+    ])("Should sign with the passphrase given to ::%s", async (method, getArguments) => {
+      expect.assertions(1);
+      const resourceDto = resourceMetadataEncryptedDto({ tags: [defaultTagDto()] });
+      await storage._setOPFSStorage(storage.storageKey, [resourceDto]);
+      jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
+      await storage[method](...getArguments(resourceDto), pgpKeys.ada.passphrase);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
+      await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(
+        await storage.get(),
       );
     });
   });
@@ -830,6 +877,19 @@ describe("OfflineResourcesOPFSStorage", () => {
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id][3]).toEqual(
         ResourceEntity.transformDtoFromV4toV5({ ...resourceDto4, name: "Resource 4 name update" }),
       );
+    });
+
+    it("Should not alter the cached resources if the write fails", async () => {
+      expect.assertions(2);
+      const resourceDto = resourceMetadataEncryptedDto();
+      await storage._setOPFSStorage(storage.storageKey, [resourceDto]);
+      jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
+      const resources = new ResourcesCollection([
+        { ...resourceDto, modified: "2026-03-04T13:59:11+00:00" },
+        resourceMetadataEncryptedDto(),
+      ]);
+      await expect(storage.addOrReplaceResourcesCollection(resources)).rejects.toThrow(UserPassphraseRequiredError);
+      expect(await storage.get()).toEqual([resourceDto]);
     });
   });
 

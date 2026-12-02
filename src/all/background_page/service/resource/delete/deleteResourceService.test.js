@@ -110,7 +110,10 @@ describe("DeleteResourceService", () => {
         "Updating offline resources storage",
         true,
       );
-      expect(deleteResourceService.offlineResourcesOPFSStorage.deleteResources).toHaveBeenCalledWith([resourceDto.id]);
+      expect(deleteResourceService.offlineResourcesOPFSStorage.deleteResources).toHaveBeenCalledWith(
+        [resourceDto.id],
+        passphrase,
+      );
       expect(deleteResourceService.offlineSecretsOPFSStorage.deleteByResourceIds).toHaveBeenCalledWith(
         [resourceDto.id],
         passphrase,

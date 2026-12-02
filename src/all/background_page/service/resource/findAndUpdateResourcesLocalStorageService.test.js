@@ -51,7 +51,6 @@ import { defaultUserActiveSessionDto } from "passbolt-styleguide/src/shared/mode
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 import { defaultOfflineItemDto } from "passbolt-styleguide/src/shared/models/entity/offline/offlineItemEntity.test.data";
 import SecretsCollection from "passbolt-styleguide/src/shared/models/entity/secret/secretsCollection";
-import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 jest.useFakeTimers();
 
@@ -374,7 +373,7 @@ describe("UpdateResourcesLocalStorage", () => {
       });
 
       it("persists offline-tagged resources and their secrets to OPFS on first refresh (cache empty).", async () => {
-        expect.assertions(5);
+        expect.assertions(6);
         jest.spyOn(service.canUseOfflineStorageService, "canUseOfflineStorage").mockResolvedValue(true);
 
         const offlineResource = defaultResourceDto({}, { withOffline: true });
@@ -402,6 +401,7 @@ describe("UpdateResourcesLocalStorage", () => {
         expect(opfsResourcesSetSpy).toHaveBeenCalledTimes(1);
         const passedCollection = opfsResourcesSetSpy.mock.calls[0][0];
         expect(passedCollection.items.map((r) => r.id)).toEqual([offlineResourceId]);
+        expect(opfsResourcesSetSpy.mock.calls[0][1]).toEqual(pgpKeys.ada.passphrase);
         expect(opfsSecretsAddOrReplaceSpy).toHaveBeenCalledTimes(1);
         expect(opfsSecretsAddOrReplaceSpy.mock.calls[0][1]).toEqual(pgpKeys.ada.passphrase);
         expect(opfsResourcesFlushSpy).not.toHaveBeenCalled();
@@ -451,20 +451,6 @@ describe("UpdateResourcesLocalStorage", () => {
         expect(opfsSecretsDeleteSpy).toHaveBeenCalledTimes(1);
         expect(opfsSecretsDeleteSpy.mock.calls[0][0]).toEqual([droppedId]);
         expect(opfsSecretsDeleteSpy.mock.calls[0][1]).toEqual(pgpKeys.ada.passphrase);
-      });
-
-      it("throws before writing the OPFS stores if no passphrase is available.", async () => {
-        expect.assertions(2);
-        jest.spyOn(service.canUseOfflineStorageService, "canUseOfflineStorage").mockResolvedValue(true);
-        jest.spyOn(PassphraseStorageService, "get").mockImplementationOnce(() => null);
-        const bulkCollection = new ResourcesCollection([defaultResourceDto({}, { withOffline: true })], {
-          clone: true,
-          ignoreInvalidEntity: true,
-        });
-        jest.spyOn(service.findResourcesServices, "findAllForLocalStorage").mockResolvedValue(bulkCollection);
-
-        await expect(service.findAndUpdateAll()).rejects.toThrow(UserPassphraseRequiredError);
-        expect(opfsResourcesSetSpy).not.toHaveBeenCalled();
       });
     });
 
@@ -519,7 +505,7 @@ describe("UpdateResourcesLocalStorage", () => {
       });
 
       it("persists offline-tagged resources and their secrets to OPFS on first refresh (cache empty).", async () => {
-        expect.assertions(5);
+        expect.assertions(6);
         jest.spyOn(service.canUseOfflineStorageService, "canUseOfflineStorage").mockResolvedValue(true);
 
         const offlineResource = defaultResourceDto({}, { withOffline: true });
@@ -547,6 +533,7 @@ describe("UpdateResourcesLocalStorage", () => {
         expect(opfsResourcesSetSpy).toHaveBeenCalledTimes(1);
         const passedCollection = opfsResourcesSetSpy.mock.calls[0][0];
         expect(passedCollection.items.map((r) => r.id)).toEqual([offlineResourceId]);
+        expect(opfsResourcesSetSpy.mock.calls[0][1]).toEqual(pgpKeys.ada.passphrase);
         expect(opfsSecretsAddOrReplaceSpy).toHaveBeenCalledTimes(1);
         expect(opfsSecretsAddOrReplaceSpy.mock.calls[0][1]).toEqual(pgpKeys.ada.passphrase);
         expect(opfsResourcesFlushSpy).not.toHaveBeenCalled();
@@ -692,7 +679,7 @@ describe("UpdateResourcesLocalStorage", () => {
     });
 
     it("should update the offline storage with the resources shared with the group available offline", async () => {
-      expect.assertions(5);
+      expect.assertions(6);
 
       const groupId = uuidv4();
 
@@ -717,6 +704,7 @@ describe("UpdateResourcesLocalStorage", () => {
       jest
         .spyOn(service.decryptMetadataService.getOrFindMetadataKeysService, "getOrFindAll")
         .mockImplementation(() => new MetadataKeysCollection([]));
+      jest.spyOn(service.offlineResourcesOPFSStorage, "addOrReplaceResourcesCollection");
       jest.spyOn(service.offlineSecretsOPFSStorage, "addOrReplaceSecretsCollection");
 
       await service.findAndUpdateByIsSharedWithGroup(groupId, pgpKeys.ada.passphrase);
@@ -731,24 +719,15 @@ describe("UpdateResourcesLocalStorage", () => {
       expect(offlineResource.offline.toDto()).toEqual(resourcesDto[1].offline);
       expect(offlineResourcesCollection.getFirstById(resourcesDto[0].id)).toBeUndefined();
 
+      expect(service.offlineResourcesOPFSStorage.addOrReplaceResourcesCollection).toHaveBeenCalledWith(
+        expect.any(ResourcesCollection),
+        pgpKeys.ada.passphrase,
+      );
       expect(service.offlineSecretsOPFSStorage.addOrReplaceSecretsCollection).toHaveBeenNthCalledWith(
         1,
         new SecretsCollection([secretDto]),
         pgpKeys.ada.passphrase,
       );
-    });
-
-    it("should throw before writing the offline storage if no passphrase is available", async () => {
-      expect.assertions(2);
-      const resourcesDto = multipleResourceWithMetadataEncrypted(uuidv4());
-      resourcesDto[1].offline = defaultOfflineItemDto();
-      jest.spyOn(ResourceService.prototype, "findAll").mockImplementation(() => mockPassboltResponse(resourcesDto));
-      jest.spyOn(CanUseOfflineStorageService.prototype, "canUseOfflineStorage").mockResolvedValue(true);
-      jest.spyOn(PassphraseStorageService, "get").mockImplementationOnce(() => null);
-      jest.spyOn(service.offlineResourcesOPFSStorage, "addOrReplaceResourcesCollection");
-
-      await expect(service.findAndUpdateByIsSharedWithGroup(uuidv4())).rejects.toThrow(UserPassphraseRequiredError);
-      expect(service.offlineResourcesOPFSStorage.addOrReplaceResourcesCollection).not.toHaveBeenCalled();
     });
   });
 
@@ -886,7 +865,7 @@ describe("UpdateResourcesLocalStorage", () => {
       offlineStorageResourceCollection.items.forEach((item) => {
         item.metadata = metadata.withAdaKey.encryptedMetadata[0];
       });
-      await service.offlineResourcesOPFSStorage.set(offlineStorageResourceCollection);
+      await service.offlineResourcesOPFSStorage.set(offlineStorageResourceCollection, pgpKeys.ada.passphrase);
       expect(await service.offlineResourcesOPFSStorage.get()).toHaveLength(2); // 2 resources should be in the offline storage
 
       // the resources in the folder on the API does not have resource2 anymore but resources1 remains and is changed.
@@ -933,7 +912,11 @@ describe("UpdateResourcesLocalStorage", () => {
       const updatedResource3 = updatedOfflineResourceLocalStorage.getFirstById(resourcesDto[3].id); // this resource should have been removed
       expect(updatedResource3).toBeUndefined();
 
-      expect(service.offlineResourcesOPFSStorage.deleteResources).toHaveBeenNthCalledWith(1, [resourcesDto[3].id]);
+      expect(service.offlineResourcesOPFSStorage.deleteResources).toHaveBeenNthCalledWith(
+        1,
+        [resourcesDto[3].id],
+        pgpKeys.ada.passphrase,
+      );
       expect(service.offlineSecretsOPFSStorage.deleteByResourceIds).toHaveBeenNthCalledWith(
         1,
         [resourcesDto[3].id],

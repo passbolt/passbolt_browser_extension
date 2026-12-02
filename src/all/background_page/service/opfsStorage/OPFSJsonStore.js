@@ -194,19 +194,6 @@ class OPFSJSONStore {
   }
 
   /**
-   * Set the key with the value
-   * @param {string} key
-   * @param {any} value
-   * @return {Promise<*>}
-   */
-  async set(key, value) {
-    assertString(key);
-    return this._mutate((data) => {
-      data[key] = value;
-    });
-  }
-
-  /**
    * Delete a key in the json object
    * @param {string} key
    * @return {Promise<*>}

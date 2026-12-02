@@ -22,7 +22,6 @@ import OfflineSecretsOPFSStorage from "../opfsStorage/offlineSecretsOPFSStorage"
 import CanUseOfflineStorageService from "../offline/canUseOfflineStorageService";
 import SecretsCollection from "passbolt-styleguide/src/shared/models/entity/secret/secretsCollection";
 import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
-import PassphraseStorageService from "../session_storage/passphraseStorageService";
 
 const RESOURCES_UPDATE_ALL_LS_LOCK_PREFIX = "RESOURCES_UPDATE_LS_LOCK_";
 
@@ -146,9 +145,6 @@ class FindAndUpdateResourcesLocalStorage {
       return;
     }
 
-    // Get the passphrase before the first write: a retry must find the stores untouched.
-    passphrase = passphrase || (await PassphraseStorageService.getOrFail());
-
     // Diff against the cached snapshot. Resources whose "modified" matches the cache are unchanged
     // and their secrets are still valid - skip them entirely.
     const cachedResources = (await this.offlineResourcesOPFSStorage.get()) || [];
@@ -160,7 +156,7 @@ class FindAndUpdateResourcesLocalStorage {
       .map((fresh) => fresh.id);
     const removedResourceIds = cachedResources.filter((r) => !freshIds.has(r.id)).map((r) => r.id);
 
-    await this.offlineResourcesOPFSStorage.set(offlineEncryptedResourcesCollection);
+    await this.offlineResourcesOPFSStorage.set(offlineEncryptedResourcesCollection, passphrase);
 
     if (removedResourceIds.length > 0) {
       await this.offlineSecretsOPFSStorage.deleteByResourceIds(removedResourceIds, passphrase);
@@ -254,7 +250,7 @@ class FindAndUpdateResourcesLocalStorage {
       localStorageResourcesCollection.removeMany(remainingResourcesIds);
       if (canUseOffline) {
         // Delete resources and secrets store in offline if the resources have been deleted (or permissions revoked)
-        await this.offlineResourcesOPFSStorage.deleteResources(remainingResourcesIds);
+        await this.offlineResourcesOPFSStorage.deleteResources(remainingResourcesIds, passphrase);
         await this.offlineSecretsOPFSStorage.deleteByResourceIds(remainingResourcesIds, passphrase);
       }
     }
@@ -296,10 +292,10 @@ class FindAndUpdateResourcesLocalStorage {
       return;
     }
 
-    // Get the passphrase before the first write: a retry must find the stores untouched.
-    passphrase = passphrase || (await PassphraseStorageService.getOrFail());
-
-    await this.offlineResourcesOPFSStorage.addOrReplaceResourcesCollection(offlineEncryptedResourcesCollection);
+    await this.offlineResourcesOPFSStorage.addOrReplaceResourcesCollection(
+      offlineEncryptedResourcesCollection,
+      passphrase,
+    );
     // Get resource Ids to update the secret of the resources updated
     const resourceOfflineIds = offlineEncryptedResourcesCollection.items.map((resource) => resource.id);
     const resourcesWithSecrets = await this.findResourcesServices.findAllByIdsForOffline(resourceOfflineIds);

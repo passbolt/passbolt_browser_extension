@@ -62,7 +62,7 @@ describe("UnmarkOfflineItemService", () => {
       expect(ResourceLocalStorage.updateResource).toHaveBeenCalledTimes(1);
       expect(ResourceLocalStorage.updateResource.mock.calls[0][0].offline).toBeNull();
       // OPFS cleanup is keyed by the resource id, not the offline item id.
-      expect(OfflineResourcesOPFSStorage.prototype.delete).toHaveBeenCalledWith(resourceId);
+      expect(OfflineResourcesOPFSStorage.prototype.delete).toHaveBeenCalledWith(resourceId, "passphrase");
       expect(OfflineSecretsOPFSStorage.prototype.deleteByResourceId).toHaveBeenCalledWith(resourceId, "passphrase");
     });
 

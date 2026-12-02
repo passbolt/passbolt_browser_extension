@@ -90,7 +90,7 @@ class MarkOfflineResourceService {
         await this.metadataKeyOPFSStorage.set(metadataKeys, passphrase);
       }
     }
-    await this.offlineResourcesOPFSStorage.addResource(resourceEntity);
+    await this.offlineResourcesOPFSStorage.addResource(resourceEntity, passphrase);
     await this.offlineSecretsOPFSStorage.addSecret(resourceEntity.secrets.items[0], passphrase);
   }
 }

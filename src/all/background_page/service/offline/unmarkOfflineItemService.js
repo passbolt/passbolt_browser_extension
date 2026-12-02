@@ -47,7 +47,7 @@ class UnmarkOfflineItemService {
       // Clear the offline item from the resource and update it in the local storage.
       resourceEntity.offline = null;
       await ResourceLocalStorage.updateResource(resourceEntity);
-      await this.offlineResourcesOPFSStorage.delete(resourceId);
+      await this.offlineResourcesOPFSStorage.delete(resourceId, passphrase);
       await this.offlineSecretsOPFSStorage.deleteByResourceId(resourceId, passphrase);
     }
     return result.body;

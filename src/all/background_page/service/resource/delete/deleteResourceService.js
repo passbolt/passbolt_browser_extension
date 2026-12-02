@@ -73,7 +73,7 @@ class DeleteResourceService {
     // Drop the offline-cached copies + secrets.
     if (hasOfflineResources) {
       this.progressService.finishStep(i18n.t("Updating offline resources storage"), true);
-      await this.offlineResourcesOPFSStorage.deleteResources(resourceIds);
+      await this.offlineResourcesOPFSStorage.deleteResources(resourceIds, passphrase);
       await this.offlineSecretsOPFSStorage.deleteByResourceIds(resourceIds, passphrase);
     }
   }

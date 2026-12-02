@@ -83,7 +83,10 @@ describe("MarkOfflineResourceService", () => {
       expect(result).toEqual(new OfflineItemEntity(apiResponse));
       expect(ResourceLocalStorage.updateResource).toHaveBeenCalledWith(resourceEntityExpected);
       expect(service.metadataKeyOPFSStorage.get).not.toHaveBeenCalled();
-      expect(service.offlineResourcesOPFSStorage.addResource).toHaveBeenCalledWith(expectedResourceEncryptedEntity);
+      expect(service.offlineResourcesOPFSStorage.addResource).toHaveBeenCalledWith(
+        expectedResourceEncryptedEntity,
+        pgpKeys.ada.passphrase,
+      );
       expect(service.offlineSecretsOPFSStorage.addSecret).toHaveBeenCalledWith(
         expectedResourceEncryptedEntity.secrets.items[0],
         pgpKeys.ada.passphrase,
@@ -147,7 +150,10 @@ describe("MarkOfflineResourceService", () => {
         new MetadataKeysCollection(expectedMetadataKeysDto),
         pgpKeys.ada.passphrase,
       );
-      expect(service.offlineResourcesOPFSStorage.addResource).toHaveBeenCalledWith(expectedResourceEncryptedEntity);
+      expect(service.offlineResourcesOPFSStorage.addResource).toHaveBeenCalledWith(
+        expectedResourceEncryptedEntity,
+        pgpKeys.ada.passphrase,
+      );
       expect(service.offlineSecretsOPFSStorage.addSecret).toHaveBeenCalledWith(
         expectedResourceEncryptedEntity.secrets.items[0],
         pgpKeys.ada.passphrase,

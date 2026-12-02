@@ -201,7 +201,7 @@ class ResourceUpdateService {
     if (updatedResourceEntity.isMetadataDecrypted()) {
       return;
     }
-    await this.offlineResourcesOPFSStorage.updateResource(updatedResourceEntity);
+    await this.offlineResourcesOPFSStorage.updateResource(updatedResourceEntity, passphrase);
 
     const secretEntity = updatedResourceEntity.secret;
     if (!secretUpdated || !secretEntity) {

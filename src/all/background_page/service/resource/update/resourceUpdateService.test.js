@@ -1160,7 +1160,7 @@ describe("ResourceUpdateService", () => {
 
       await resourceUpdateService.updateOfflineStorage(entity, true, pgpKeys.ada.passphrase);
 
-      expect(updateResourceSpy).toHaveBeenCalledWith(entity);
+      expect(updateResourceSpy).toHaveBeenCalledWith(entity, pgpKeys.ada.passphrase);
       expect(updateSecretSpy).toHaveBeenCalledWith(entity.secret, pgpKeys.ada.passphrase);
     });
 
@@ -1192,9 +1192,9 @@ describe("ResourceUpdateService", () => {
         .spyOn(resourceUpdateService.offlineSecretsOPFSStorage, "updateSecret")
         .mockResolvedValue();
 
-      await resourceUpdateService.updateOfflineStorage(entity, false);
+      await resourceUpdateService.updateOfflineStorage(entity, false, pgpKeys.ada.passphrase);
 
-      expect(updateResourceSpy).toHaveBeenCalledWith(entity);
+      expect(updateResourceSpy).toHaveBeenCalledWith(entity, pgpKeys.ada.passphrase);
       expect(updateSecretSpy).not.toHaveBeenCalled();
     });
 
@@ -1210,7 +1210,7 @@ describe("ResourceUpdateService", () => {
 
       await resourceUpdateService.updateOfflineStorage(entity, true, pgpKeys.ada.passphrase);
 
-      expect(updateResourceSpy).toHaveBeenCalledWith(entity);
+      expect(updateResourceSpy).toHaveBeenCalledWith(entity, pgpKeys.ada.passphrase);
       expect(updateSecretSpy).toHaveBeenCalledWith(entity.secret, pgpKeys.ada.passphrase);
     });
   });

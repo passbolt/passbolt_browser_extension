@@ -23,7 +23,6 @@ import PassphraseStorageService from "../session_storage/passphraseStorageServic
 import SsoKitTemporaryStorageService from "../session_storage/ssoKitTemporaryStorageService";
 import WebauthnSetupCeremonySessionStorageService from "../sessionStorage/webauthnSetupCeremonySessionStorageService";
 import RbacsLocalStorage from "../local_storage/rbacLocalStorage";
-import User from "../../model/user";
 import PasswordPoliciesLocalStorage from "../local_storage/passwordPoliciesLocalStorage";
 import PasswordExpirySettingsLocalStorage from "../local_storage/passwordExpirySettingsLocalStorage";
 import KeepSessionAliveService from "../session_storage/keepSessionAliveService";
@@ -45,6 +44,7 @@ import MetadataKeyOPFSStorage from "../opfsStorage/metadataKeyOPFSStorage";
 import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
 import OfflineSecretsOPFSStorage from "../opfsStorage/offlineSecretsOPFSStorage";
 import PasskeyVerificationPreferenceLocalStorage from "../local_storage/passkeyVerificationPreferenceLocalStorage";
+import Log from "../../model/log";
 
 /**
  * Flush storage data when:
@@ -80,12 +80,15 @@ class LocalStorageService {
   }
 
   static async flushAccountBasedStorages() {
-    // If no user is yet configured no need to continue.
-    if (!User.getInstance().isValid()) {
+    let account;
+    try {
+      // Throws if no account is associated with the extension.
+      account = await GetActiveAccountService.get();
+    } catch (error) {
+      console.error(error);
+      Log.write({ level: "debug", message: "Could not retrieve the account associated with the extension." });
       return;
     }
-
-    const account = await GetActiveAccountService.get();
 
     /*
      * Resolve the offline capability before flushing anything, so the decision can never depend on the

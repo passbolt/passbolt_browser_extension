@@ -13,7 +13,8 @@
  *
  * On extension update available service
  */
-import User from "../../model/user";
+import AuthenticationStatusService from "../authenticationStatusService";
+import MfaAuthenticationRequiredError from "../../error/mfaAuthenticationRequiredError";
 import WebIntegrationPagemod from "../../pagemod/webIntegrationPagemod";
 import WorkerService from "../worker/workerService";
 import PublicWebsiteSignInPagemod from "../../pagemod/publicWebsiteSignInPagemod";
@@ -66,24 +67,21 @@ class OnExtensionUpdateAvailableService {
  * @returns {Promise<boolean>}
  */
 const isUserAuthenticated = async () => {
-  const user = User.getInstance();
-  // Check if user is valid
-  if (user.isValid()) {
-    try {
-      const account = await getActiveAccountService.get();
-      const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
-      const getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
+  try {
+    const account = await getActiveAccountService.get();
+    const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
+    const getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
       const activeSession = await getOrFindActiveSessionService.getOrFind();
-      return activeSession.isAuthenticated;
-    } catch (error) {
-      /*
-       * Service unavailable
-       */
-      console.debug("The Service is unavailable to check if the user is authenticated");
-      console.error(error);
-    }
+    return activeSession.isAuthenticated;
+  } catch (error) {
+
+    /*
+     * Service unavailable
+     */
+    console.debug("The Service is unavailable to check if the user is authenticated");
+    console.error(error);
+    return false;
   }
-  return false;
 };
 
 export default OnExtensionUpdateAvailableService;

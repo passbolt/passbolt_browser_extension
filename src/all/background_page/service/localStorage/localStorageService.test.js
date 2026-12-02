@@ -86,7 +86,7 @@ describe("LocalStorageService", () => {
       expect(browser.alarms.clear).toHaveBeenCalledWith("SessionKeepAlive");
       expect(browser.storage.session.remove).toHaveBeenCalledWith("temp_server_part_sso_kit");
       expect(browser.storage.session.remove).toHaveBeenCalledWith("webauthn-setup-ceremony");
-      expect(GetActiveAccountService.get).not.toHaveBeenCalled();
+      expect(GetActiveAccountService.get).toHaveBeenCalledTimes(1);
       expect(UserMeLocalStorage.prototype.flush).not.toHaveBeenCalled();
       expect(MetadataTypesSettingsLocalStorage.prototype.flush).not.toHaveBeenCalled();
       expect(MetadataKeysSessionStorage.prototype.flush).not.toHaveBeenCalled();

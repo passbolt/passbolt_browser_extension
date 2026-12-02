@@ -62,7 +62,7 @@ describe("The passkey channel between the patch and the bridge", () => {
     window.addEventListener = pageWindow.addEventListener.bind(pageWindow);
     window.removeEventListener = pageWindow.removeEventListener.bind(pageWindow);
     window.dispatchEvent = pageWindow.dispatchEvent.bind(pageWindow);
-    global.document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    global.document = Object.assign(new EventTarget(), { visibilityState: "visible", hasFocus: jest.fn(() => true) });
     delete globalThis[Symbol.for(PASSKEY_BRIDGE_GUARD_KEY)];
     PasskeyBridgeContentScriptService.pendingRelay = null;
     PasskeyBridgeContentScriptService.rateLimitService = new PasskeyBridgeRateLimitContentScriptService();

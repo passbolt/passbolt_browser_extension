@@ -53,7 +53,7 @@ describe("PasskeyBridgeContentScriptService", () => {
     PasskeyBridgeContentScriptService.pendingRelay = null;
     PasskeyBridgeContentScriptService.rateLimitService = new PasskeyBridgeRateLimitContentScriptService();
     backgroundPorts = [];
-    global.document = Object.assign(new EventTarget(), { visibilityState: "visible" });
+    global.document = Object.assign(new EventTarget(), { visibilityState: "visible", hasFocus: jest.fn(() => true) });
     pageWindow = new EventTarget();
     window.addEventListener = pageWindow.addEventListener.bind(pageWindow);
     window.removeEventListener = pageWindow.removeEventListener.bind(pageWindow);
@@ -176,6 +176,79 @@ describe("PasskeyBridgeContentScriptService", () => {
       jest.advanceTimersByTime(1000);
       relay();
       expect(chrome.runtime.connect).toHaveBeenCalledTimes(6);
+    });
+
+    it.each([
+      ["create", "required"],
+      ["create", undefined],
+      ["get", "optional"],
+      ["get", undefined],
+    ])(
+      "should step aside without contacting the background when the page asks a modal %s (%s) without the focus",
+      async (requestType, mediation) => {
+        expect.assertions(2);
+        document.hasFocus.mockReturnValue(false);
+        await expect(relay(defaultPasskeyRequestDto({ requestType, mediation }))).resolves.toStrictEqual(
+          PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+        );
+        expect(chrome.runtime.connect).not.toHaveBeenCalled();
+      },
+    );
+
+    it("should leave the pending request alone when a modal one comes without the focus", async () => {
+      expect.assertions(3);
+      const pending = relay();
+      document.hasFocus.mockReturnValue(false);
+      await relay(defaultPasskeyRequestDto({ mediation: "optional" }));
+      expect(backgroundPorts[0].disconnect).not.toHaveBeenCalled();
+      expect(backgroundPorts).toHaveLength(1);
+      backgroundPorts[0].emitMessage({ success: true, result: { action: "answer", credential: { id: "AAEC" } } });
+      await expect(pending).resolves.toStrictEqual({
+        success: true,
+        error: null,
+        data: { credential: { id: "AAEC" } },
+      });
+    });
+
+    it("should relay a conditional request made without the focus", () => {
+      expect.assertions(1);
+      document.hasFocus.mockReturnValue(false);
+      relay(defaultPasskeyRequestDto({ mediation: "conditional" }));
+      expect(backgroundPorts[0].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto());
+    });
+
+    it("should step aside, and leave the pending request alone, when a conditional create comes without the focus", async () => {
+      expect.assertions(3);
+      relay();
+      document.hasFocus.mockReturnValue(false);
+      await expect(relay(defaultPasskeyRequestDto({ requestType: "create" }))).resolves.toStrictEqual(
+        PASSKEY_CHANNEL_STEP_ASIDE_ANSWER,
+      );
+      expect(backgroundPorts).toHaveLength(1);
+      expect(backgroundPorts[0].disconnect).not.toHaveBeenCalled();
+    });
+
+    it("should hand the pending request back to the browser when a modal one comes with the focus after one without", async () => {
+      expect.assertions(3);
+      const pending = relay();
+      document.hasFocus.mockReturnValue(false);
+      await relay(defaultPasskeyRequestDto({ mediation: "optional" }));
+      document.hasFocus.mockReturnValue(true);
+      relay(defaultPasskeyRequestDto({ mediation: "optional" }));
+      await expect(pending).resolves.toStrictEqual(PASSKEY_CHANNEL_STEP_ASIDE_ANSWER);
+      expect(backgroundPorts).toHaveLength(2);
+      expect(backgroundPorts[1].postMessage).toHaveBeenCalledWith(defaultPasskeyRequestDto({ mediation: "optional" }));
+    });
+
+    it("should not count the requests made without the focus toward the rate limit", async () => {
+      expect.assertions(1);
+      document.hasFocus.mockReturnValue(false);
+      for (let i = 0; i < 6; i++) {
+        await relay(defaultPasskeyRequestDto({ mediation: "optional" }));
+      }
+      document.hasFocus.mockReturnValue(true);
+      relay(defaultPasskeyRequestDto({ mediation: "optional" }));
+      expect(chrome.runtime.connect).toHaveBeenCalledTimes(1);
     });
 
     it("should step aside when the extension context is invalidated", async () => {

@@ -40,6 +40,12 @@ class PasskeyBridgeContentScriptService {
    * @returns {Promise<{success: boolean, error: object, data: object}|null>} The answer for the patch.
    */
   async relay(request, signal, onTaken) {
+    // Browsers refuse a document without focus: this stops pages from opening passbolt's window from the background.
+    const isConditionalGet = request.requestType === "get" && request.mediation === "conditional";
+    if (!isConditionalGet && !document.hasFocus()) {
+      return PASSKEY_CHANNEL_STEP_ASIDE_ANSWER;
+    }
+
     if (!this.rateLimitService.accept()) {
       return PASSKEY_CHANNEL_STEP_ASIDE_ANSWER;
     }

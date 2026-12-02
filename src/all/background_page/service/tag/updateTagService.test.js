@@ -18,6 +18,7 @@ import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiC
 import CollectionValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/collectionValidationError";
 import { defaultResourcesDtos } from "passbolt-styleguide/src/shared/models/entity/resource/resourcesCollection.test.data";
 import { defaultPassboltResponseEntity } from "passbolt-styleguide/src/shared/models/entity/apiService/PassboltResponseEntity.test.data";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 import UpdateTagService from "./updateTagService";
 import TagEntity from "../../model/entity/tag/tagEntity";
@@ -203,7 +204,36 @@ describe("UpdateTagService", () => {
 
       const updatedTag = await service.update(tagToUpdate);
 
-      expect(service.offlineResourcesOPFSStorage.replaceTag).toHaveBeenCalledWith(tagToUpdate.id, updatedTag);
+      expect(service.offlineResourcesOPFSStorage.replaceTag).toHaveBeenCalledWith(tagToUpdate.id, updatedTag, null);
+    });
+
+    it("should pass the passphrase to the offline resources storage if an offline resource holds the tag", async () => {
+      expect.assertions(1);
+
+      const passphrase = "passphrase";
+      jest.spyOn(service.tagService, "update").mockResolvedValue(updateResponse);
+      jest.spyOn(ResourceLocalStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(ResourceLocalStorage, "set");
+      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "replaceTag").mockResolvedValue();
+
+      const updatedTag = await service.update(tagToUpdate, passphrase);
+
+      expect(service.offlineResourcesOPFSStorage.replaceTag).toHaveBeenCalledWith(
+        tagToUpdate.id,
+        updatedTag,
+        passphrase,
+      );
+    });
+
+    it("should throw before calling the API if an offline resource holds the tag and no passphrase is available", async () => {
+      expect.assertions(2);
+
+      jest.spyOn(service.tagService, "update").mockResolvedValue(updateResponse);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+
+      await expect(() => service.update(tagToUpdate)).rejects.toThrow(UserPassphraseRequiredError);
+      expect(service.tagService.update).not.toHaveBeenCalled();
     });
 
     it("should throw a TypeError if the tag parameter is not a TagEntity", async () => {

@@ -19,6 +19,7 @@ import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiC
 import { defaultResourceDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import CollectionValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/collectionValidationError";
 import { defaultPassboltResponseEntity } from "passbolt-styleguide/src/shared/models/entity/apiService/PassboltResponseEntity.test.data";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 import ResourceLocalStorage from "../local_storage/resourceLocalStorage";
 import { defaultTagsDtos } from "../../model/entity/tag/tagsCollection.test.data";
@@ -244,7 +245,39 @@ describe("UpdateResourceTagsService", () => {
       expect(service.offlineResourcesOPFSStorage.updateResourceTags).toHaveBeenCalledWith(
         resourceDto.id,
         updatedTagsCollection,
+        null,
       );
+    });
+
+    it("should pass the passphrase to the offline resources storage if the resource is offline", async () => {
+      expect.assertions(1);
+
+      const passphrase = "passphrase";
+      jest.spyOn(service.tagService, "updateResourceTags").mockResolvedValue(updateResponse);
+      jest.spyOn(ResourceLocalStorage, "getResourceById").mockResolvedValue(resourceDto);
+      jest.spyOn(ResourceLocalStorage, "updateResource").mockResolvedValue();
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getOfflineResourceById").mockResolvedValue(resourceDto);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "updateResourceTags").mockResolvedValue();
+
+      await service.updateResourceTags(resourceDto.id, updatedTagsCollection, passphrase);
+
+      expect(service.offlineResourcesOPFSStorage.updateResourceTags).toHaveBeenCalledWith(
+        resourceDto.id,
+        updatedTagsCollection,
+        passphrase,
+      );
+    });
+
+    it("should throw before calling the API if the resource is offline and no passphrase is available", async () => {
+      expect.assertions(2);
+
+      jest.spyOn(service.tagService, "updateResourceTags").mockResolvedValue(updateResponse);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getOfflineResourceById").mockResolvedValue(resourceDto);
+
+      await expect(() => service.updateResourceTags(resourceDto.id, updatedTagsCollection)).rejects.toThrow(
+        UserPassphraseRequiredError,
+      );
+      expect(service.tagService.updateResourceTags).not.toHaveBeenCalled();
     });
 
     it("should throw an Error if the resourceId parameter is not a valid uuid", async () => {
@@ -559,6 +592,37 @@ describe("UpdateResourceTagsService", () => {
       await service.addTagsToResources([resourcesDto[0].id], new TagsCollection(resourcesDto[0].tags));
 
       expect(service.offlineResourcesOPFSStorage.updateResourcesTags).not.toHaveBeenCalled();
+    });
+
+    it("should pass the passphrase to the offline resources storage if an updated resource is offline", async () => {
+      expect.assertions(1);
+
+      const passphrase = "passphrase";
+      jest.spyOn(ResourceLocalStorage, "get").mockResolvedValue(resourcesDto);
+      jest.spyOn(service.tagService, "updateResourceTags").mockResolvedValue(updateResponse);
+      jest.spyOn(ResourceLocalStorage, "set").mockResolvedValue();
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getOfflineResourcesByIds").mockResolvedValue([resourcesDto[1]]);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "updateResourcesTags").mockResolvedValue();
+
+      await service.addTagsToResources(resourceIds, updatedTagsCollection, {}, passphrase);
+
+      expect(service.offlineResourcesOPFSStorage.updateResourcesTags).toHaveBeenCalledWith(
+        expect.any(ResourcesCollection),
+        passphrase,
+      );
+    });
+
+    it("should throw before calling the API if an updated resource is offline and no passphrase is available", async () => {
+      expect.assertions(2);
+
+      jest.spyOn(ResourceLocalStorage, "get").mockResolvedValue(resourcesDto);
+      jest.spyOn(service.tagService, "updateResourceTags").mockResolvedValue(updateResponse);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getOfflineResourcesByIds").mockResolvedValue([resourcesDto[1]]);
+
+      await expect(() => service.addTagsToResources(resourceIds, updatedTagsCollection)).rejects.toThrow(
+        UserPassphraseRequiredError,
+      );
+      expect(service.tagService.updateResourceTags).not.toHaveBeenCalled();
     });
 
     it("should do nothing if given an empty array", async () => {

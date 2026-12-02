@@ -12,6 +12,7 @@
  * @since         6.0.0
  */
 import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 import DeleteTagController from "./deleteTagController";
 import { defaultTagDto } from "../../model/entity/tag/tagEntity.test.data";
@@ -36,6 +37,24 @@ describe("DeleteTagController", () => {
 
       await controller.exec(tagDto.id);
       expect(controller.deleteTagService.delete).toHaveBeenCalledTimes(1);
+    });
+
+    it("should call the service a second time with the passphrase if the first time it failed", async () => {
+      expect.assertions(3);
+
+      const passphrase = "passphrase";
+      const controller = new DeleteTagController(null, null, defaultApiClientOptions(), account);
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(passphrase);
+      jest
+        .spyOn(controller.deleteTagService, "delete")
+        .mockRejectedValueOnce(new UserPassphraseRequiredError())
+        .mockResolvedValueOnce();
+
+      await controller.exec(tagDto.id);
+
+      expect(controller.deleteTagService.delete).toHaveBeenCalledTimes(2);
+      expect(controller.deleteTagService.delete).toHaveBeenCalledWith(tagDto.id);
+      expect(controller.deleteTagService.delete).toHaveBeenCalledWith(tagDto.id, passphrase);
     });
 
     it("should throw an Error if tagId is not a valid uuid", async () => {

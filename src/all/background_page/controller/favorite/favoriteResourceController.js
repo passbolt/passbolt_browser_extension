@@ -13,7 +13,9 @@
  */
 
 import FavoriteResourceService from "../../service/favorite/favoriteResourceService";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 class FavoriteResourceController {
   /**
@@ -27,6 +29,7 @@ class FavoriteResourceController {
     this.worker = worker;
     this.requestId = requestId;
     this.favoriteResourceService = new FavoriteResourceService(apiClientOptions, account);
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -50,7 +53,15 @@ class FavoriteResourceController {
    */
   async exec(resourceId) {
     assertUuid(resourceId);
-    return await this.favoriteResourceService.addResourceToFavorite(resourceId);
+    try {
+      return await this.favoriteResourceService.addResourceToFavorite(resourceId);
+    } catch (error) {
+      if (!(error instanceof UserPassphraseRequiredError)) {
+        throw error;
+      }
+      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+      return await this.favoriteResourceService.addResourceToFavorite(resourceId, passphrase);
+    }
   }
 }
 

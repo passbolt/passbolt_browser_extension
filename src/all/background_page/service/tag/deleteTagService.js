@@ -16,6 +16,7 @@ import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import TagApiService from "../api/tag/tagApiService";
 import ResourceLocalStorage from "../local_storage/resourceLocalStorage";
 import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
 
 export default class DeleteTagService {
   /**
@@ -64,6 +65,7 @@ export default class DeleteTagService {
   /**
    * Delete a tag.
    * @param {string} tagId The tag's id to remove
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @returns {Promise} A promise that is resolved once the operation is successful
    * @throws {Error} if tagId is not a valid uuid
    * @throws {PassboltServiceUnavailableError} if service is not reachable
@@ -72,11 +74,17 @@ export default class DeleteTagService {
    * @throws {CollectionValidationError} if the returned local resources are malformed
    * @throws {Error} if local storage operation failed
    */
-  async delete(tagId) {
+  async delete(tagId, passphrase = null) {
+    // The offline copies are signed on write, get the passphrase before calling the API
+    const offlineResources = await this.offlineResourcesOPFSStorage.get();
+    if (offlineResources?.some((resource) => resource.tags?.some((tag) => tag.id === tagId))) {
+      passphrase = passphrase || (await PassphraseStorageService.getOrFail());
+    }
+
     await this._deleteTagApi(tagId);
     await this._deleteTagLocalStorage(tagId);
 
     // Mirror the tag deletion to offline storage. No-op if no offline resource holds the tag.
-    await this.offlineResourcesOPFSStorage.removeTagById(tagId);
+    await this.offlineResourcesOPFSStorage.removeTagById(tagId, passphrase);
   }
 }

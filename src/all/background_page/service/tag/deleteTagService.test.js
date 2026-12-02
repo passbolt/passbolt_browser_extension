@@ -17,6 +17,7 @@ import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiC
 import CollectionValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/collectionValidationError";
 import { defaultResourcesDtos } from "passbolt-styleguide/src/shared/models/entity/resource/resourcesCollection.test.data";
 import { defaultPassboltResponseEntity } from "passbolt-styleguide/src/shared/models/entity/apiService/PassboltResponseEntity.test.data";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 import DeleteTagService from "./deleteTagService";
 import TagEntity from "../../model/entity/tag/tagEntity";
@@ -174,7 +175,32 @@ describe("DeleteTagService", () => {
 
       await service.delete(tagToDeleteId);
 
-      expect(service.offlineResourcesOPFSStorage.removeTagById).toHaveBeenCalledWith(tagToDeleteId);
+      expect(service.offlineResourcesOPFSStorage.removeTagById).toHaveBeenCalledWith(tagToDeleteId, null);
+    });
+
+    it("should pass the passphrase to the offline resources storage if an offline resource holds the tag", async () => {
+      expect.assertions(1);
+
+      const passphrase = "passphrase";
+      jest.spyOn(service.tagService, "delete").mockResolvedValue(deleteResponse);
+      jest.spyOn(ResourceLocalStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(ResourceLocalStorage, "set");
+      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "removeTagById").mockResolvedValue();
+
+      await service.delete(tagToDeleteId, passphrase);
+
+      expect(service.offlineResourcesOPFSStorage.removeTagById).toHaveBeenCalledWith(tagToDeleteId, passphrase);
+    });
+
+    it("should throw before calling the API if an offline resource holds the tag and no passphrase is available", async () => {
+      expect.assertions(2);
+
+      jest.spyOn(service.tagService, "delete").mockResolvedValue(deleteResponse);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+
+      await expect(() => service.delete(tagToDeleteId)).rejects.toThrow(UserPassphraseRequiredError);
+      expect(service.tagService.delete).not.toHaveBeenCalled();
     });
 
     it("should throw an error when given a malformed UUID", async () => {

@@ -20,6 +20,7 @@ import { defaultAccountDto } from "../../model/entity/account/accountEntity.test
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import { storeActiveAccount, writeStoredAccounts } from "../local_storage/accountLocalStorage.test.data";
+import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 
 describe("GetActiveAccountService", () => {
   beforeEach(async () => {
@@ -85,20 +86,21 @@ describe("GetActiveAccountService", () => {
   it.each([
     {
       scenario: "has been tampered",
-      tamper: (dto) => ({ ...dto, server_public_armored_key: pgpKeys.admin.public }),
+      tamper: (dto) => writeStoredAccounts([{ ...dto, server_public_armored_key: pgpKeys.admin.public }]),
       error: "Signed digest did not match",
     },
     {
       scenario: "is not signed",
-      tamper: (dto) => ({ ...dto, signature: undefined }),
-      error: "The signature should be of type string.",
+      tamper: () => browser.storage.local.remove(AccountLocalStorage.ACCOUNTS_METADATA_LOCAL_STORAGE_KEY),
+      error: EntityValidationError,
     },
   ])(
     "GetActiveAccountService:get should throw and not fall back to the legacy account if the stored account $scenario",
     async ({ tamper, error }) => {
       expect.assertions(2);
       const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
-      await writeStoredAccounts([tamper(storedAccountDto)]);
+      await tamper(storedAccountDto);
+      AccountLocalStorage.flushCache();
       jest.spyOn(GetLegacyAccountService, "get");
       // execution
       await expect(getActiveAccountService.get()).rejects.toThrow(error);

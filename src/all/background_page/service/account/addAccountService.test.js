@@ -38,7 +38,6 @@ describe("AddAccountService", () => {
     const storedAccountDto = await AccountLocalStorage.getActiveAccount();
     expect(storedAccountDto).toStrictEqual({
       ...defaultAccountDto(),
-      signature: expect.any(String),
     });
     expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     expect(service.keyring.importPrivate).toHaveBeenCalledWith(accountEntity.userPrivateArmoredKey);

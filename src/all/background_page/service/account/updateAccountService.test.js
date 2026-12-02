@@ -64,7 +64,6 @@ describe("UpdateAccountService", () => {
       expect(storedAccountDto).toStrictEqual({
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         server_public_armored_key: pgpKeys.ada.public,
-        signature: expect.any(String),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     });
@@ -221,7 +220,6 @@ describe("UpdateAccountService", () => {
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         first_name: "Grace",
         last_name: "Hopper",
-        signature: expect.any(String),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     });
@@ -297,7 +295,6 @@ describe("UpdateAccountService", () => {
       expect(storedAccountDto).toStrictEqual({
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         security_token: securityToken.toDto(),
-        signature: expect.any(String),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     });

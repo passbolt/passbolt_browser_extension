@@ -94,7 +94,6 @@ describe("RecoverAccountController", () => {
       const storedAccountDto = await AccountLocalStorage.getActiveAccount();
       expect(storedAccountDto).toStrictEqual({
         ...expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: expect.any(String),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
       expect(() => User.getInstance().get()).toThrow("The user is not set");

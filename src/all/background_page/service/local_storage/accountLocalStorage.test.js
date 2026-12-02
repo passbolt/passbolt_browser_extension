@@ -23,10 +23,14 @@ import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import SignMessageService from "../crypto/signMessageService";
 import {
   defaultAccountSignature,
+  readStoredAccountMetadata,
   signAccountDto,
+  storeActiveAccount,
   verifyStoredAccountSignature,
+  writeStoredAccountMetadata,
   writeStoredAccounts,
 } from "./accountLocalStorage.test.data";
+import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 
 /**
  * Replace the account signature by a placeholder, for the tests on the storage mechanics (cache, locks, entries
@@ -89,9 +93,7 @@ describe("AccountLocalStorage", () => {
       await AccountLocalStorage.deleteByUserIdAndType(accountRecovery.userId, accountRecovery.type);
       jest.spyOn(browser.storage.local, "get");
       const result = await AccountLocalStorage.get();
-      expect(result).toEqual([
-        { ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN), signature: defaultAccountSignature() },
-      ]);
+      expect(result).toEqual([account.toDto(AccountLocalStorage.DEFAULT_CONTAIN)]);
       expect(browser.storage.local.get).not.toHaveBeenCalled();
     });
 
@@ -116,10 +118,7 @@ describe("AccountLocalStorage", () => {
       await expect(AccountLocalStorage.updateActiveAccount(updatedAccount, pgpKeys.ada.passphrase)).rejects.toThrow(
         "update error",
       );
-      expect(await AccountLocalStorage.getActiveAccount()).toEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toEqual(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
     });
   });
 
@@ -156,17 +155,39 @@ describe("AccountLocalStorage", () => {
       expect(await AccountLocalStorage.getAndVerifyActiveAccount()).toStrictEqual(storedAccountDto);
     });
 
+    it("Should verify an account whose property was set after the entity was built", async () => {
+      expect.assertions(1);
+      // A property set after the entity is built is added last to its dto, while an entity built from the stored dto
+      // orders it as its schema: the signed text must not depend on that order.
+      const accountDto = defaultAccountDto();
+      delete accountDto.user_key_fingerprint;
+      const account = new AccountEntity(accountDto);
+      account.set("user_key_fingerprint", pgpKeys.ada.fingerprint);
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      AccountLocalStorage.flushCache();
+      const verifiedAccountDto = await AccountLocalStorage.getAndVerifyActiveAccount();
+      expect(verifiedAccountDto.user_key_fingerprint).toStrictEqual(pgpKeys.ada.fingerprint);
+    });
+
+    it("Should verify the account read from the local storage with its keys in another order", async () => {
+      expect.assertions(1);
+      // Chrome returns the stored objects with their keys sorted, not in the order they were written.
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      const storedAccountDto = await AccountLocalStorage.getActiveAccount();
+      const reorderedAccountDto = Object.fromEntries(Object.entries(storedAccountDto).reverse());
+      await writeStoredAccounts([reorderedAccountDto]);
+      expect(await AccountLocalStorage.getAndVerifyActiveAccount()).toStrictEqual(reorderedAccountDto);
+    });
+
     it("Should return the signed account stored in the local storage", async () => {
       expect.assertions(2);
       const account = new AccountEntity(defaultAccountDto());
       await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
       AccountLocalStorage.flushCache();
       const accountDto = await AccountLocalStorage.getAndVerifyActiveAccount();
-      expect(accountDto).toStrictEqual({
-        ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: expect.any(String),
-      });
-      expect(accountDto.signature).toMatch(/^-----BEGIN PGP SIGNATURE-----/);
+      expect(accountDto).toStrictEqual(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+      expect((await readStoredAccountMetadata(accountDto)).signature).toMatch(/^-----BEGIN PGP SIGNATURE-----/);
     });
 
     it("Should return undefined if no active account is stored", async () => {
@@ -180,40 +201,53 @@ describe("AccountLocalStorage", () => {
       expect(await AccountLocalStorage.getAndVerifyActiveAccount()).toBeUndefined();
     });
 
+    it("Should throw if the account metadata is missing", async () => {
+      expect.assertions(1);
+      const accountDto = new AccountEntity(defaultAccountDto()).toDto(AccountLocalStorage.DEFAULT_CONTAIN);
+      await writeStoredAccounts([accountDto]);
+      await expectVerificationError(EntityValidationError);
+    });
+
     it.each([
       { scenario: "missing", signature: undefined, error: "The signature should be of type string." },
-      { scenario: "null", signature: null, error: "The signature should be of type string." },
-      { scenario: "not a string", signature: 42, error: "The signature should be of type string." },
-      { scenario: "empty", signature: "", error: "The signature should be a valid openpgp signature." },
+      { scenario: "null", signature: null, error: EntityValidationError },
+      { scenario: "not a string", signature: 42, error: EntityValidationError },
+      { scenario: "empty", signature: "", error: EntityValidationError },
       {
         scenario: "not an armored signature",
         signature: defaultAccountSignature(),
         error: "The signature should be a valid openpgp signature.",
       },
-    ])("Should throw if the signature is $scenario", async ({ signature, error }) => {
+    ])("Should throw if the signature in the account metadata is $scenario", async ({ signature, error }) => {
       expect.assertions(1);
       const accountDto = new AccountEntity(defaultAccountDto()).toDto(AccountLocalStorage.DEFAULT_CONTAIN);
-      await writeStoredAccounts([signature === undefined ? accountDto : { ...accountDto, signature }]);
+      await writeStoredAccounts([accountDto]);
+      await writeStoredAccountMetadata(accountDto, signature);
       await expectVerificationError(error);
     });
 
     it.each([
-      { property: "server_public_armored_key", value: pgpKeys.admin.public },
-      { property: "domain", value: "https://attacker.passbolt.local" },
-      { property: "first_name", value: "Mallory" },
-    ])("Should throw if the signed property $property changed", async ({ property, value }) => {
+      { property: "server_public_armored_key", value: pgpKeys.admin.public, error: "Signed digest did not match" },
+      { property: "first_name", value: "Mallory", error: "Signed digest did not match" },
+      // The domain is part of the account id: the account no longer finds its metadata.
+      { property: "domain", value: "https://attacker.passbolt.local", error: EntityValidationError },
+    ])("Should throw if the signed property $property changed", async ({ property, value, error }) => {
       expect.assertions(1);
       const account = new AccountEntity(defaultAccountDto());
       await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
       const storedAccountDto = await AccountLocalStorage.getActiveAccount();
       await writeStoredAccounts([{ ...storedAccountDto, [property]: value }]);
-      await expectVerificationError("Signed digest did not match");
+      await expectVerificationError(error);
     });
 
     it("Should throw if the account was signed with another key", async () => {
       expect.assertions(1);
       const accountDto = new AccountEntity(defaultAccountDto()).toDto(AccountLocalStorage.DEFAULT_CONTAIN);
-      await writeStoredAccounts([await signAccountDto(accountDto, pgpKeys.admin.private, pgpKeys.admin.passphrase)]);
+      await writeStoredAccounts([accountDto]);
+      await writeStoredAccountMetadata(
+        accountDto,
+        await signAccountDto(accountDto, pgpKeys.admin.private, pgpKeys.admin.passphrase),
+      );
       await expectVerificationError("Could not find signing key with key ID");
     });
 
@@ -227,14 +261,11 @@ describe("AccountLocalStorage", () => {
         server_public_armored_key: pgpKeys.admin.public,
         user_public_armored_key: pgpKeys.admin.public,
       };
-      const signedTamperedAccountDto = await signAccountDto(
-        tamperedAccountDto,
-        pgpKeys.admin.private,
-        pgpKeys.admin.passphrase,
-      );
-      await writeStoredAccounts([signedTamperedAccountDto]);
+      const signature = await signAccountDto(tamperedAccountDto, pgpKeys.admin.private, pgpKeys.admin.passphrase);
+      await writeStoredAccounts([tamperedAccountDto]);
+      await writeStoredAccountMetadata(tamperedAccountDto, signature);
       // The signature alone verifies with the stored public key: only the fingerprint check catches it.
-      expect(await verifyStoredAccountSignature(signedTamperedAccountDto)).toBe(true);
+      expect(await verifyStoredAccountSignature(tamperedAccountDto)).toBe(true);
       await expectVerificationError("The account public key does not match its private key.");
     });
 
@@ -341,16 +372,21 @@ describe("AccountLocalStorage", () => {
       mockAccountSigning();
     });
 
-    it("Should add an account type Account in the local storage, with its signature next to it", async () => {
-      expect.assertions(2);
+    it("Should add an account type Account in the local storage, with its signature in its metadata", async () => {
+      expect.assertions(4);
       const account = new AccountEntity(defaultAccountDto());
+      jest.spyOn(browser.storage.local, "set");
       await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accounts).toHaveLength(1);
-      expect(accounts[0]).toEqual({
-        ...account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS),
-        signature: defaultAccountSignature(),
+      expect(accounts[0]).toStrictEqual(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+      const metadataKey = AccountLocalStorage.ACCOUNTS_METADATA_LOCAL_STORAGE_KEY;
+      const { [metadataKey]: accountsMetadata } = await browser.storage.local.get([metadataKey]);
+      expect(accountsMetadata).toStrictEqual({
+        [account.id]: { last_updated: expect.any(String), signature: defaultAccountSignature() },
       });
+      // Expect the account and its metadata to be written in a single call.
+      expect(browser.storage.local.set).toHaveBeenCalledTimes(1);
     });
 
     it("Should not add an account if the type is not Account in the local storage", async () => {
@@ -380,10 +416,7 @@ describe("AccountLocalStorage", () => {
       expect.assertions(3);
       for (let i = 0; i < sampleSize; i++) {
         const account = new AccountEntity(defaultAccountDto());
-        accountsToAdd.push({
-          ...account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS),
-          signature: defaultAccountSignature(),
-        });
+        accountsToAdd.push(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
         await addFn(account);
       }
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
@@ -431,10 +464,7 @@ describe("AccountLocalStorage", () => {
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accounts).toEqual([
         accountRecovery.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        {
-          ...updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-          signature: defaultAccountSignature(),
-        },
+        updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
       ]);
     });
 
@@ -454,7 +484,7 @@ describe("AccountLocalStorage", () => {
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accounts).toEqual([
         otherDomainAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        { ...updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN), signature: defaultAccountSignature() },
+        updatedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
       ]);
     });
 
@@ -481,10 +511,9 @@ describe("AccountLocalStorage", () => {
       expect(console.error).toHaveBeenCalledWith(
         new Error("The account to update is not stored as the active account"),
       );
-      expect(await AccountLocalStorage.getActiveAccount()).toEqual({
-        ...newAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-        signature: defaultAccountSignature(),
-      });
+      expect(await AccountLocalStorage.getActiveAccount()).toEqual(
+        newAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      );
     });
 
     it("Should throw an error if the account is not an AccountEntity", async () => {
@@ -503,7 +532,7 @@ describe("AccountLocalStorage", () => {
       await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
       AccountLocalStorage.flushCache();
       const storedAccountDto = await AccountLocalStorage.getActiveAccount();
-      expect(storedAccountDto.signature).toMatch(/^-----BEGIN PGP SIGNATURE-----/);
+      expect((await readStoredAccountMetadata(storedAccountDto)).signature).toMatch(/^-----BEGIN PGP SIGNATURE-----/);
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     });
 
@@ -512,9 +541,9 @@ describe("AccountLocalStorage", () => {
       const account = new AccountEntity(defaultAccountDto());
       await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
       AccountLocalStorage.flushCache();
-      const storedAccountDto = { ...(await AccountLocalStorage.getActiveAccount()) };
-      delete storedAccountDto.signature;
-      expect(storedAccountDto).toStrictEqual(account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(
+        account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
+      );
     });
 
     it("Should store a new signature when the active account is updated", async () => {
@@ -528,6 +557,22 @@ describe("AccountLocalStorage", () => {
       const storedAccountDto = await AccountLocalStorage.getActiveAccount();
       expect(storedAccountDto.first_name).toStrictEqual("Grace");
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+    });
+
+    it("Should replace the metadata of the active account when it is updated", async () => {
+      expect.assertions(3);
+      const account = new AccountEntity(defaultAccountDto());
+      await AccountLocalStorage.addActiveAccount(account, pgpKeys.ada.passphrase);
+      const metadataBeforeUpdate = await readStoredAccountMetadata(account.toDto());
+      const updatedAccount = new AccountEntity(account.toDto(AccountEntity.ALL_CONTAIN_OPTIONS));
+      updatedAccount.firstName = "Grace";
+      jest.spyOn(browser.storage.local, "set");
+      await AccountLocalStorage.updateActiveAccount(updatedAccount, pgpKeys.ada.passphrase);
+      const metadataAfterUpdate = await readStoredAccountMetadata(updatedAccount.toDto());
+      expect(metadataAfterUpdate.signature).not.toStrictEqual(metadataBeforeUpdate.signature);
+      expect(await verifyStoredAccountSignature(await AccountLocalStorage.getActiveAccount())).toBe(true);
+      // Expect the account and its metadata to be written in a single call.
+      expect(browser.storage.local.set).toHaveBeenCalledTimes(1);
     });
 
     it("Should store a signature that does not verify once a signed property changes", async () => {
@@ -590,6 +635,18 @@ describe("AccountLocalStorage", () => {
       await AccountLocalStorage.deleteByUserIdAndType(uuidv4(), AccountEntity.TYPE_ACCOUNT);
       const { accounts } = await browser.storage.local.get([AccountLocalStorage.ACCOUNTS_LOCAL_STORAGE_KEY]);
       expect(accounts).toEqual([]);
+    });
+
+    it("Should keep the metadata of the active account when deleting another account type of the same user", async () => {
+      expect.assertions(2);
+      const accountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
+      const accountRecovery = new AccountAccountRecoveryEntity(
+        defaultAccountAccountRecoveryDto({ user_id: accountDto.user_id, domain: accountDto.domain }),
+      );
+      await AccountLocalStorage.add(accountRecovery);
+      await AccountLocalStorage.deleteByUserIdAndType(accountRecovery.userId, accountRecovery.type);
+      expect(await readStoredAccountMetadata(accountDto)).toBeDefined();
+      expect(await AccountLocalStorage.getAndVerifyActiveAccount()).toStrictEqual(accountDto);
     });
 
     it("Should run against a not yet defined local storage", async () => {

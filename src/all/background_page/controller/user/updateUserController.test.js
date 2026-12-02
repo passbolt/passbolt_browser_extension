@@ -86,7 +86,6 @@ describe("UpdateUserController", () => {
         ...account.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
         first_name: "Grace",
         last_name: "Hopper",
-        signature: expect.any(String),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     });

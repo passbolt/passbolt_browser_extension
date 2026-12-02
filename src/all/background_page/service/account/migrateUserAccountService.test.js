@@ -50,7 +50,6 @@ describe("MigrateUserAccountService", () => {
     const storedAccountDto = await AccountLocalStorage.getActiveAccount();
     expect(storedAccountDto).toStrictEqual({
       ...defaultAccountDto(),
-      signature: expect.any(String),
     });
     expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     expect(Config.flushUser).toHaveBeenCalled();
@@ -127,7 +126,6 @@ describe("MigrateUserAccountService", () => {
     // expectations
     expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
       ...accountEntity.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
-      signature: expect.any(String),
     });
     expect(await themeLocalStorage.getData()).toBeUndefined();
     expect(await localeLocalStorage.getData()).toBeUndefined();

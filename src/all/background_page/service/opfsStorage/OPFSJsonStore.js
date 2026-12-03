@@ -36,7 +36,7 @@ class OPFSJSONStore {
    */
   constructor(filename = "store.json") {
     this.filename = filename;
-    this.metdatadaFilename = `${filename}.metadata`;
+    this.metadataFilename = `${filename}.metadata`;
     this._lockName = `opfs-json-store:${filename}`;
     this._writeQueue = Promise.resolve();
   }
@@ -175,7 +175,7 @@ class OPFSJSONStore {
       });
       const metadataText = this._serialize(metadata);
       await this._writeText(this.filename, this._serialize(next ?? data));
-      await this._writeText(this.metdatadaFilename, metadataText);
+      await this._writeText(this.metadataFilename, metadataText);
     });
   }
 
@@ -210,7 +210,7 @@ class OPFSJSONStore {
    */
   async destroy() {
     return this._enqueueWrite(async () => {
-      await this._removeFile(this.signatureFilename);
+      await this._removeFile(this.metadataFilename);
       await this._removeFile(this.filename);
     });
   }
@@ -248,7 +248,7 @@ class OPFSJSONStore {
       const metadataText = this._serialize(metadata.toDto());
       // Write data and metadata
       await this._writeText(this.filename, text);
-      await this._writeText(this.metdatadaFilename, metadataText);
+      await this._writeText(this.metadataFilename, metadataText);
     });
   }
 
@@ -272,7 +272,7 @@ class OPFSJSONStore {
       }
       // Return unverified data if metadata is not valid or the signature is missing or signature is invalid (should be removed to secure data reading)
       try {
-        const metadataDto = await this._readText(this.metdatadaFilename);
+        const metadataDto = await this._readText(this.metadataFilename);
         const metadataEntity = new LocalStorageMetadataEntity(this._parse(metadataDto));
         // Create message
         const message = await OpenpgpAssertion.createMessageOrFail(text);

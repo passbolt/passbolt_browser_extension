@@ -51,6 +51,9 @@ class CreatePasskeyService {
   async create(pendingRequestId, userVerified, passphrase, name) {
     const { preparedRequest } = PendingPasskeyRequestService.get(pendingRequestId);
     try {
+      await this.assertNotExcluded(preparedRequest, passphrase);
+      // The page may have ended the request during the lookup: nothing is saved for it.
+      PendingPasskeyRequestService.get(pendingRequestId);
       const credential = await this.register(preparedRequest, userVerified, passphrase, name);
       PendingPasskeyRequestService.settle(pendingRequestId, {
         success: true,
@@ -73,20 +76,18 @@ class CreatePasskeyService {
   }
 
   /**
-   * Check the excluded credentials, create the credential and save the passkey, then build the registration
-   * response: the site only gets it once the passkey is saved.
+   * Create the credential and save the passkey, then build the registration response: the site only gets it once the
+   * passkey is saved.
    * @param {{options: PasskeyCredentialCreationOptionsEntity, rpId: string, clientDataJson: Uint8Array, origin: string}} preparedRequest
    *   The prepared request.
    * @param {boolean} userVerified Whether the user entered the passphrase.
    * @param {string} passphrase The user passphrase.
    * @param {string} name The name the user chose for the passkey, possibly empty.
    * @returns {Promise<object>} The RegistrationResponseJSON.
-   * @throws {PasskeyCredentialExcludedError} If the site excludes a passkey the user holds.
    * @throws {PasskeyNotRegisteredError} If the passkey may be saved but the response could not be built.
    * @private
    */
   async register(preparedRequest, userVerified, passphrase, name) {
-    await this.assertNotExcluded(preparedRequest, passphrase);
     const credential = await PasskeyAuthenticatorService.makeCredential({ rpId: preparedRequest.rpId, userVerified });
     await this.createPasskeyResourceService.create(preparedRequest, credential, passphrase, name);
 

@@ -190,5 +190,20 @@ describe("CreatePasskeyService", () => {
       expect(CreatePasskeyResourceService.prototype.create).not.toHaveBeenCalled();
       expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
     });
+
+    it("should save nothing when the page ended the request while the excluded passkeys were looked up", async () => {
+      expect.assertions(4);
+      mockPendingRequest();
+      GetOrFindResourcesService.prototype.getOrFindAll.mockImplementation(async () => {
+        PendingPasskeyRequestService.get.mockImplementation(() => {
+          throw new Error("The passkey request is no longer pending.");
+        });
+        return new ResourcesCollection([]);
+      });
+      await expect(create()).rejects.toThrow("The passkey request is no longer pending.");
+      expect(PasskeyAuthenticatorService.makeCredential).not.toHaveBeenCalled();
+      expect(CreatePasskeyResourceService.prototype.create).not.toHaveBeenCalled();
+      expect(PendingPasskeyRequestService.settle).not.toHaveBeenCalled();
+    });
   });
 });

@@ -20,6 +20,7 @@ import OPFSJSONStore from "./OPFSJsonStore";
 import SecretsCollection from "passbolt-styleguide/src/shared/models/entity/secret/secretsCollection";
 import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 
 export const OFFLINE_SECRETS_OPFS_STORAGE_KEY = "secrets_offline";
 
@@ -60,17 +61,18 @@ class OfflineSecretsOPFSStorage {
    */
   async flush() {
     Log.write({ level: "debug", message: "OfflineSecretsOPFSStorage flushed" });
-    await this.opfsStorage.delete(this.storageKey);
+    await this.opfsStorage.destroy();
     delete OfflineSecretsOPFSStorage._runtimeCachedData[this.account.id];
   }
 
   /**
-   * Get the offline resources from the OPFS storage.
+   * Get the offline secrets from the OPFS storage and verify their signature with the user public key.
    * @return {Promise<object|undefined>}
    */
-  async get() {
+  async getAndVerify() {
     if (!OfflineSecretsOPFSStorage._runtimeCachedData[this.account.id]) {
-      const data = await this.opfsStorage.get(this.storageKey);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(this.account.userPublicArmoredKey);
+      const data = await this.opfsStorage.getAndVerify(this.storageKey, [publicKey]);
       if (!data) {
         return;
       }
@@ -122,7 +124,7 @@ class OfflineSecretsOPFSStorage {
    * @return {Promise<object>} resource dto object
    */
   async getOfflineSecretByResourceId(resourceId) {
-    const secrets = await this.get();
+    const secrets = await this.getAndVerify();
     return secrets?.find((item) => item.resource_id === resourceId);
   }
 
@@ -134,7 +136,7 @@ class OfflineSecretsOPFSStorage {
   async addSecret(secretEntity, passphrase = null) {
     assertType(secretEntity, SecretEntity, "The `secretEntity` parameter should be of type SecretEntity");
     await navigator.locks.request(this.storageKey, async () => {
-      const secrets = (await this.get()) || [];
+      const secrets = (await this.getAndVerify()) || [];
       secrets.push(secretEntity.toDto(OfflineSecretsOPFSStorage.DEFAULT_CONTAIN));
       await this._setOPFSStorage(this.storageKey, secrets, passphrase);
       OfflineSecretsOPFSStorage._runtimeCachedData[this.account.id] = secrets;
@@ -155,7 +157,7 @@ class OfflineSecretsOPFSStorage {
   async updateSecret(secretEntity, passphrase = null) {
     assertType(secretEntity, SecretEntity, "The `secretEntity` parameter should be of type SecretEntity");
     await navigator.locks.request(this.storageKey, async () => {
-      const secrets = (await this.get()) || [];
+      const secrets = (await this.getAndVerify()) || [];
       const secretIndex = secrets.findIndex((item) => item.resource_id === secretEntity.resourceId);
       if (secretIndex === -1) {
         throw new Error("The offline secret could not be found in the OPFS storage");
@@ -179,7 +181,7 @@ class OfflineSecretsOPFSStorage {
       "The parameter secretsCollection should be of SecretsCollection type.",
     );
     await navigator.locks.request(this.storageKey, async () => {
-      const secrets = (await this.get()) || [];
+      const secrets = (await this.getAndVerify()) || [];
       secretsCollection.items.forEach((secretEntity) => {
         const secretIndex = secrets.findIndex((item) => item.resource_id === secretEntity.resourceId);
         if (secretIndex === -1) {
@@ -205,7 +207,7 @@ class OfflineSecretsOPFSStorage {
       "The parameter secretsCollection should be of SecretsCollection type.",
     );
     await navigator.locks.request(this.storageKey, async () => {
-      const secrets = (await this.get()) || [];
+      const secrets = (await this.getAndVerify()) || [];
       secretsCollection.items.forEach((secretEntity) => {
         const secretIndex = secrets.findIndex((item) => item.resource_id === secretEntity.resourceId);
         if (secretIndex === -1) {
@@ -227,7 +229,7 @@ class OfflineSecretsOPFSStorage {
   async deleteByResourceId(resourceId, passphrase = null) {
     assertUuid(resourceId, "The parameter resourceId should be a UUID.");
     await navigator.locks.request(this.storageKey, async () => {
-      const secrets = (await this.get()) || [];
+      const secrets = (await this.getAndVerify()) || [];
       if (secrets.length > 0) {
         const secretIndex = secrets.findIndex((item) => item.resource_id === resourceId);
         if (secretIndex !== -1) {
@@ -247,7 +249,7 @@ class OfflineSecretsOPFSStorage {
   async deleteByResourceIds(resourceIds, passphrase = null) {
     assertArrayUUID(resourceIds);
     await navigator.locks.request(this.storageKey, async () => {
-      const secrets = (await this.get()) || [];
+      const secrets = (await this.getAndVerify()) || [];
       if (secrets.length > 0 && resourceIds.length > 0) {
         const setOfResourceIds = new Set(resourceIds);
 

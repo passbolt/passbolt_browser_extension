@@ -70,13 +70,13 @@ class GetPasskeyPassphraseService {
         return storedPassphrase;
       }
     }
-    return this.promptPassphrase(worker, { rpId, purpose, ceremony });
+    return this.promptPassphrase(worker, { purpose, ceremony });
   }
 
   /**
    * Prompt for the passphrase: QuickAccess shows the prompt itself, the in-form menu opens QuickAccess for it.
    * @param {Worker} worker The worker of the user's choice.
-   * @param {{rpId: string, purpose: string, ceremony: string}} [passkeyPrompt] The passkey variant of the prompt.
+   * @param {{purpose: string, ceremony: string}} [passkeyPrompt] The passkey variant of the prompt.
    * @returns {Promise<string>}
    * @private
    */
@@ -87,7 +87,6 @@ class GetPasskeyPassphraseService {
 
     const queryParameters = passkeyPrompt
       ? [
-          { name: "passkeyRpId", value: passkeyPrompt.rpId },
           { name: "passkeyPurpose", value: passkeyPrompt.purpose },
           { name: "passkeyCeremony", value: passkeyPrompt.ceremony },
         ]

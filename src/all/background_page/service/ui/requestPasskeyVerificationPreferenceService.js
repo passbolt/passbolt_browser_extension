@@ -22,18 +22,15 @@ class RequestPasskeyVerificationPreferenceService {
    * Ask the user for their preference: QuickAccess shows the choice screen itself, the in-form menu opens QuickAccess
    * for it.
    * @param {Worker} worker The worker of the user's choice: QuickAccess or the in-form menu.
-   * @param {string} rpId The relying party id the choice screen names.
    * @returns {Promise<string>} The preference the user chose.
    * @throws {UserAbortsOperationError} If the user closes the choice screen.
    */
-  static async request(worker, rpId) {
+  static async request(worker) {
     if (worker.name === InformMenuPagemod.appName) {
-      return RequestInQuickAccessService.request("passkey-verification-preference", [
-        { name: "passkeyRpId", value: rpId },
-      ]);
+      return RequestInQuickAccessService.request("passkey-verification-preference");
     }
 
-    return worker.port.request("passbolt.passkey.request-verification-preference", { rpId });
+    return worker.port.request("passbolt.passkey.request-verification-preference");
   }
 }
 

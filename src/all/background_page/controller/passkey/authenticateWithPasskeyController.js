@@ -60,11 +60,10 @@ class AuthenticateWithPasskeyController {
   async exec(pendingRequestId, resourceId) {
     assertUuid(pendingRequestId);
     assertUuid(resourceId);
-    const { options, rpId } = PendingPasskeyRequestService.get(pendingRequestId).preparedRequest;
+    const { options } = PendingPasskeyRequestService.get(pendingRequestId).preparedRequest;
     const { passphrase, userVerified } = await this.getPasskeyPassphraseService.getPassphrase(
       this.worker,
       options.userVerification,
-      rpId,
       PASSKEY_CEREMONY_GET,
     );
     return this.authenticateWithPasskeyService.authenticate(pendingRequestId, resourceId, passphrase, userVerified);

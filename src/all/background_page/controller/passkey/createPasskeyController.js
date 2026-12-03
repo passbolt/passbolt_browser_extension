@@ -67,11 +67,10 @@ class CreatePasskeyController {
   async exec(pendingRequestId, name) {
     assertUuid(pendingRequestId);
     assertString(name);
-    const { options, rpId } = PendingPasskeyRequestService.get(pendingRequestId).preparedRequest;
+    const { options } = PendingPasskeyRequestService.get(pendingRequestId).preparedRequest;
     const { passphrase, userVerified } = await this.getPasskeyPassphraseService.getPassphrase(
       this.worker,
       options.userVerification,
-      rpId,
       PASSKEY_CEREMONY_CREATE,
     );
     await this.verifyOrTrustMetadataKeyService.verifyTrustedOrTrustNewMetadataKey(passphrase);

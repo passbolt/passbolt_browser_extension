@@ -78,7 +78,6 @@ describe("AuthenticateWithPasskeyController", () => {
       mockPendingRequest("required");
       await createController().exec(pendingRequestId, resourceId);
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-        rpId: "example.com",
         purpose: "verify-organisation",
         ceremony: "get",
       });

@@ -70,10 +70,7 @@ class PasskeyVerificationModeService {
    * @private
    */
   async askPreference(worker) {
-    const value =
-      worker.name === InformMenuPagemod.appName
-        ? await RequestInQuickAccessService.request("passkey-verification-preference")
-        : await worker.port.request("passbolt.passkey.request-verification-preference");
+    const value = await RequestPasskeyVerificationPreferenceService.request(worker);
     const preference = new PasskeyVerificationPreferenceEntity({ value });
     return this.updatePasskeyVerificationPreferenceService.update(preference);
   }

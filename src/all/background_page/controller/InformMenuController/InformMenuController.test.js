@@ -186,7 +186,7 @@ describe("InformMenuController", () => {
       jest.spyOn(webIntegrationPort, "request").mockResolvedValue({ type: "username", value: "" });
       jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
         requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+        passkeys: new ResourcesCollection([passkey]).toDto(),
       });
 
       await controller.getInitialConfiguration(requestId);
@@ -214,7 +214,7 @@ describe("InformMenuController", () => {
         .mockResolvedValue({ type: "password", value: "", isPasskeyField: true });
       jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
         requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+        passkeys: new ResourcesCollection([passkey]).toDto(),
       });
 
       await controller.getInitialConfiguration(requestId);

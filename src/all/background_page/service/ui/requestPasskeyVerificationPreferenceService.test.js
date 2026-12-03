@@ -25,12 +25,8 @@ describe("RequestPasskeyVerificationPreferenceService", () => {
       expect.assertions(2);
       const worker = { port: { request: jest.fn().mockResolvedValue("non_strict") } };
 
-      await expect(RequestPasskeyVerificationPreferenceService.request(worker, "example.com")).resolves.toEqual(
-        "non_strict",
-      );
-      expect(worker.port.request).toHaveBeenCalledWith("passbolt.passkey.request-verification-preference", {
-        rpId: "example.com",
-      });
+      await expect(RequestPasskeyVerificationPreferenceService.request(worker)).resolves.toEqual("non_strict");
+      expect(worker.port.request).toHaveBeenCalledWith("passbolt.passkey.request-verification-preference");
     });
 
     it("opens QuickAccess for the preference after a pick in the in-form menu", async () => {
@@ -38,12 +34,8 @@ describe("RequestPasskeyVerificationPreferenceService", () => {
       const informMenuWorker = { name: InformMenuPagemod.appName, port: { request: jest.fn() } };
       jest.spyOn(RequestInQuickAccessService, "request").mockResolvedValue("strict");
 
-      await expect(
-        RequestPasskeyVerificationPreferenceService.request(informMenuWorker, "example.com"),
-      ).resolves.toEqual("strict");
-      expect(RequestInQuickAccessService.request).toHaveBeenCalledWith("passkey-verification-preference", [
-        { name: "passkeyRpId", value: "example.com" },
-      ]);
+      await expect(RequestPasskeyVerificationPreferenceService.request(informMenuWorker)).resolves.toEqual("strict");
+      expect(RequestInQuickAccessService.request).toHaveBeenCalledWith("passkey-verification-preference");
     });
   });
 });

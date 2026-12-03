@@ -113,7 +113,7 @@ describe("GetPassphraseService", () => {
 
     it("should forward the prompt data and remember nothing when the prompt sends no remember-me choice", async () => {
       expect.assertions(3);
-      const promptData = { rpId: "example.com", purpose: "verify", ceremony: "get" };
+      const promptData = { purpose: "verify", ceremony: "get" };
       const worker = getTestWorker();
       const requestListener = jest.fn(async () => ({ passphrase: expectedPassphrase, rememberMe: false }));
       worker.port.addRequestListener("passbolt.passphrase.request", requestListener);
@@ -265,7 +265,6 @@ describe("GetPassphraseService", () => {
       });
 
       const receivedPassphrasePromise = new GetPassphraseService(account).promptPassphraseInQuickAccess([
-        { name: "passkeyRpId", value: "example.com" },
         { name: "passkeyPurpose", value: "unlock" },
         { name: "passkeyCeremony", value: "create" },
       ]);

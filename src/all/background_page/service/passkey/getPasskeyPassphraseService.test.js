@@ -74,7 +74,6 @@ describe("GetPasskeyPassphraseService", () => {
         });
         expect(PasskeyVerificationModeService.prototype.getPromptPurpose).toHaveBeenCalledWith(worker);
         expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-          rpId: "example.com",
           purpose,
           ceremony: "get",
         });
@@ -103,7 +102,6 @@ describe("GetPasskeyPassphraseService", () => {
         userVerified: true,
       });
       expect(GetPassphraseService.prototype.requestPassphrase).toHaveBeenCalledWith(worker, {
-        rpId: "example.com",
         purpose: "unlock",
         ceremony: "create",
       });
@@ -117,7 +115,6 @@ describe("GetPasskeyPassphraseService", () => {
       await service.getPassphrase(informMenuWorker, "required", "get");
 
       expect(GetPassphraseService.prototype.promptPassphraseInQuickAccess).toHaveBeenCalledWith([
-        { name: "passkeyRpId", value: "example.com" },
         { name: "passkeyPurpose", value: "verify" },
         { name: "passkeyCeremony", value: "get" },
       ]);

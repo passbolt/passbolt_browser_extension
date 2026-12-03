@@ -68,7 +68,7 @@ describe("PasskeyVerificationModeService", () => {
       );
 
       await expect(service.getPromptPurpose(worker)).resolves.toEqual(purpose);
-      expect(worker.port.request).not.toHaveBeenCalled();
+      expect(RequestPasskeyVerificationPreferenceService.request).not.toHaveBeenCalled();
     });
 
     it("asks the user for the preference the first time and saves it", async () => {
@@ -76,18 +76,10 @@ describe("PasskeyVerificationModeService", () => {
       RequestPasskeyVerificationPreferenceService.request.mockResolvedValue("non_strict");
 
       await expect(service.getPromptPurpose(worker)).resolves.toEqual("unlock");
-      expect(worker.port.request).toHaveBeenCalledWith("passbolt.passkey.request-verification-preference");
+      expect(RequestPasskeyVerificationPreferenceService.request).toHaveBeenCalledWith(worker);
       expect(UpdatePasskeyVerificationPreferenceService.prototype.update).toHaveBeenCalledWith(
         new PasskeyVerificationPreferenceEntity({ value: "non_strict" }),
       );
-    });
-
-    it("opens QuickAccess for the preference after a pick in the in-form menu", async () => {
-      expect.assertions(2);
-      RequestInQuickAccessService.request.mockResolvedValue("strict");
-
-      await expect(service.getPromptPurpose(informMenuWorker)).resolves.toEqual("verify");
-      expect(RequestInQuickAccessService.request).toHaveBeenCalledWith("passkey-verification-preference");
     });
 
     it("saves nothing when the user closes the choice screen", async () => {

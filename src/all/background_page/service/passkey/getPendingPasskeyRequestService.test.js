@@ -28,7 +28,7 @@ describe("GetPendingPasskeyRequestService", () => {
   });
 
   describe("::get", () => {
-    it("should give the verified rp id and the names the site wrote", () => {
+    it("should give the verified rp id, the names the site wrote and the PRF support", () => {
       expect.assertions(2);
       const options = new PasskeyCredentialCreationOptionsEntity(defaultPasskeyCredentialCreationOptionsDto());
       jest
@@ -40,7 +40,7 @@ describe("GetPendingPasskeyRequestService", () => {
         rp_id: "example.com",
         name: "Example",
         user_name: "ada@example.com",
-        user_display_name: "Ada Lovelace",
+        prf_support: true,
       });
     });
 
@@ -93,7 +93,7 @@ describe("GetPendingPasskeyRequestService", () => {
   });
 
   describe("::getHeldChoicesForField", () => {
-    it("should give the request held for the field and its passkeys, as the user picks from them", () => {
+    it("should give the request held for the field and its passkeys, as resources", () => {
       expect.assertions(2);
       const passkey = resourcePasskeyDto();
       jest.spyOn(PendingPasskeyRequestService, "findHeldForField").mockReturnValue({
@@ -104,7 +104,7 @@ describe("GetPendingPasskeyRequestService", () => {
       expect(PendingPasskeyRequestService.findHeldForField).toHaveBeenCalledWith(42, "password", true);
       expect(choices).toStrictEqual({
         requestId: pendingRequestId,
-        passkeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+        passkeys: new ResourcesCollection([passkey]).toDto(),
       });
     });
 

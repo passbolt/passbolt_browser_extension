@@ -20,6 +20,7 @@ import AccountEntity from "../../model/entity/account/accountEntity";
 import OPFSJSONStore from "./OPFSJsonStore";
 import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 
 export const OFFLINE_METADATA_KEYS_OPFS_STORAGE_KEY = "metadata_keys_offline";
 
@@ -60,17 +61,18 @@ class MetadataKeyOPFSStorage {
    */
   async flush() {
     Log.write({ level: "debug", message: "MetadataKeyOPFSStorage flushed" });
-    await this.opfsStorage.delete(this.storageKey);
+    await this.opfsStorage.destroy();
     delete MetadataKeyOPFSStorage._runtimeCachedData[this.account.id];
   }
 
   /**
-   * Get the offline metadata keys from the OPFS storage.
+   * Get the offline metadata keys from the OPFS storage and verify their signature with the user public key.
    * @return {Promise<array|undefined>}
    */
-  async get() {
+  async getAndVerify() {
     if (!MetadataKeyOPFSStorage._runtimeCachedData[this.account.id]) {
-      const data = await this.opfsStorage.get(this.storageKey);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(this.account.userPublicArmoredKey);
+      const data = await this.opfsStorage.getAndVerify(this.storageKey, [publicKey]);
       if (!data) {
         return;
       }
@@ -131,7 +133,7 @@ class MetadataKeyOPFSStorage {
    * @return {Promise<object|undefined>} metadata key dto
    */
   async getOfflineMetadataKeyById(id) {
-    const metadataKeys = await this.get();
+    const metadataKeys = await this.getAndVerify();
     return metadataKeys?.find((item) => item.id === id);
   }
 
@@ -143,7 +145,7 @@ class MetadataKeyOPFSStorage {
   async addMetadataKey(metadataKeyEntity, passphrase = null) {
     MetadataKeyOPFSStorage.assertEntityBeforeSave(metadataKeyEntity);
     await navigator.locks.request(this.storageKey, async () => {
-      const metadataKeys = (await this.get()) || [];
+      const metadataKeys = (await this.getAndVerify()) || [];
       metadataKeys.push(metadataKeyEntity.toDto(MetadataKeyOPFSStorage.DEFAULT_CONTAIN));
       await this._setOPFSStorage(this.storageKey, metadataKeys, passphrase);
       MetadataKeyOPFSStorage._runtimeCachedData[this.account.id] = metadataKeys;
@@ -159,7 +161,7 @@ class MetadataKeyOPFSStorage {
   async updateMetadataKey(metadataKeyEntity, passphrase = null) {
     MetadataKeyOPFSStorage.assertEntityBeforeSave(metadataKeyEntity);
     await navigator.locks.request(this.storageKey, async () => {
-      const metadataKeys = (await this.get()) || [];
+      const metadataKeys = (await this.getAndVerify()) || [];
       const metadataKeyIndex = metadataKeys.findIndex((item) => item.id === metadataKeyEntity.id);
       if (metadataKeyIndex === -1) {
         throw new Error("The offline metadata key could not be found in the OPFS storage");
@@ -188,7 +190,7 @@ class MetadataKeyOPFSStorage {
       );
     }
     await navigator.locks.request(this.storageKey, async () => {
-      const metadataKeys = (await this.get()) || [];
+      const metadataKeys = (await this.getAndVerify()) || [];
       metadataKeysCollection.items.forEach((metadataKeyEntity) => {
         MetadataKeyOPFSStorage.assertEntityBeforeSave(metadataKeyEntity);
         const metadataKeyIndex = metadataKeys.findIndex((item) => item.id === metadataKeyEntity.id);
@@ -211,7 +213,7 @@ class MetadataKeyOPFSStorage {
   async delete(metadataKeyId, passphrase = null) {
     assertUuid(metadataKeyId, "The parameter metadataKeyId should be a UUID.");
     await navigator.locks.request(this.storageKey, async () => {
-      const metadataKeys = (await this.get()) || [];
+      const metadataKeys = (await this.getAndVerify()) || [];
       if (metadataKeys.length > 0) {
         const metadataKeyIndex = metadataKeys.findIndex((item) => item.id === metadataKeyId);
         if (metadataKeyIndex !== -1) {

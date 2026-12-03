@@ -42,6 +42,17 @@ describe("OPFSJSONStore", () => {
       const emptyResult = await opfsJsonStore.get("opfs-json-test");
       expect(emptyResult).toStrictEqual(undefined);
     });
+
+    it("Delete a key when the file does not exist.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+      await opfsJsonStore.destroy();
+
+      await opfsJsonStore.delete("opfs-json-test");
+
+      const emptyResult = await opfsJsonStore.get("opfs-json-test");
+      expect(emptyResult).toStrictEqual(undefined);
+    });
   });
 
   describe("::signAndSet", () => {
@@ -76,6 +87,21 @@ describe("OPFSJSONStore", () => {
 
       const emptyResult = await opfsJsonStore.get("opfs-json-test");
       expect(emptyResult).toStrictEqual(undefined);
+    });
+
+    it("Store data when the file does not exist.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+      await opfsJsonStore.destroy();
+      const dummyData = {
+        test: "This is a test",
+      };
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+
+      await opfsJsonStore.signAndSet("opfs-json-test", dummyData, [adminDecryptedKey]);
+
+      const result = await opfsJsonStore.get("opfs-json-test");
+      expect(result).toStrictEqual(dummyData);
     });
 
     it("Throw an error if the key is not a string.", async () => {
@@ -123,6 +149,26 @@ describe("OPFSJSONStore", () => {
 
       const emptyResult = await opfsJsonStore.get("opfs-json-test");
       expect(emptyResult).toStrictEqual(undefined);
+    });
+
+    it("Return undefined if the file does not exist.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+      await opfsJsonStore.destroy();
+
+      const adminPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.public);
+      const result = await opfsJsonStore.getAndVerify("opfs-json-test", [adminPublicKey]);
+      expect(result).toStrictEqual(undefined);
+    });
+
+    it("Return undefined if the file is empty.", async () => {
+      expect.assertions(1);
+      const opfsJsonStore = new OPFSJSONStore("test.json");
+      await opfsJsonStore._writeText(opfsJsonStore.filename, "");
+
+      const adminPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.public);
+      const result = await opfsJsonStore.getAndVerify("opfs-json-test", [adminPublicKey]);
+      expect(result).toStrictEqual(undefined);
     });
 
     it("Throw an error if the key is not a string.", async () => {

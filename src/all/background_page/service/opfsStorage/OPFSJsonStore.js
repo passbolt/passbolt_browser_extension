@@ -110,11 +110,11 @@ class OPFSJSONStore {
   /**
    * Parse the data file content.
    * @param {string|null} text
-   * @return {object}
+   * @return {object|undefined}
    * @private
    */
   _parse(text) {
-    return text ? JSON.parse(text) : {};
+    return text ? JSON.parse(text) : undefined;
   }
 
   /**
@@ -168,7 +168,7 @@ class OPFSJSONStore {
    */
   _mutate(mutator) {
     return this._enqueueWrite(async () => {
-      const data = this._parse(await this._readText(this.filename));
+      const data = this._parse(await this._readText(this.filename)) ?? {};
       const next = await mutator(data);
       const metadata = new LocalStorageMetadataEntity({
         last_updated: new Date().toISOString(),
@@ -189,7 +189,7 @@ class OPFSJSONStore {
     // but they'll wait for any in-flight exclusive writer to finish.
     return this._withSharedLock(async () => {
       const data = this._parse(await this._readText(this.filename));
-      return key === undefined ? data : data[key];
+      return key === undefined ? data : data?.[key];
     });
   }
 
@@ -234,7 +234,7 @@ class OPFSJSONStore {
     assertString(key);
     OpenpgpAssertion.assertDecryptedPrivateKeys(signingKeys);
     return this._enqueueWrite(async () => {
-      const data = this._parse(await this._readText(this.filename));
+      const data = this._parse(await this._readText(this.filename)) ?? {};
       data[key] = value;
       const text = this._serialize(data);
       // Create message
@@ -268,7 +268,7 @@ class OPFSJSONStore {
     return this._withSharedLock(async () => {
       const text = await this._readText(this.filename);
       if (text == null) {
-        return {};
+        return;
       }
       // Return unverified data if metadata is not valid or the signature is missing or signature is invalid (should be removed to secure data reading)
       try {
@@ -284,7 +284,7 @@ class OPFSJSONStore {
       } catch (error) {
         console.warn(error);
         const data = this._parse(await this._readText(this.filename));
-        return key === undefined ? data : data[key];
+        return key === undefined ? data : data?.[key];
       }
     });
   }

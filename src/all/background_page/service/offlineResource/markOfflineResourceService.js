@@ -83,7 +83,7 @@ class MarkOfflineResourceService {
     // Warning: Retrieve the resource up to date from the API could have a delta with the one in the local storage
     const resourceEntity = await this.findResourcesService.findOneByIdForOffline(resourceId);
     if (resourceEntity.metadataKeyType === METADATA_KEY_TYPE_METADATA_KEY) {
-      const metadataKey = await this.metadataKeyOPFSStorage.get();
+      const metadataKey = await this.metadataKeyOPFSStorage.getAndVerify();
       if (!metadataKey) {
         // Retrieve the metadata keys and update the metadata key OPFS storage.
         const metadataKeys = await this.findMetadataKeysService.findAllForSessionStorage();

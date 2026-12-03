@@ -173,7 +173,7 @@ describe("FindAndUpdateMetadataKeysSessionStorageFromOPFSService", () => {
 
       let resolve;
       const promise = new Promise((_resolve) => (resolve = _resolve));
-      const opfsGetSpy = jest.spyOn(service.metadataKeyOPFSStorage, "get").mockImplementation(() => promise);
+      const opfsGetSpy = jest.spyOn(service.metadataKeyOPFSStorage, "getAndVerify").mockImplementation(() => promise);
       jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
 
       const promiseFirstCall = service.findAndUpdateAll();

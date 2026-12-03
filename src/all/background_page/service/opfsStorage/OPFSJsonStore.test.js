@@ -58,7 +58,7 @@ describe("OPFSJSONStore", () => {
       const result = await opfsJsonStore._readText(opfsJsonStore.filename);
       const resultMessage = await OpenpgpAssertion.createMessageOrFail(result);
 
-      const metadata = JSON.parse(await opfsJsonStore._readText(opfsJsonStore.metdatadaFilename));
+      const metadata = JSON.parse(await opfsJsonStore._readText(opfsJsonStore.metadataFilename));
       const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
 
       const adminPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.public);

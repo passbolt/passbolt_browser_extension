@@ -214,7 +214,7 @@ describe("UpdateTagService", () => {
       jest.spyOn(service.tagService, "update").mockResolvedValue(updateResponse);
       jest.spyOn(ResourceLocalStorage, "get").mockResolvedValue(resourcesCollectionDto);
       jest.spyOn(ResourceLocalStorage, "set");
-      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getAndVerify").mockResolvedValue(resourcesCollectionDto);
       jest.spyOn(service.offlineResourcesOPFSStorage, "replaceTag").mockResolvedValue();
 
       const updatedTag = await service.update(tagToUpdate, passphrase);
@@ -230,7 +230,7 @@ describe("UpdateTagService", () => {
       expect.assertions(2);
 
       jest.spyOn(service.tagService, "update").mockResolvedValue(updateResponse);
-      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getAndVerify").mockResolvedValue(resourcesCollectionDto);
 
       await expect(() => service.update(tagToUpdate)).rejects.toThrow(UserPassphraseRequiredError);
       expect(service.tagService.update).not.toHaveBeenCalled();

@@ -332,7 +332,9 @@ describe("UpdateResourcesLocalStorage", () => {
       beforeEach(() => {
         // Spy on the actual instances held by the service under test so we are not at the mercy
         // of prototype-vs-instance method resolution.
-        opfsResourcesGetSpy = jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(undefined);
+        opfsResourcesGetSpy = jest
+          .spyOn(service.offlineResourcesOPFSStorage, "getAndVerify")
+          .mockResolvedValue(undefined);
         opfsResourcesSetSpy = jest.spyOn(service.offlineResourcesOPFSStorage, "set").mockResolvedValue();
         opfsResourcesFlushSpy = jest.spyOn(service.offlineResourcesOPFSStorage, "flush").mockResolvedValue();
         opfsSecretsAddOrReplaceSpy = jest
@@ -465,7 +467,9 @@ describe("UpdateResourcesLocalStorage", () => {
       beforeEach(() => {
         // Spy on the actual instances held by the service under test so we are not at the mercy
         // of prototype-vs-instance method resolution.
-        opfsResourcesGetSpy = jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(undefined);
+        opfsResourcesGetSpy = jest
+          .spyOn(service.offlineResourcesOPFSStorage, "getAndVerify")
+          .mockResolvedValue(undefined);
         opfsResourcesSetSpy = jest.spyOn(service.offlineResourcesOPFSStorage, "set").mockResolvedValue();
         opfsResourcesFlushSpy = jest.spyOn(service.offlineResourcesOPFSStorage, "flush").mockResolvedValue();
         opfsSecretsAddOrReplaceSpy = jest
@@ -709,7 +713,9 @@ describe("UpdateResourcesLocalStorage", () => {
 
       await service.findAndUpdateByIsSharedWithGroup(groupId, pgpKeys.ada.passphrase);
 
-      const offlineResourcesCollection = new ResourcesCollection(await service.offlineResourcesOPFSStorage.get());
+      const offlineResourcesCollection = new ResourcesCollection(
+        await service.offlineResourcesOPFSStorage.getAndVerify(),
+      );
 
       expect(offlineResourcesCollection).toHaveLength(1); // only the resource available offline is stored
 
@@ -866,7 +872,7 @@ describe("UpdateResourcesLocalStorage", () => {
         item.metadata = metadata.withAdaKey.encryptedMetadata[0];
       });
       await service.offlineResourcesOPFSStorage.set(offlineStorageResourceCollection, pgpKeys.ada.passphrase);
-      expect(await service.offlineResourcesOPFSStorage.get()).toHaveLength(2); // 2 resources should be in the offline storage
+      expect(await service.offlineResourcesOPFSStorage.getAndVerify()).toHaveLength(2); // 2 resources should be in the offline storage
 
       // the resources in the folder on the API does not have resource2 anymore but resources1 remains and is changed.
       // findAllByIds (secrets fetch) returns the same resource decorated with its secret.
@@ -899,7 +905,7 @@ describe("UpdateResourcesLocalStorage", () => {
       await service.findAndUpdateAllByParentFolderId(parentFolderId, pgpKeys.ada.passphrase);
 
       const updatedOfflineResourceLocalStorage = new ResourcesCollection(
-        await service.offlineResourcesOPFSStorage.get(),
+        await service.offlineResourcesOPFSStorage.getAndVerify(),
       );
 
       expect(updatedOfflineResourceLocalStorage).toHaveLength(1); //1 resource should be removed compared to the original data

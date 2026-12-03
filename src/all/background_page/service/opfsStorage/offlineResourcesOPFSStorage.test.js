@@ -36,6 +36,7 @@ import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/us
 describe("OfflineResourcesOPFSStorage", () => {
   let account, storage;
   beforeEach(async () => {
+    jest.clearAllMocks();
     account = new AccountEntity(defaultAccountDto());
     storage = new OfflineResourcesOPFSStorage(account);
     jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
@@ -43,21 +44,33 @@ describe("OfflineResourcesOPFSStorage", () => {
     await storage.flush();
   });
 
-  describe("::get", () => {
+  describe("::getAndVerify", () => {
     it("Should return undefined if nothing stored in the storage", async () => {
-      expect.assertions(1);
-      const result = await storage.get();
+      expect.assertions(2);
+      const result = await storage.getAndVerify();
       expect(result).toBeUndefined();
+      expect(console.warn).not.toHaveBeenCalled();
     });
 
     it("Should return content stored in the OPFS storage", async () => {
-      expect.assertions(3);
+      expect.assertions(4);
       const resourcesDto = [resourceMetadataEncryptedDto()];
       await storage._setOPFSStorage(storage.storageKey, resourcesDto);
-      const result = await storage.get();
+      const result = await storage.getAndVerify();
       expect(result).toEqual(expect.any(Array));
       expect(result).toHaveLength(1);
       expect(result).toEqual(resourcesDto);
+      expect(console.warn).not.toHaveBeenCalled();
+    });
+
+    it("Should log the verification error and return the content if it is signed with another key", async () => {
+      expect.assertions(2);
+      const resourcesDto = [resourceMetadataEncryptedDto()];
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+      await storage.opfsStorage.signAndSet(storage.storageKey, resourcesDto, [adminDecryptedKey]);
+      const result = await storage.getAndVerify();
+      expect(result).toEqual(resourcesDto);
+      expect(console.warn).toHaveBeenCalledTimes(1);
     });
 
     it("Should initialize the cache when getting the data for the first time", async () => {
@@ -65,7 +78,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesDto = [resourceMetadataEncryptedDto()];
       await storage._setOPFSStorage(storage.storageKey, resourcesDto);
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
-      await storage.get();
+      await storage.getAndVerify();
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toBeDefined();
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toEqual(expect.any(Array));
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toHaveLength(1);
@@ -78,10 +91,10 @@ describe("OfflineResourcesOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, resourcesDto);
       // call a first time to initialize the cache.
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
-      await storage.get();
+      await storage.getAndVerify();
       // delete voluntarily the local storage data to ensure it is not used.
       await storage.opfsStorage.delete(storage.storageKey);
-      const result = await storage.get();
+      const result = await storage.getAndVerify();
       expect(result).toEqual(expect.any(Array));
       expect(result).toHaveLength(1);
       expect(result).toEqual(resourcesDto);
@@ -133,11 +146,12 @@ describe("OfflineResourcesOPFSStorage", () => {
 
   describe("::_setOPFSStorage", () => {
     it("Should sign the data with the passphrase stored in session", async () => {
-      expect.assertions(1);
+      expect.assertions(2);
       const resourcesDto = [resourceMetadataEncryptedDto()];
       await storage._setOPFSStorage(storage.storageKey, resourcesDto);
       const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(resourcesDto);
+      expect(console.warn).not.toHaveBeenCalled();
     });
 
     it("Should throw if no passphrase is given nor stored in session", async () => {
@@ -161,15 +175,16 @@ describe("OfflineResourcesOPFSStorage", () => {
       ["delete", (dto) => [dto.id]],
       ["deleteResources", (dto) => [[dto.id]]],
     ])("Should sign with the passphrase given to ::%s", async (method, getArguments) => {
-      expect.assertions(1);
+      expect.assertions(2);
       const resourceDto = resourceMetadataEncryptedDto({ tags: [defaultTagDto()] });
       await storage._setOPFSStorage(storage.storageKey, [resourceDto]);
       jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
       await storage[method](...getArguments(resourceDto), pgpKeys.ada.passphrase);
       const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(
-        await storage.get(),
+        await storage.getAndVerify(),
       );
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 
@@ -889,7 +904,7 @@ describe("OfflineResourcesOPFSStorage", () => {
         resourceMetadataEncryptedDto(),
       ]);
       await expect(storage.addOrReplaceResourcesCollection(resources)).rejects.toThrow(UserPassphraseRequiredError);
-      expect(await storage.get()).toEqual([resourceDto]);
+      expect(await storage.getAndVerify()).toEqual([resourceDto]);
     });
   });
 
@@ -1008,6 +1023,14 @@ describe("OfflineResourcesOPFSStorage", () => {
       const storageData = await storage.opfsStorage.get(storage.storageKey);
       expect(storageData).toBeUndefined();
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
+    });
+
+    it("Should leave nothing to verify: the next read returns undefined and logs no verification error", async () => {
+      expect.assertions(2);
+      await storage.set(new ResourcesCollection([resourceMetadataEncryptedDto()]));
+      await storage.flush();
+      expect(await storage.getAndVerify()).toBeUndefined();
+      expect(console.warn).not.toHaveBeenCalled();
     });
   });
 

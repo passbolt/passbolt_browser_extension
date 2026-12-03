@@ -147,7 +147,7 @@ class FindAndUpdateResourcesLocalStorage {
 
     // Diff against the cached snapshot. Resources whose "modified" matches the cache are unchanged
     // and their secrets are still valid - skip them entirely.
-    const cachedResources = (await this.offlineResourcesOPFSStorage.get()) || [];
+    const cachedResources = (await this.offlineResourcesOPFSStorage.getAndVerify()) || [];
     const cachedById = new Map(cachedResources.map((r) => [r.id, r]));
     const freshIds = new Set(offlineEncryptedResourcesCollection.items.map((r) => r.id));
 

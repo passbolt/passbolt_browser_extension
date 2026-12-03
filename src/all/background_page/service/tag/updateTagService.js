@@ -90,7 +90,7 @@ export default class UpdateTagService {
    */
   async update(tag, passphrase = null) {
     // The offline copies are signed on write, get the passphrase before calling the API
-    const offlineResources = await this.offlineResourcesOPFSStorage.get();
+    const offlineResources = await this.offlineResourcesOPFSStorage.getAndVerify();
     if (offlineResources?.some((resource) => resource.tags?.some((resourceTag) => resourceTag.id === tag.id))) {
       passphrase = passphrase || (await PassphraseStorageService.getOrFail());
     }

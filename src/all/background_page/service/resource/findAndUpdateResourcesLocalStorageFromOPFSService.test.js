@@ -198,7 +198,9 @@ describe("FindAndUpdateResourcesLocalStorageFromOPFSService", () => {
 
       let resolve;
       const promise = new Promise((_resolve) => (resolve = _resolve));
-      const opfsGetSpy = jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockImplementation(() => promise);
+      const opfsGetSpy = jest
+        .spyOn(service.offlineResourcesOPFSStorage, "getAndVerify")
+        .mockImplementation(() => promise);
 
       const promiseFirstCall = service.findAndUpdateAll(pgpKeys.ada.passphrase);
       const promiseSecondCall = service.findAndUpdateAll(pgpKeys.ada.passphrase);

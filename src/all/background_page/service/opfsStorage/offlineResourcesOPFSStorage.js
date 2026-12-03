@@ -23,6 +23,7 @@ import TagEntity from "../../model/entity/tag/tagEntity";
 import TagsCollection from "../../model/entity/tag/tagsCollection";
 import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 
 export const OFFLINE_RESOURCES_OPFS_STORAGE_KEY = "resources_offline";
 
@@ -63,17 +64,18 @@ class OfflineResourcesOPFSStorage {
    */
   async flush() {
     Log.write({ level: "debug", message: "OfflineResourcesOPFSStorage flushed" });
-    await this.opfsStorage.delete(this.storageKey);
+    await this.opfsStorage.destroy();
     delete OfflineResourcesOPFSStorage._runtimeCachedData[this.account.id];
   }
 
   /**
-   * Get the offline resources from the OPFS storage.
+   * Get the offline resources from the OPFS storage and verify their signature with the user public key.
    * @return {Promise<object|undefined>}
    */
-  async get() {
+  async getAndVerify() {
     if (!OfflineResourcesOPFSStorage._runtimeCachedData[this.account.id]) {
-      const data = await this.opfsStorage.get(this.storageKey);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(this.account.userPublicArmoredKey);
+      const data = await this.opfsStorage.getAndVerify(this.storageKey, [publicKey]);
       if (!data) {
         return;
       }
@@ -129,7 +131,7 @@ class OfflineResourcesOPFSStorage {
    * @return {Promise<object>} resource dto object
    */
   async getOfflineResourceById(id) {
-    const resources = await this.get();
+    const resources = await this.getAndVerify();
     return resources?.find((item) => item.id === id);
   }
 
@@ -140,7 +142,7 @@ class OfflineResourcesOPFSStorage {
    * @return {Promise<Array<object>>} resource dto object
    */
   async getOfflineResourcesByIds(ids) {
-    const resources = await this.get();
+    const resources = await this.getAndVerify();
     return resources?.filter((item) => ids.includes(item.id));
   }
 
@@ -152,7 +154,7 @@ class OfflineResourcesOPFSStorage {
   async addResource(resourceEntity, passphrase = null) {
     OfflineResourcesOPFSStorage.assertEntityBeforeSave(resourceEntity);
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       resources.push(resourceEntity.toDto(OfflineResourcesOPFSStorage.DEFAULT_CONTAIN));
       await this._setOPFSStorage(this.storageKey, resources, passphrase);
       OfflineResourcesOPFSStorage._runtimeCachedData[this.account.id] = resources;
@@ -167,7 +169,7 @@ class OfflineResourcesOPFSStorage {
   async addResources(resources, passphrase = null) {
     assertType(resources, ResourcesCollection, "The `resources` parameter should be of type ResourcesCollection");
     await navigator.locks.request(this.storageKey, async () => {
-      const storedResources = (await this.get()) || [];
+      const storedResources = (await this.getAndVerify()) || [];
       resources.items.forEach((resourceEntity) => {
         OfflineResourcesOPFSStorage.assertEntityBeforeSave(resourceEntity);
         storedResources.push(resourceEntity.toDto(OfflineResourcesOPFSStorage.DEFAULT_CONTAIN));
@@ -186,7 +188,7 @@ class OfflineResourcesOPFSStorage {
   async updateResource(resourceEntity, passphrase = null) {
     OfflineResourcesOPFSStorage.assertEntityBeforeSave(resourceEntity);
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       const resourceIndex = resources.findIndex((item) => item.id === resourceEntity.id);
       if (resourceIndex === -1) {
         throw new Error("The offline resource could not be found in the OPFS storage");
@@ -210,7 +212,7 @@ class OfflineResourcesOPFSStorage {
       assertType(favoriteEntity, FavoriteEntity, "The `favoriteEntity` parameter should be of type FavoriteEntity");
     }
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       const resourceIndex = resources.findIndex((item) => item.id === resourceId);
       if (resourceIndex === -1) {
         throw new Error("The offline resource could not be found in the OPFS storage");
@@ -233,7 +235,7 @@ class OfflineResourcesOPFSStorage {
     assertUuid(resourceId, "The parameter resourceId should be a UUID.");
     assertType(tagsCollection, TagsCollection, "The `tagsCollection` parameter should be of type TagsCollection");
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       const resourceIndex = resources.findIndex((item) => item.id === resourceId);
       if (resourceIndex === -1) {
         return;
@@ -258,7 +260,7 @@ class OfflineResourcesOPFSStorage {
       "The `resourcesCollection` parameter should be of type ResourcesCollection",
     );
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       let updated = false;
       resourcesCollection.items.forEach((resourceEntity) => {
         const resourceIndex = resources.findIndex((item) => item.id === resourceEntity.id);
@@ -288,7 +290,7 @@ class OfflineResourcesOPFSStorage {
     assertType(tagEntity, TagEntity, "The `tagEntity` parameter should be of type TagEntity");
     const tagDto = tagEntity.toDto();
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       let updated = false;
       resources.forEach((resource) => {
         const tagIndex = resource.tags?.findIndex((tag) => tag.id === tagId) ?? -1;
@@ -315,7 +317,7 @@ class OfflineResourcesOPFSStorage {
   async removeTagById(tagId, passphrase = null) {
     assertUuid(tagId, "The parameter tagId should be a UUID.");
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       let updated = false;
       resources.forEach((resource) => {
         const tagIndex = resource.tags?.findIndex((tag) => tag.id === tagId) ?? -1;
@@ -346,7 +348,7 @@ class OfflineResourcesOPFSStorage {
       "The parameter resourcesEntities should be of ResourcesCollection type.",
     );
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       resourcesCollection.items.forEach((resourceEntity) => {
         OfflineResourcesOPFSStorage.assertEntityBeforeSave(resourceEntity);
         const resourceIndex = resources.findIndex((item) => item.id === resourceEntity.id);
@@ -374,7 +376,7 @@ class OfflineResourcesOPFSStorage {
     );
     await navigator.locks.request(this.storageKey, async () => {
       // Work on a copy: a failed write must leave the cached list untouched.
-      const resources = [...((await this.get()) || [])];
+      const resources = [...((await this.getAndVerify()) || [])];
       resourcesCollection.items.forEach((resourceEntity) => {
         OfflineResourcesOPFSStorage.assertEntityBeforeSave(resourceEntity);
         const resourceIndex = resources.findIndex((item) => item.id === resourceEntity.id);
@@ -397,7 +399,7 @@ class OfflineResourcesOPFSStorage {
   async delete(resourceId, passphrase = null) {
     assertUuid(resourceId, "The parameter resourceId should be a UUID.");
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       if (resources.length > 0) {
         const resourceIndex = resources.findIndex((item) => item.id === resourceId);
         if (resourceIndex !== -1) {
@@ -417,7 +419,7 @@ class OfflineResourcesOPFSStorage {
   async deleteResources(resourceIds, passphrase = null) {
     assertArrayUUID(resourceIds);
     await navigator.locks.request(this.storageKey, async () => {
-      const resources = (await this.get()) || [];
+      const resources = (await this.getAndVerify()) || [];
       if (resources.length > 0 && resourceIds.length > 0) {
         const setOfResourceIds = new Set(resourceIds);
 

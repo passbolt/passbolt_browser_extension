@@ -185,7 +185,7 @@ describe("DeleteTagService", () => {
       jest.spyOn(service.tagService, "delete").mockResolvedValue(deleteResponse);
       jest.spyOn(ResourceLocalStorage, "get").mockResolvedValue(resourcesCollectionDto);
       jest.spyOn(ResourceLocalStorage, "set");
-      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getAndVerify").mockResolvedValue(resourcesCollectionDto);
       jest.spyOn(service.offlineResourcesOPFSStorage, "removeTagById").mockResolvedValue();
 
       await service.delete(tagToDeleteId, passphrase);
@@ -197,7 +197,7 @@ describe("DeleteTagService", () => {
       expect.assertions(2);
 
       jest.spyOn(service.tagService, "delete").mockResolvedValue(deleteResponse);
-      jest.spyOn(service.offlineResourcesOPFSStorage, "get").mockResolvedValue(resourcesCollectionDto);
+      jest.spyOn(service.offlineResourcesOPFSStorage, "getAndVerify").mockResolvedValue(resourcesCollectionDto);
 
       await expect(() => service.delete(tagToDeleteId)).rejects.toThrow(UserPassphraseRequiredError);
       expect(service.tagService.delete).not.toHaveBeenCalled();

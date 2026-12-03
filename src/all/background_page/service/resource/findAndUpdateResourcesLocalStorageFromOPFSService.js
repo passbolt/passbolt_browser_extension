@@ -67,7 +67,9 @@ class FindAndUpdateResourcesLocalStorageFromOPFSService {
       }
 
       // Lock is granted, read the resources from the OPFS storage and update the local storage.
-      const resourcesCollection = new ResourcesCollection((await this.offlineResourcesOPFSStorage.get()) || []);
+      const resourcesCollection = new ResourcesCollection(
+        (await this.offlineResourcesOPFSStorage.getAndVerify()) || [],
+      );
       const resourceTypes = await this.getOrFindResourceTypesService.getOrFindAll();
       resourcesCollection.filterByResourceTypes(resourceTypes);
 

@@ -76,7 +76,7 @@ export default class DeleteTagService {
    */
   async delete(tagId, passphrase = null) {
     // The offline copies are signed on write, get the passphrase before calling the API
-    const offlineResources = await this.offlineResourcesOPFSStorage.get();
+    const offlineResources = await this.offlineResourcesOPFSStorage.getAndVerify();
     if (offlineResources?.some((resource) => resource.tags?.some((tag) => tag.id === tagId))) {
       passphrase = passphrase || (await PassphraseStorageService.getOrFail());
     }

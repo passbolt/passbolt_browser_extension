@@ -64,7 +64,7 @@ class GetPendingPasskeyRequestController {
       rp_id: rpId,
       name: names.name,
       user_name: names.username,
-      prf_support: CreatePasskeyResourceService.hasPrfSupport(),
+      prf_support: true,
     };
   }
 }

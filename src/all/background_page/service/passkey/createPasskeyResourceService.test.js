@@ -121,13 +121,6 @@ describe("CreatePasskeyResourceService", () => {
     });
   });
 
-  describe("::hasPrfSupport", () => {
-    it("should give the PRF support of a new passkey", () => {
-      expect.assertions(1);
-      expect(CreatePasskeyResourceService.hasPrfSupport()).toBe(true);
-    });
-  });
-
   describe("::create", () => {
     it("should save the passkey in the root folder, then answer with its registration", async () => {
       expect.assertions(4);

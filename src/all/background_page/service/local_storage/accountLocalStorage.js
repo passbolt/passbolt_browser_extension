@@ -123,19 +123,25 @@ class AccountLocalStorage {
     if (!accountDto) {
       return;
     }
-    const accountId = generateAccountId(accountDto.domain, accountDto.user_id);
-    const metadata = new LocalStorageMetadataEntity(await AccountLocalStorage.getMetadata(accountId));
-    const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
-    const publicKey = await OpenpgpAssertion.readKeyOrFail(accountDto.user_public_armored_key);
-    const privateKey = await OpenpgpAssertion.readKeyOrFail(accountDto.user_private_armored_key);
+    try {
+      const accountId = generateAccountId(accountDto.domain, accountDto.user_id);
+      const metadata = new LocalStorageMetadataEntity(await AccountLocalStorage.getMetadata(accountId));
+      const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
+      const publicKey = await OpenpgpAssertion.readKeyOrFail(accountDto.user_public_armored_key);
+      const privateKey = await OpenpgpAssertion.readKeyOrFail(accountDto.user_private_armored_key);
 
-    // The public key must belong to private key otherwise an attacker could re-sign the account with their own key.
-    if (!(await CompareGpgKeyService.areKeysTheSame(publicKey, privateKey))) {
-      throw new Error("The account public key does not match its private key.");
+      // The public key must belong to private key otherwise an attacker could re-sign the account with their own key.
+      if (!(await CompareGpgKeyService.areKeysTheSame(publicKey, privateKey))) {
+        throw new Error("The account public key does not match its private key.");
+      }
+      const message = await OpenpgpAssertion.createMessageOrFail(CanonicalJsonUtils.stringify(accountDto));
+      await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, [publicKey]);
+      return accountDto;
+    } catch (error) {
+      // If any error happen during verification display in log and return unverified account
+      console.warn(error);
+      return accountDto;
     }
-    const message = await OpenpgpAssertion.createMessageOrFail(CanonicalJsonUtils.stringify(accountDto));
-    await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, [publicKey]);
-    return accountDto;
   }
 
   /**

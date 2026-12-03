@@ -89,9 +89,8 @@ class InformMenuController {
         inputValue: callToActionInput.value,
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResources.toDto(), this.worker.tab.url),
         passkeyRequestId: heldPasskeyRequest?.requestId ?? null,
-        suggestedPasskeys: heldPasskeyRequest
-          ? PendingPasskeyRequestService.getPasskeyChoices(heldPasskeyRequest.pendingRequest)
-          : [],
+        // The passkeys are listed as the suggested resources are, with their resource icon.
+        suggestedPasskeys: heldPasskeyRequest ? heldPasskeyRequest.pendingRequest.passkeys.toDto() : [],
       };
 
       this.worker.port.emit(requestId, "SUCCESS", configuration);

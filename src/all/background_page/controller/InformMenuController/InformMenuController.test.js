@@ -194,7 +194,7 @@ describe("InformMenuController", () => {
         "SUCCESS",
         expect.objectContaining({
           passkeyRequestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-          suggestedPasskeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+          suggestedPasskeys: new ResourcesCollection([passkey]).toDto(),
         }),
       );
     });
@@ -219,7 +219,7 @@ describe("InformMenuController", () => {
         expect.objectContaining({
           inputType: "password",
           passkeyRequestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
-          suggestedPasskeys: [{ id: passkey.id, name: passkey.metadata.name, username: passkey.metadata.username }],
+          suggestedPasskeys: new ResourcesCollection([passkey]).toDto(),
         }),
       );
     });

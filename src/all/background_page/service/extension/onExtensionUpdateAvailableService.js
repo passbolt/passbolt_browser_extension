@@ -13,8 +13,6 @@
  *
  * On extension update available service
  */
-import AuthenticationStatusService from "../authenticationStatusService";
-import MfaAuthenticationRequiredError from "../../error/mfaAuthenticationRequiredError";
 import WebIntegrationPagemod from "../../pagemod/webIntegrationPagemod";
 import WorkerService from "../worker/workerService";
 import PublicWebsiteSignInPagemod from "../../pagemod/publicWebsiteSignInPagemod";
@@ -71,10 +69,9 @@ const isUserAuthenticated = async () => {
     const account = await getActiveAccountService.get();
     const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
     const getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
-      const activeSession = await getOrFindActiveSessionService.getOrFind();
+    const activeSession = await getOrFindActiveSessionService.getOrFind();
     return activeSession.isAuthenticated;
   } catch (error) {
-
     /*
      * Service unavailable
      */

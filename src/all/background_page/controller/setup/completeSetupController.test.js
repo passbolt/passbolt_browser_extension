@@ -53,7 +53,7 @@ describe("CompleteSetupController", () => {
       // Mock API complete request.
       fetch.doMockOnce(() => mockApiResponse());
 
-      expect.assertions(7);
+      expect.assertions(8);
       await controller.exec();
       // The user account should have been configured in account no storage and not in legacy storage.
       const expectedAccount = new AccountEntity(account.toDto(AccountSetupEntity.ALL_CONTAIN_OPTIONS));
@@ -62,6 +62,7 @@ describe("CompleteSetupController", () => {
         ...expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+      expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       const keyring = new Keyring();
       const keyringPrivateKey = await OpenpgpAssertion.readKeyOrFail(keyring.findPrivate().armoredKey);

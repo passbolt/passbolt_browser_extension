@@ -125,22 +125,25 @@ describe("UpdateAccountService", () => {
   });
 
   describe("::updateActiveAccount (verification)", () => {
-    // TODO actibve test when account verify is mandatory
-    it.skip("Should not re-sign a stored account whose signature does not verify it", async () => {
+    it("Should update and re-sign a stored account even if its signature does not verify it", async () => {
       expect.assertions(2);
       // data
       const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
       const tamperedAccountDto = { ...storedAccountDto, server_public_armored_key: pgpKeys.admin.public };
       await writeStoredAccounts([tamperedAccountDto]);
-      jest.spyOn(console, "error").mockImplementation(jest.fn());
       const service = new UpdateAccountService();
       // execution
       await service.updateNames("Grace", "Hopper", pgpKeys.ada.passphrase);
       // expectations
-      expect(console.error).toHaveBeenCalledWith(
+      // Should log with console.error and not re-sign the account when verification will be mandatory
+      expect(console.warn).toHaveBeenCalledWith(
         expect.objectContaining({ message: expect.stringContaining("Signed digest did not match") }),
       );
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(tamperedAccountDto);
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...tamperedAccountDto,
+        first_name: "Grace",
+        last_name: "Hopper",
+      });
     });
   });
 
@@ -177,20 +180,23 @@ describe("UpdateAccountService", () => {
       // expectations
       expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
-    // TODO actibve test when account verify is mandatory
-    it.skip("Should throw and not re-sign the account if its signature does not verify it", async () => {
+
+    it("Should update and re-sign the account even if its signature does not verify it", async () => {
       expect.assertions(2);
       // data
       const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
       const tamperedAccountDto = { ...storedAccountDto, server_public_armored_key: pgpKeys.admin.public };
       await writeStoredAccounts([tamperedAccountDto]);
+      const newPrivateArmoredKey = await rotateAdaPrivateKeyPassphrase();
       const service = new UpdateAccountService();
       // execution
-      await expect(service.updatePrivateKey(await rotateAdaPrivateKeyPassphrase(), NEW_PASSPHRASE)).rejects.toThrow(
-        "Signed digest did not match",
-      );
+      // Should throw "Signed digest did not match" and not re-sign the account when verification will be mandatory
+      await expect(service.updatePrivateKey(newPrivateArmoredKey, NEW_PASSPHRASE)).resolves.toBeUndefined();
       // expectations
-      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(tamperedAccountDto);
+      expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual({
+        ...tamperedAccountDto,
+        user_private_armored_key: newPrivateArmoredKey,
+      });
     });
 
     it("Should log an error and not throw if no active account is stored", async () => {

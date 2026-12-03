@@ -144,6 +144,7 @@ describe("AccountLocalStorage", () => {
      * @param {Function|string} error The expected error class or message
      * @returns {Promise<void>}
      */
+    // eslint-disable-next-line no-unused-vars -- used by the assertions commented out below
     const expectVerificationError = (error) =>
       expect(AccountLocalStorage.getAndVerifyActiveAccount()).rejects.toThrow(error);
 
@@ -222,6 +223,7 @@ describe("AccountLocalStorage", () => {
       },
     ])(
       "Should return unverified account if the signature in the account metadata is $scenario",
+      // eslint-disable-next-line no-unused-vars
       async ({ signature, error }) => {
         expect.assertions(1);
         const accountDto = new AccountEntity(defaultAccountDto()).toDto(AccountLocalStorage.DEFAULT_CONTAIN);
@@ -240,6 +242,7 @@ describe("AccountLocalStorage", () => {
       { property: "domain", value: "https://attacker.passbolt.local", error: EntityValidationError },
     ])(
       "Should return unverified account if the signed property $property changed",
+      // eslint-disable-next-line no-unused-vars
       async ({ property, value, error }) => {
         expect.assertions(1);
         const account = new AccountEntity(defaultAccountDto());

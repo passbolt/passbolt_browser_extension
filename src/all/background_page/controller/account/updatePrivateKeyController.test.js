@@ -117,8 +117,7 @@ describe("UpdatePrivateKeyController", () => {
       expect(storedAccountDto.user_private_armored_key).toStrictEqual(new Keyring().findPrivate().armoredKey);
     });
 
-    // TODO active the test when account verify is mandatory
-    it.skip("Should leave the passphrase unchanged if the account local storage cannot be updated.", async () => {
+    it("Should update the passphrase even if the stored account fails its verification.", async () => {
       expect.assertions(3);
       await MockExtension.withConfiguredAccount();
       const storedAccountDto = await storeActiveAccount(account);
@@ -132,15 +131,14 @@ describe("UpdatePrivateKeyController", () => {
         account,
       );
 
-      await expect(controller.exec(pgpKeys.ada.passphrase, "newPassphrase")).rejects.toThrow(
-        "Signed digest did not match",
-      );
+      // Should throw "Signed digest did not match" and keep the passphrase when verification will be mandatory
+      await expect(controller.exec(pgpKeys.ada.passphrase, "newPassphrase")).resolves.toBeUndefined();
 
-      // The keyring still holds the key of the old passphrase and no recovery kit was downloaded.
+      // The keyring holds the key of the new passphrase and the recovery kit was downloaded.
       await expect(
-        DecryptPrivateKeyService.decryptArmoredKey(new Keyring().findPrivate().armoredKey, pgpKeys.ada.passphrase),
+        DecryptPrivateKeyService.decryptArmoredKey(new Keyring().findPrivate().armoredKey, "newPassphrase"),
       ).resolves.toBeDefined();
-      expect(mockedSaveFile).not.toHaveBeenCalled();
+      expect(mockedSaveFile).toHaveBeenCalledTimes(1);
     });
 
     it("Should throw an error if no passphrase is provided.", async () => {

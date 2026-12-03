@@ -85,7 +85,7 @@ describe("RecoverAccountController", () => {
       const controller = new RecoverAccountController({ port: { _port: { name: "test" } } }, null, apiClientOptions);
       await controller.exec(passphrase);
 
-      expect.assertions(7);
+      expect.assertions(8);
 
       // The user account should have been configured in account no storage and not in legacy storage.
       const expectedAccount = new AccountEntity(
@@ -96,6 +96,7 @@ describe("RecoverAccountController", () => {
         ...expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
+      expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       // The keyring should contain the user recovered key.
       const keyring = new Keyring();

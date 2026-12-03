@@ -95,7 +95,8 @@ describe("GetActiveAccountService", () => {
       error: EntityValidationError,
     },
   ])(
-    "GetActiveAccountService:get should throw and not fall back to the legacy account if the stored account $scenario",
+    "GetActiveAccountService:get should return the unverified account and not fall back to the legacy account if the stored account $scenario",
+    // eslint-disable-next-line no-unused-vars
     async ({ tamper, error }) => {
       expect.assertions(2);
       const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
@@ -103,7 +104,9 @@ describe("GetActiveAccountService", () => {
       AccountLocalStorage.flushCache();
       jest.spyOn(GetLegacyAccountService, "get");
       // execution
-      await expect(getActiveAccountService.get()).rejects.toThrow(error);
+      // Should throw an error when verification will be mandatory
+      //await expect(getActiveAccountService.get()).rejects.toThrow(error);
+      await expect(getActiveAccountService.get()).resolves.toBeInstanceOf(AccountEntity);
       // expectations
       expect(GetLegacyAccountService.get).not.toHaveBeenCalled();
     },

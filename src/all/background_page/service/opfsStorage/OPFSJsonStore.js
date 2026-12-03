@@ -160,51 +160,6 @@ class OPFSJSONStore {
   }
 
   /**
-   * Read-modify-write cycle: queued locally, then run under a cross-context
-   * lock. The read happens inside the lock so we always see the latest state.
-   * @param {function} mutator
-   * @return {Promise<void>}
-   * @private
-   */
-  _mutate(mutator) {
-    return this._enqueueWrite(async () => {
-      const data = this._parse(await this._readText(this.filename)) ?? {};
-      const next = await mutator(data);
-      const metadata = new LocalStorageMetadataEntity({
-        last_updated: new Date().toISOString(),
-      });
-      const metadataText = this._serialize(metadata);
-      await this._writeText(this.filename, this._serialize(next ?? data));
-      await this._writeText(this.metadataFilename, metadataText);
-    });
-  }
-
-  /**
-   * Get a value from a key property of the json object
-   * @param {string} [key]
-   * @return {Promise<Promise<any|{}|{}>>}
-   */
-  async get(key) {
-    // Shared lock: multiple readers across contexts can proceed in parallel,
-    // but they'll wait for any in-flight exclusive writer to finish.
-    return this._withSharedLock(async () => {
-      const data = this._parse(await this._readText(this.filename));
-      return key === undefined ? data : data?.[key];
-    });
-  }
-
-  /**
-   * Delete a key in the json object
-   * @param {string} key
-   * @return {Promise<*>}
-   */
-  async delete(key) {
-    return this._mutate((data) => {
-      delete data[key];
-    });
-  }
-
-  /**
    * Remove the data file and its signature file if any.
    * @return {Promise<void>}
    */

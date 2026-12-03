@@ -22,39 +22,6 @@ beforeEach(() => {
 });
 
 describe("OPFSJSONStore", () => {
-  describe("::deleteKey", () => {
-    it("Store and delete data.", async () => {
-      expect.assertions(2);
-      const opfsJsonStore = new OPFSJSONStore("test.json");
-      const dummyData = {
-        test: "This is a test",
-      };
-      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
-
-      await opfsJsonStore.signAndSet("opfs-json-test", dummyData, [adminDecryptedKey]);
-
-      const result = await opfsJsonStore.get("opfs-json-test");
-
-      expect(result).toStrictEqual(dummyData);
-
-      await opfsJsonStore.delete("opfs-json-test");
-
-      const emptyResult = await opfsJsonStore.get("opfs-json-test");
-      expect(emptyResult).toStrictEqual(undefined);
-    });
-
-    it("Delete a key when the file does not exist.", async () => {
-      expect.assertions(1);
-      const opfsJsonStore = new OPFSJSONStore("test.json");
-      await opfsJsonStore.destroy();
-
-      await opfsJsonStore.delete("opfs-json-test");
-
-      const emptyResult = await opfsJsonStore.get("opfs-json-test");
-      expect(emptyResult).toStrictEqual(undefined);
-    });
-  });
-
   describe("::signAndSet", () => {
     it("Store data with detach signature.", async () => {
       expect.assertions(3);
@@ -74,8 +41,8 @@ describe("OPFSJSONStore", () => {
 
       const adminPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.public);
 
-      const dataNotVerified = await opfsJsonStore.get("opfs-json-test");
-      expect(dataNotVerified).toStrictEqual(dummyData);
+      const dataVerified = await opfsJsonStore.getAndVerify("opfs-json-test", [adminPublicKey]);
+      expect(dataVerified).toStrictEqual(dummyData);
 
       const resultSignature = await VerifyMessageService.verifyDetachedSignatureMessage(resultMessage, signature, [
         adminPublicKey,
@@ -85,7 +52,7 @@ describe("OPFSJSONStore", () => {
 
       await opfsJsonStore.destroy();
 
-      const emptyResult = await opfsJsonStore.get("opfs-json-test");
+      const emptyResult = await opfsJsonStore.getAndVerify("opfs-json-test", [adminPublicKey]);
       expect(emptyResult).toStrictEqual(undefined);
     });
 
@@ -100,7 +67,8 @@ describe("OPFSJSONStore", () => {
 
       await opfsJsonStore.signAndSet("opfs-json-test", dummyData, [adminDecryptedKey]);
 
-      const result = await opfsJsonStore.get("opfs-json-test");
+      const adminPublicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.public);
+      const result = await opfsJsonStore.getAndVerify("opfs-json-test", [adminPublicKey]);
       expect(result).toStrictEqual(dummyData);
     });
 
@@ -147,7 +115,7 @@ describe("OPFSJSONStore", () => {
 
       await opfsJsonStore.destroy();
 
-      const emptyResult = await opfsJsonStore.get("opfs-json-test");
+      const emptyResult = await opfsJsonStore.getAndVerify("opfs-json-test", [adminPublicKey]);
       expect(emptyResult).toStrictEqual(undefined);
     });
 

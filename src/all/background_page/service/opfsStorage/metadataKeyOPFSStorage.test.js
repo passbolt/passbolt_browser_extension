@@ -56,11 +56,12 @@ const decryptedMetadataKeyDto = (data = {}) => {
 };
 
 describe("MetadataKeyOPFSStorage", () => {
-  let account, storage;
+  let account, storage, publicKey;
   beforeEach(async () => {
     jest.clearAllMocks();
     account = new AccountEntity(defaultAccountDto());
     storage = new MetadataKeyOPFSStorage(account);
+    publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
     jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
     await storage.flush();
   });
@@ -128,7 +129,7 @@ describe("MetadataKeyOPFSStorage", () => {
       // Prime the cache.
       await storage.getAndVerify();
       // Delete the underlying OPFS data so that only the runtime cache can answer.
-      await storage.opfsStorage.delete(storage.storageKey);
+      await storage.opfsStorage.destroy();
       const result = await storage.getAndVerify();
       expect(result).toEqual(dtos);
       expect(result).toHaveLength(1);
@@ -154,7 +155,7 @@ describe("MetadataKeyOPFSStorage", () => {
     it("stores an empty collection.", async () => {
       expect.assertions(2);
       await storage.set(new MetadataKeysCollection([]));
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toEqual(expect.any(Array));
       expect(stored).toHaveLength(0);
     });
@@ -164,7 +165,7 @@ describe("MetadataKeyOPFSStorage", () => {
       const dtos = [encryptedMetadataKeyDto(), encryptedMetadataKeyDto()];
       const collection = new MetadataKeysCollection(dtos);
       await storage.set(collection);
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toBeInstanceOf(Array);
       expect(stored).toHaveLength(2);
       expect(stored).toEqual(collection.toDto(MetadataKeyOPFSStorage.DEFAULT_CONTAIN));
@@ -186,7 +187,6 @@ describe("MetadataKeyOPFSStorage", () => {
       expect.assertions(2);
       const dtos = [encryptedMetadataKeyDto()];
       await storage._setOPFSStorage(storage.storageKey, dtos);
-      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(dtos);
       expect(console.warn).not.toHaveBeenCalled();
     });
@@ -209,7 +209,6 @@ describe("MetadataKeyOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, [dto]);
       jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
       await storage[method](...getArguments(dto), pgpKeys.ada.passphrase);
-      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(
         await storage.getAndVerify(),
       );
@@ -223,7 +222,7 @@ describe("MetadataKeyOPFSStorage", () => {
       const dtos = [encryptedMetadataKeyDto()];
       await storage.set(new MetadataKeysCollection(dtos));
       await storage.flush();
-      expect(await storage.opfsStorage.get(storage.storageKey)).toBeUndefined();
+      expect(await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).toBeUndefined();
       expect(MetadataKeyOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
     });
 
@@ -272,7 +271,7 @@ describe("MetadataKeyOPFSStorage", () => {
       expect.assertions(2);
       const entity = new MetadataKeyEntity(encryptedMetadataKeyDto());
       await storage.addMetadataKey(entity);
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toHaveLength(1);
       expect(stored[0]).toEqual(entity.toDto(MetadataKeyOPFSStorage.DEFAULT_CONTAIN));
     });
@@ -283,7 +282,7 @@ describe("MetadataKeyOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, [initial]);
       const entity = new MetadataKeyEntity(encryptedMetadataKeyDto());
       await storage.addMetadataKey(entity);
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toHaveLength(2);
     });
   });
@@ -304,7 +303,7 @@ describe("MetadataKeyOPFSStorage", () => {
       const updatedDto = encryptedMetadataKeyDto({ id: initialDto.id, fingerprint: "a".repeat(40) });
       const entity = new MetadataKeyEntity(updatedDto);
       await storage.updateMetadataKey(entity);
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toHaveLength(1);
       expect(stored[0]).toEqual(entity.toDto(MetadataKeyOPFSStorage.DEFAULT_CONTAIN));
     });
@@ -334,7 +333,7 @@ describe("MetadataKeyOPFSStorage", () => {
       const newDto = encryptedMetadataKeyDto();
       const collection = new MetadataKeysCollection([replacedDto, newDto]);
       await storage.addOrReplaceMetadataKeysCollection(collection);
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toHaveLength(2);
       expect(stored.find((item) => item.id === existing.id).fingerprint).toEqual("b".repeat(40));
       expect(stored.find((item) => item.id === newDto.id)).toBeDefined();
@@ -353,7 +352,7 @@ describe("MetadataKeyOPFSStorage", () => {
       const b = encryptedMetadataKeyDto();
       await storage._setOPFSStorage(storage.storageKey, [a, b]);
       await storage.delete(a.id);
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toHaveLength(1);
       expect(stored[0].id).toEqual(b.id);
     });
@@ -363,7 +362,7 @@ describe("MetadataKeyOPFSStorage", () => {
       const a = encryptedMetadataKeyDto();
       await storage._setOPFSStorage(storage.storageKey, [a]);
       await storage.delete(uuidv4());
-      const stored = await storage.opfsStorage.get(storage.storageKey);
+      const stored = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(stored).toHaveLength(1);
     });
   });

@@ -34,11 +34,12 @@ import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 describe("OfflineResourcesOPFSStorage", () => {
-  let account, storage;
+  let account, storage, publicKey;
   beforeEach(async () => {
     jest.clearAllMocks();
     account = new AccountEntity(defaultAccountDto());
     storage = new OfflineResourcesOPFSStorage(account);
+    publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
     jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
     // flush account related storage before each.
     await storage.flush();
@@ -93,7 +94,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
       await storage.getAndVerify();
       // delete voluntarily the local storage data to ensure it is not used.
-      await storage.opfsStorage.delete(storage.storageKey);
+      await storage.opfsStorage.destroy();
       const result = await storage.getAndVerify();
       expect(result).toEqual(expect.any(Array));
       expect(result).toHaveLength(1);
@@ -113,7 +114,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       expect.assertions(2);
       const resources = new ResourcesCollection([]);
       await storage.set(resources);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(0);
     });
@@ -123,7 +124,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesDto = [resourceMetadataEncryptedDto(), resourceMetadataEncryptedDto()];
       const resources = new ResourcesCollection(resourcesDto);
       await storage.set(resources);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toBeInstanceOf(Array);
       expect(storageData).toHaveLength(2);
       expect(storageData).toEqual(resources.toDto(OfflineResourcesOPFSStorage.DEFAULT_CONTAIN));
@@ -149,7 +150,6 @@ describe("OfflineResourcesOPFSStorage", () => {
       expect.assertions(2);
       const resourcesDto = [resourceMetadataEncryptedDto()];
       await storage._setOPFSStorage(storage.storageKey, resourcesDto);
-      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(resourcesDto);
       expect(console.warn).not.toHaveBeenCalled();
     });
@@ -180,7 +180,6 @@ describe("OfflineResourcesOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, [resourceDto]);
       jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
       await storage[method](...getArguments(resourceDto), pgpKeys.ada.passphrase);
-      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(
         await storage.getAndVerify(),
       );
@@ -286,7 +285,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourceDto = resourceMetadataEncryptedDto();
       const resource = new ResourceEntity(resourceDto);
       await storage.addResource(resource);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(resourceDto);
@@ -340,7 +339,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesArr = new ResourcesCollection([resource1, resource2]);
       await storage.addResources(resourcesArr);
 
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(2);
       expect(storageData[0]).toEqual(ResourceEntity.transformDtoFromV4toV5(resourceDto1));
@@ -405,7 +404,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, resourcesDtos);
       const resource = new ResourceEntity({ ...resourceDto, expired: "2022-03-04T13:59:11+00:00" });
       await storage.updateResource(resource);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(resource.toDto(OfflineResourcesOPFSStorage.DEFAULT_CONTAIN));
@@ -465,7 +464,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const favoriteDto = defaultFavoriteDto();
       const favorite = new FavoriteEntity(favoriteDto);
       await storage.updateResourceFavorite(resourceDto.id, favorite);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0].favorite).toEqual(favoriteDto);
@@ -482,7 +481,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesDtos = [resourceDto];
       await storage._setOPFSStorage(storage.storageKey, resourcesDtos);
       await storage.updateResourceFavorite(resourceDto.id, null);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0].favorite).toEqual(null);
@@ -533,7 +532,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const tags = new TagsCollection(defaultTagsCollectionDto());
       await storage.updateResourceTags(uuidv4(), tags);
       expect(storage._setOPFSStorage).not.toHaveBeenCalled();
-      expect(await storage.opfsStorage.get(storage.storageKey)).toEqual([resourceDto]);
+      expect(await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).toEqual([resourceDto]);
     });
 
     it("Should update the resource tags", async () => {
@@ -542,7 +541,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourceDto = resourceMetadataEncryptedDto({ tags: [defaultTagDto()] });
       await storage._setOPFSStorage(storage.storageKey, [resourceDto]);
       await storage.updateResourceTags(resourceDto.id, new TagsCollection(tagsDto));
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0].tags).toEqual(tagsDto);
@@ -589,7 +588,7 @@ describe("OfflineResourcesOPFSStorage", () => {
         defaultResourceDto({ tags: tagsDto }),
       ]);
       await storage.updateResourcesTags(resourcesCollection);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toHaveLength(2);
       expect(storageData[0].tags).toEqual(tagsDto);
       expect(storageData[1].tags).toEqual(otherCachedResourceDto.tags);
@@ -602,7 +601,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, [cachedResourceDto]);
       const resourcesCollection = new ResourcesCollection([defaultResourceDto({ id: cachedResourceDto.id })]);
       await storage.updateResourcesTags(resourcesCollection);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData[0].tags).toEqual([]);
     });
 
@@ -646,7 +645,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, [resourceDto, otherResourceDto, resourceWithoutTagDto]);
       const renamedTagDto = { ...tagDto, slug: "renamed-tag" };
       await storage.replaceTag(tagDto.id, new TagEntity(renamedTagDto));
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData[0].tags).toEqual([untouchedTagDto, renamedTagDto]);
       expect(storageData[1].tags).toEqual([renamedTagDto]);
       expect(storageData[2].tags).toEqual([untouchedTagDto]);
@@ -686,7 +685,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourceWithoutTagDto = resourceMetadataEncryptedDto({ tags: [untouchedTagDto] });
       await storage._setOPFSStorage(storage.storageKey, [resourceDto, otherResourceDto, resourceWithoutTagDto]);
       await storage.removeTagById(tagDto.id);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData[0].tags).toEqual([untouchedTagDto]);
       expect(storageData[1].tags).toEqual([]);
       expect(storageData[2].tags).toEqual([untouchedTagDto]);
@@ -751,7 +750,7 @@ describe("OfflineResourcesOPFSStorage", () => {
         { ...resourceDto4, name: "Resource 4 name update" },
       ]);
       await storage.updateResourcesCollection(resources);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(4);
       expect(storageData[0]).toEqual(ResourceEntity.transformDtoFromV4toV5(resourceDto1));
@@ -826,7 +825,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourceDto = resourceMetadataEncryptedDto();
       const resources = new ResourcesCollection([resourceDto]);
       await storage.addOrReplaceResourcesCollection(resources);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
 
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
@@ -848,7 +847,7 @@ describe("OfflineResourcesOPFSStorage", () => {
         { ...resourceDto4, name: "Resource 4 name update" },
       ]);
       await storage.addOrReplaceResourcesCollection(resources);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(4);
       expect(storageData[0]).toEqual(ResourceEntity.transformDtoFromV4toV5(resourceDto1));
@@ -927,7 +926,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesDtos = [resourceDto];
       await storage._setOPFSStorage(storage.storageKey, resourcesDtos);
       await storage.delete(uuidv4());
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
     });
@@ -939,7 +938,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesDtos = [resourceDto1, resourceDto2];
       await storage._setOPFSStorage(storage.storageKey, resourcesDtos);
       await storage.delete(resourceDto1.id);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(resourceDto2);
@@ -1009,7 +1008,7 @@ describe("OfflineResourcesOPFSStorage", () => {
     it("Should flush not initialized OPFS storage and cache", async () => {
       expect.assertions(2);
       await storage.flush();
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toBeUndefined();
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
     });
@@ -1020,7 +1019,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resources = new ResourcesCollection(resourcesDto);
       await storage.set(resources);
       await storage.flush();
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toBeUndefined();
       expect(OfflineResourcesOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
     });
@@ -1053,7 +1052,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesDtos = [resourceDto];
       await storage._setOPFSStorage(storage.storageKey, resourcesDtos);
       await storage.deleteResources([uuidv4()]);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
     });
@@ -1066,7 +1065,7 @@ describe("OfflineResourcesOPFSStorage", () => {
       const resourcesDtos = [resourceDto1, resourceDto2, resourceDto3];
       await storage._setOPFSStorage(storage.storageKey, resourcesDtos);
       await storage.deleteResources([resourceDto1.id, resourceDto2.id]);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(resourceDto3);

@@ -24,11 +24,12 @@ import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 describe("OfflineSecretsOPFSStorage", () => {
-  let account, storage;
+  let account, storage, publicKey;
   beforeEach(async () => {
     jest.clearAllMocks();
     account = new AccountEntity(defaultAccountDto());
     storage = new OfflineSecretsOPFSStorage(account);
+    publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
     jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
     // flush account related storage before each.
     await storage.flush();
@@ -83,7 +84,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       expect(OfflineSecretsOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
       await storage.getAndVerify();
       // delete voluntarily the local storage data to ensure it is not used.
-      await storage.opfsStorage.delete(storage.storageKey);
+      await storage.opfsStorage.destroy();
       const result = await storage.getAndVerify();
       expect(result).toEqual(expect.any(Array));
       expect(result).toHaveLength(1);
@@ -103,7 +104,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       expect.assertions(2);
       const secrets = new SecretsCollection([]);
       await storage.set(secrets);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(0);
     });
@@ -114,7 +115,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secretsDto = [readSecret(), readSecret()];
       const secrets = new SecretsCollection(secretsDto);
       await storage.set(secrets);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toBeInstanceOf(Array);
       expect(storageData).toHaveLength(2);
       expect(storageData).toEqual(secrets.toDto(OfflineSecretsOPFSStorage.DEFAULT_CONTAIN));
@@ -141,7 +142,6 @@ describe("OfflineSecretsOPFSStorage", () => {
       expect.assertions(2);
       const secretsDto = [readSecret()];
       await storage._setOPFSStorage(storage.storageKey, secretsDto);
-      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(secretsDto);
       expect(console.warn).not.toHaveBeenCalled();
     });
@@ -169,7 +169,6 @@ describe("OfflineSecretsOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, [secretDto]);
       jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
       await storage[method](...getArguments(secretDto), pgpKeys.ada.passphrase);
-      const publicKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public);
       await expect(storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey])).resolves.toEqual(
         await storage.getAndVerify(),
       );
@@ -220,7 +219,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secretDto = readSecret();
       const secret = new SecretEntity(secretDto);
       await storage.addSecret(secret);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(secretDto);
@@ -267,7 +266,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       await storage._setOPFSStorage(storage.storageKey, secretsDtos);
       const resource = new SecretEntity({ ...secretDto, modified: "2026-03-04T13:59:11+00:00" });
       await storage.updateSecret(resource);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(resource.toDto(OfflineSecretsOPFSStorage.DEFAULT_CONTAIN));
@@ -298,7 +297,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       // The API regenerates the secret id on update; only the resource id is stable.
       const rotatedSecret = new SecretEntity({ ...secretDto, id: uuidv4() });
       await storage.updateSecret(rotatedSecret);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toHaveLength(1);
       expect(storageData[0].id).toEqual(rotatedSecret.id);
       expect(storageData[0].id).not.toEqual(secretDto.id);
@@ -343,7 +342,7 @@ describe("OfflineSecretsOPFSStorage", () => {
         { ...secretDto4, modified: "2026-05-04T13:59:11+00:00" },
       ]);
       await storage.updateSecretsCollection(secrets);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(4);
       expect(storageData[0]).toEqual(secretDto1);
@@ -403,7 +402,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secretDto = readSecret();
       const secrets = new SecretsCollection([secretDto]);
       await storage.addOrReplaceSecretsCollection(secrets);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
 
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
@@ -425,7 +424,7 @@ describe("OfflineSecretsOPFSStorage", () => {
         { ...secretDto4, modified: "2026-05-04T13:59:11+00:00" },
       ]);
       await storage.addOrReplaceSecretsCollection(secrets);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(4);
       expect(storageData[0]).toEqual(secretDto1);
@@ -485,7 +484,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secretsDtos = [secretDto];
       await storage._setOPFSStorage(storage.storageKey, secretsDtos);
       await storage.deleteByResourceId(uuidv4());
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
     });
@@ -497,7 +496,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secretsDtos = [secretDto1, secretDto2];
       await storage._setOPFSStorage(storage.storageKey, secretsDtos);
       await storage.deleteByResourceId(secretDto1.resource_id);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(secretDto2);
@@ -522,7 +521,7 @@ describe("OfflineSecretsOPFSStorage", () => {
     it("Should flush not initialized OPFS storage and cache", async () => {
       expect.assertions(2);
       await storage.flush();
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toBeUndefined();
       expect(OfflineSecretsOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
     });
@@ -533,7 +532,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secrets = new SecretsCollection(secretsDto);
       await storage.set(secrets);
       await storage.flush();
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toBeUndefined();
       expect(OfflineSecretsOPFSStorage._runtimeCachedData[account.id]).toBeUndefined();
     });
@@ -566,7 +565,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secretsDtos = [secretDto];
       await storage._setOPFSStorage(storage.storageKey, secretsDtos);
       await storage.deleteByResourceIds([uuidv4()]);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
     });
@@ -579,7 +578,7 @@ describe("OfflineSecretsOPFSStorage", () => {
       const secretsDtos = [secretDto1, secretDto2, secretDto3];
       await storage._setOPFSStorage(storage.storageKey, secretsDtos);
       await storage.deleteByResourceIds([secretDto1.resource_id, secretDto2.resource_id]);
-      const storageData = await storage.opfsStorage.get(storage.storageKey);
+      const storageData = await storage.opfsStorage.getAndVerify(storage.storageKey, [publicKey]);
       expect(storageData).toEqual(expect.any(Array));
       expect(storageData).toHaveLength(1);
       expect(storageData[0]).toEqual(secretDto3);

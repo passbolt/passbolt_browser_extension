@@ -152,6 +152,14 @@ class ResourcesKdbxImportParser {
       expired: kdbxEntry.times.expires ? kdbxEntry.times.expiryTime?.toISOString() : null,
     };
 
+    // Skip entries holding a passkey, which KeePassXC and KeePass plugins export as KPEX_PASSKEY_* fields.
+    if ([...kdbxEntry.fields.keys()].some((key) => key.startsWith("KPEX_PASSKEY_"))) {
+      this.importEntity.importResourcesErrors.push(
+        new ImportError("Resource with passkey not imported", externalResourceDto),
+      );
+      return;
+    }
+
     if (typeof kdbxEntry.fields.get("Password") === "object") {
       externalResourceDto.secret_clear = kdbxEntry.fields.get("Password").getText();
     }

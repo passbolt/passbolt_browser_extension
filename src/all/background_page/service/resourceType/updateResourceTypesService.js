@@ -16,6 +16,7 @@ import { assertType } from "../../utils/assertions";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import ResourceTypeService from "../api/resourceType/resourceTypeService";
 import ResourceTypeLocalStorage from "../local_storage/resourceTypeLocalStorage";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 /**
  * The service aims to get resources from the local storage if it is set, or retrieve them from the API and
@@ -28,6 +29,7 @@ export default class UpdateResourceTypesService {
    * @param {ApiClientOptions} apiClientOptions The api client options
    */
   constructor(account, apiClientOptions) {
+    this.account = account;
     this.resourceTypeService = new ResourceTypeService(apiClientOptions);
     this.resourceTypeLocalStorage = new ResourceTypeLocalStorage(account);
   }
@@ -107,5 +109,7 @@ export default class UpdateResourceTypesService {
 
     const resourceTypeDtos = await this.resourceTypeService.findAll();
     await this.resourceTypeLocalStorage.setData(new ResourceTypesCollection(resourceTypeDtos));
+    // The passkey resource type may have been enabled or disabled.
+    await ReconcilePasskeyContentScriptsService.reconcile(this.account);
   }
 }

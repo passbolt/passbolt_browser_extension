@@ -37,11 +37,12 @@ const listen = function (worker, apiClientOptions, account) {
    * @listens passbolt.in-form-cta.suggested-resources
    * @param requestId {uuid} The request identifier
    * @param fieldType {"username"|"password"|"otp"} The field type for which to provide suggestions
+   * @param isPasskeyField {boolean} Whether the autocomplete of the field asks for a passkey
    * @returns {*[]|number}
    */
-  worker.port.on("passbolt.in-form-cta.suggested-resources", async (requestId, fieldType) => {
+  worker.port.on("passbolt.in-form-cta.suggested-resources", async (requestId, fieldType, isPasskeyField) => {
     const informCallToActionController = new InformCallToActionController(worker, apiClientOptions, account);
-    await informCallToActionController.getSuggestedResourcesCount(requestId, fieldType);
+    await informCallToActionController.getSuggestedResourcesCount(requestId, fieldType, isPasskeyField === true);
   });
 
   /*

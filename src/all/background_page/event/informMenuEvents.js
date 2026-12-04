@@ -14,6 +14,7 @@ import InformMenuController from "../controller/InformMenuController/InformMenuC
 import GetLocaleController from "../controller/locale/getLocaleController";
 import GetOrFindPasswordPoliciesController from "../controller/passwordPolicies/getOrFindPasswordPoliciesController";
 import AutofillController from "../controller/autofill/AutofillController";
+import AuthenticateWithPasskeyController from "../controller/passkey/authenticateWithPasskeyController";
 import GetOrFindLoggedInUserController from "../controller/user/getOrFindLoggedInUserController";
 import GetOrFindMetadataKeysSettingsController from "../controller/metadata/getOrFindMetadataKeysSettingsController";
 import GetOrFindMetadataTypesController from "../controller/metadata/getMetadataTypesSettingsController";
@@ -52,6 +53,19 @@ const listen = function (worker, apiClientOptions, account) {
   worker.port.on("passbolt.in-form-menu.use-suggested-resource", async (requestId, resourceId) => {
     const autofillController = new AutofillController(worker, requestId, apiClientOptions, account);
     await autofillController._exec(resourceId, worker.tab.id);
+  });
+
+  /*
+   * Answer the conditional passkey request of the page with the passkey the user picked.
+   *
+   * @listens passbolt.in-form-menu.use-passkey
+   * @param requestId {uuid} The request identifier
+   * @param passkeyRequestId {uuid} The id of the conditional passkey request the in-form menu was initialized with
+   * @param resourceId {uuid} The id of the passkey resource the user picked
+   */
+  worker.port.on("passbolt.in-form-menu.use-passkey", async (requestId, passkeyRequestId, resourceId) => {
+    const controller = new AuthenticateWithPasskeyController(worker, requestId, apiClientOptions, account);
+    await controller._exec(passkeyRequestId, resourceId);
   });
 
   /** Whenever the user clicks on browse credentials of the in-form-menu */

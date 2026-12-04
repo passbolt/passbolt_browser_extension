@@ -13,7 +13,7 @@
  */
 import SecretEntity from "passbolt-styleguide/src/shared/models/entity/secret/secretEntity";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
-import GetSecretSchemaResourceTypeService from "../resourceType/getSecretSchemaResourceTypeService";
+import GetOrFindResourceTypesService from "../resourceType/getOrFindResourceTypesService";
 import GetDecryptedUserPrivateKeyService from "../account/getDecryptedUserPrivateKeyService";
 import ResourceLocalStorage from "../local_storage/resourceLocalStorage";
 import ResourceEntity from "../../model/entity/resource/resourceEntity";
@@ -32,7 +32,7 @@ class FindSecretOPFSService {
    */
   constructor(account, apiClientOptions) {
     this.account = account;
-    this.getSecretSchemaResourceTypeService = new GetSecretSchemaResourceTypeService(account, apiClientOptions);
+    this.getOrFindResourceTypesService = new GetOrFindResourceTypesService(account, apiClientOptions);
     this.offlineSecretsOPFSStorage = new OfflineSecretsOPFSStorage(account);
   }
 
@@ -60,11 +60,11 @@ class FindSecretOPFSService {
       throw new Error("The resource could not be found in the local storage.");
     }
     const resource = new ResourceEntity(resourceDto);
-    const secretSchema = await this.getSecretSchemaResourceTypeService.getByResourceTypeId(resource.resourceTypeId);
+    const resourceType = await this.getOrFindResourceTypesService.getOrFindById(resource.resourceTypeId);
 
     const decryptedPrivateKey = await GetDecryptedUserPrivateKeyService.getKey(passphrase);
 
-    return DecryptAndParseResourceSecretService.decryptAndParse(secret, secretSchema, decryptedPrivateKey);
+    return DecryptAndParseResourceSecretService.decryptAndParse(secret, resourceType, decryptedPrivateKey);
   }
 }
 

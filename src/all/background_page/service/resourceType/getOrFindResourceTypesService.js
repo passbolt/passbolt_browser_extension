@@ -11,11 +11,13 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         6.0.0
  */
+import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import ResourceTypeLocalStorage from "../local_storage/resourceTypeLocalStorage";
 import ResourceTypeService from "../api/resourceType/resourceTypeService";
 import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
 import GetSessionTimestampsService from "../sessionTimestamps/getSessionTimestampsService";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 /**
  * The service aims to get resource types from the local storage if it is set, or retrieve them from the API and
@@ -28,6 +30,7 @@ class GetOrFindResourceTypesService {
    * @param {ApiClientOptions} apiClientOptions The api client options.
    */
   constructor(account, apiClientOptions) {
+    this.account = account;
     this.resourceTypeService = new ResourceTypeService(apiClientOptions);
     this.resourceTypeLocalStorage = new ResourceTypeLocalStorage(account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
@@ -57,7 +60,21 @@ class GetOrFindResourceTypesService {
     const resourceTypeDtos = await this.resourceTypeService.findAll();
     const resourceTypesCollection = new ResourceTypesCollection(resourceTypeDtos);
     await this.resourceTypeLocalStorage.setData(resourceTypesCollection);
+    // The passkey resource type may have been enabled or disabled.
+    await ReconcilePasskeyContentScriptsService.reconcile(this.account);
     return resourceTypesCollection;
+  }
+
+  /**
+   * Get or find a resource type by its id.
+   * @param {string} resourceTypeId The resource type id.
+   * @returns {Promise<ResourceTypeEntity|undefined>} The resource type, undefined when none has this id.
+   * @throws {Error} If the resource type id is not a uuid.
+   */
+  async getOrFindById(resourceTypeId) {
+    assertUuid(resourceTypeId, "The resource type id should be a valid UUID");
+    const resourceTypes = await this.getOrFindAll();
+    return resourceTypes.getFirstById(resourceTypeId);
   }
 }
 

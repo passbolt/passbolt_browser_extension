@@ -37,7 +37,8 @@
     "alarms",
     "cookies",
     "nativeMessaging",
-    "webNavigation"
+    "webNavigation",
+    "scripting"
   ],
   "web_accessible_resources": [
     "webAccessibleResources/*"

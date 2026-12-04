@@ -33,7 +33,9 @@ import {
   TEST_RESOURCE_TYPE_PASSWORD_AND_DESCRIPTION,
   TEST_RESOURCE_TYPE_PASSWORD_STRING,
   TEST_RESOURCE_TYPE_TOTP,
+  TEST_RESOURCE_TYPE_V5_PASSKEY,
 } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
+import { defaultSecretDataV5PasskeyDto } from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity.test.data";
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import PlaintextEntity from "../../model/entity/plaintext/plaintextEntity";
 import AccountEntity from "../../model/entity/account/accountEntity";
@@ -83,16 +85,39 @@ describe("SecretDecryptController", () => {
       const controller = new FindSecretByResourceIdController(null, null, defaultApiClientOptions(), account);
       jest.spyOn(controller.resourceModel, "getById").mockImplementationOnce(() => resourceEntity);
       jest
-        .spyOn(
-          controller.getSecretSchemaResourceTypeService.getOrFindResourceTypesService.resourceTypeLocalStorage,
-          "getData",
-        )
+        .spyOn(controller.getOrFindResourceTypesService.resourceTypeLocalStorage, "getData")
         .mockImplementation(() => undefined);
       controller.getPassphraseService.getPassphrase.mockResolvedValue(pgpKeys.ada.passphrase);
 
       const plaintextSecret = await controller.exec(resourceDto.id);
       expect(plaintextSecret).toBeInstanceOf(PlaintextEntity);
       expect(plaintextSecret.password).toEqual(plaintextSecretDto.password);
+    });
+
+    it("Refuses to decrypt the secret of a passkey", async () => {
+      expect.assertions(1);
+      const account = new AccountEntity(defaultAccountDto());
+      const user = await MockExtension.withConfiguredAccount();
+      const resourceId = uuidv4();
+      const encryptedSecretData = await EncryptMessageService.encrypt(
+        JSON.stringify(defaultSecretDataV5PasskeyDto()),
+        await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.public),
+      );
+      const secretDto = readSecret({ user_id: user.id, resource_id: resourceId, data: encryptedSecretData });
+      const resourceDto = defaultResourceDto({ id: resourceId, resource_type_id: TEST_RESOURCE_TYPE_V5_PASSKEY });
+      fetch.doMockOnceIf(new RegExp(`secrets/resource/${resourceDto.id}.json`), () => mockApiResponse(secretDto));
+      fetch.doMockOnceIf(new RegExp(`/resource-types.json`), () => mockApiResponse(resourceTypesCollectionDto()));
+
+      const controller = new FindSecretByResourceIdController(null, null, defaultApiClientOptions(), account);
+      jest.spyOn(controller.resourceModel, "getById").mockImplementationOnce(() => new ResourceEntity(resourceDto));
+      jest
+        .spyOn(controller.getOrFindResourceTypesService.resourceTypeLocalStorage, "getData")
+        .mockImplementation(() => undefined);
+      controller.getPassphraseService.getPassphrase.mockResolvedValue(pgpKeys.ada.passphrase);
+
+      await expect(controller.exec(resourceDto.id)).rejects.toThrow(
+        "The secret of this resource type cannot be disclosed.",
+      );
     });
 
     it("Decrypt successfully a resource with password string.", async () => {
@@ -123,10 +148,7 @@ describe("SecretDecryptController", () => {
       const controller = new FindSecretByResourceIdController(null, null, defaultApiClientOptions(), account);
       jest.spyOn(controller.resourceModel, "getById").mockImplementationOnce(() => resourceEntity);
       jest
-        .spyOn(
-          controller.getSecretSchemaResourceTypeService.getOrFindResourceTypesService.resourceTypeLocalStorage,
-          "getData",
-        )
+        .spyOn(controller.getOrFindResourceTypesService.resourceTypeLocalStorage, "getData")
         .mockImplementation(() => undefined);
       controller.getPassphraseService.getPassphrase.mockResolvedValue(pgpKeys.ada.passphrase);
 
@@ -163,10 +185,7 @@ describe("SecretDecryptController", () => {
       const controller = new FindSecretByResourceIdController(null, null, defaultApiClientOptions(), account);
       jest.spyOn(controller.resourceModel, "getById").mockImplementationOnce(() => resourceEntity);
       jest
-        .spyOn(
-          controller.getSecretSchemaResourceTypeService.getOrFindResourceTypesService.resourceTypeLocalStorage,
-          "getData",
-        )
+        .spyOn(controller.getOrFindResourceTypesService.resourceTypeLocalStorage, "getData")
         .mockImplementation(() => undefined);
       controller.getPassphraseService.getPassphrase.mockResolvedValue(pgpKeys.admin.passphrase);
 
@@ -208,10 +227,7 @@ describe("SecretDecryptController", () => {
       const controller = new FindSecretByResourceIdController(null, null, defaultApiClientOptions(), account);
       jest.spyOn(controller.resourceModel, "getById").mockImplementationOnce(() => resourceEntity);
       jest
-        .spyOn(
-          controller.getSecretSchemaResourceTypeService.getOrFindResourceTypesService.resourceTypeLocalStorage,
-          "getData",
-        )
+        .spyOn(controller.getOrFindResourceTypesService.resourceTypeLocalStorage, "getData")
         .mockImplementation(() => undefined);
       controller.getPassphraseService.getPassphrase.mockResolvedValue(pgpKeys.admin.passphrase);
 

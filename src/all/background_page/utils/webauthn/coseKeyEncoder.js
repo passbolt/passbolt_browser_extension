@@ -1,0 +1,48 @@
+/**
+ * Passbolt ~ Open source password manager for teams
+ * Copyright (c) Passbolt SA (https://www.passbolt.com)
+ *
+ * Licensed under GNU Affero General Public License version 3 of the or any later version.
+ * For full copyright and license information, please see the LICENSE.txt
+ * Redistributions of files must retain the above copyright notice.
+ *
+ * @copyright     Copyright (c) Passbolt SA (https://www.passbolt.com)
+ * @license       https://opensource.org/licenses/AGPL-3.0 AGPL License
+ * @link          https://www.passbolt.com Passbolt(tm)
+ * @since         5.18.0
+ */
+import { PASSKEY_ES256_ALGORITHM } from "passbolt-styleguide/src/shared/constants/passkey.const";
+import CborEncoder from "../format/cborEncoder";
+
+// COSE key labels and values (RFC 9052, RFC 9053).
+const COSE_KEY_TYPE = 1;
+const COSE_KEY_ALGORITHM = 3;
+const COSE_EC2_CURVE = -1;
+const COSE_EC2_X = -2;
+const COSE_EC2_Y = -3;
+const COSE_KEY_TYPE_EC2 = 2;
+const COSE_CURVE_P256 = 1;
+
+/**
+ * Encodes the credential public key of the attested credential data as a COSE_Key.
+ */
+class CoseKeyEncoder {
+  /**
+   * Encode a P-256 public key as an ES256 COSE_Key: kty, alg, crv, x and y, no other parameter (WebAuthn 6.5.1).
+   * @param {Uint8Array} rawPublicKey The uncompressed point of the P-256 public key: 0x04, then x and y of 32 bytes each.
+   * @returns {Uint8Array} The 77 bytes of the COSE_Key.
+   */
+  static encodeEs256PublicKey(rawPublicKey) {
+    return CborEncoder.encode(
+      new Map([
+        [COSE_KEY_TYPE, COSE_KEY_TYPE_EC2],
+        [COSE_KEY_ALGORITHM, PASSKEY_ES256_ALGORITHM],
+        [COSE_EC2_CURVE, COSE_CURVE_P256],
+        [COSE_EC2_X, rawPublicKey.slice(1, 33)],
+        [COSE_EC2_Y, rawPublicKey.slice(33, 65)],
+      ]),
+    );
+  }
+}
+
+export default CoseKeyEncoder;

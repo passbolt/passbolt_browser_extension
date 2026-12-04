@@ -29,6 +29,7 @@ import { defaultAccountDto } from "../../model/entity/account/accountEntity.test
 import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
 import FindAndUpdateActiveSessionSessionStorageService from "../activeSession/findAndUpdateActiveSessionSessionStorageService";
 import PasswordDraftsSessionStorageService from "../sessionStorage/passwordDraftsSessionStorageService";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 let account, apiClientOptions;
 
@@ -102,11 +103,12 @@ describe("PostLoginService", () => {
     });
 
     it("Should call all the services that reacts on a post login event", async () => {
-      expect.assertions(4);
+      expect.assertions(5);
 
       jest.spyOn(StartLoopAuthSessionCheckService, "exec").mockImplementation(async () => {});
       jest.spyOn(toolbarService, "handleUserLoggedIn").mockImplementation(async () => {});
       jest.spyOn(PasswordDraftsSessionStorageService, "flush");
+      jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile").mockImplementation(async () => {});
 
       await PostLoginService.exec(account, apiClientOptions);
 
@@ -115,6 +117,7 @@ describe("PostLoginService", () => {
       expect(toolbarService.handleUserLoggedIn).toHaveBeenCalledTimes(1);
       // The online login transition is recorded on the active session.
       expect(FindAndUpdateActiveSessionSessionStorageService.prototype.authenticateOnline).toHaveBeenCalledTimes(1);
+      expect(ReconcilePasskeyContentScriptsService.reconcile).toHaveBeenCalledWith(account);
     });
   });
 });

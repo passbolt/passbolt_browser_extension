@@ -35,9 +35,11 @@ export default class GetOrFindResourcesService {
 
   /**
    * Get or find all the resources.
+   * @param {string|null} [passphrase = null] The passphrase to use to decrypt the metadata. Marked as optional as it
+   * might be available in the passphrase session storage.
    * @returns {Promise<ResourcesCollection>}
    */
-  async getOrFindAll() {
+  async getOrFindAll(passphrase = null) {
     const hasRuntimeCache = ResourceLocalStorage.hasCachedData();
     const resourcesDto = await ResourceLocalStorage.get();
     // Return local storage data if the storage was initialized.
@@ -47,7 +49,7 @@ export default class GetOrFindResourcesService {
     }
 
     // Otherwise retrieve the resources and update the local storage.
-    const resourcesCollection = await this.findAndUpdateResourcesLocalStorage.findAndUpdateAll();
+    const resourcesCollection = await this.findAndUpdateResourcesLocalStorage.findAndUpdateAll({}, passphrase);
 
     // Validation is not necessary has the data have been refreshed in the runtime cache and validated by the update all.
     return resourcesCollection;

@@ -32,6 +32,7 @@ import SessionKeysBundlesSessionStorageService, {
 } from "../sessionStorage/sessionKeysBundlesSessionStorageService";
 import { METADATA_KEYS_SETTINGS_LOCAL_STORAGE_KEY } from "../local_storage/metadataKeysSettingsLocalStorage";
 import GroupLocalStorage, { GROUP_LOCAL_STORAGE_KEY } from "../local_storage/groupLocalStorage";
+import { PASSKEY_VERIFICATION_PREFERENCE } from "../local_storage/passkeyVerificationPreferenceLocalStorage";
 import UserMeLocalStorage, { USER_ME_STORAGE_KEY_PREFIX } from "../local_storage/userMeLocalStorage";
 import ResourceTypeLocalStorage, { RESOURCE_TYPES_LOCAL_STORAGE_KEY } from "../local_storage/resourceTypeLocalStorage";
 import ActiveSessionSessionStorage, {
@@ -100,7 +101,7 @@ describe("LocalStorageService", () => {
 
   describe("LocalStorageService::flushAccountBasedStorages", () => {
     it("Should retain the offline-related storages when the user can use offline storage while flushing others", async () => {
-      expect.assertions(21);
+      expect.assertions(22);
       // mock data
       await MockExtension.withConfiguredAccount();
       const account = new AccountEntity(defaultAccountDto());
@@ -135,6 +136,7 @@ describe("LocalStorageService", () => {
         `${SESSION_KEYS_BUNDLES_SESSION_STORAGE_KEY}-${account.id}`,
       );
       expect(browser.storage.local.remove).toHaveBeenCalledWith(`${GROUP_LOCAL_STORAGE_KEY}-${account.id}`);
+      expect(browser.storage.local.remove).toHaveBeenCalledWith(`${PASSKEY_VERIFICATION_PREFERENCE}-${account.id}`);
       // The offline-related storages are intentionally retained to keep offline mode functional after logout.
       expect(browser.storage.local.remove).not.toHaveBeenCalledWith(
         `${USER_ME_STORAGE_KEY_PREFIX}-metadata-${account.id}`,

@@ -30,6 +30,33 @@ describe("PortManager", () => {
   });
 
   describe("PortManager::onPortConnect", () => {
+    it("Should hand a direct port to its listener synchronously, without looking for a worker", () => {
+      expect.assertions(3);
+      const listener = jest.fn();
+      PortManager.registerDirectPort("direct-port", listener);
+      const port = mockPort({ name: "direct-port", tabId: 1, frameId: 0 });
+      PortManager.onPortConnect(port);
+      expect(listener).toHaveBeenCalledWith(port);
+      expect(spyGetWorkerById).not.toHaveBeenCalled();
+      expect(port.disconnect).not.toHaveBeenCalled();
+    });
+
+    it("Should keep the direct port listeners when the ports are flushed", async () => {
+      expect.assertions(1);
+      const listener = jest.fn();
+      PortManager.registerDirectPort("direct-port", listener);
+      await PortManager.flush();
+      PortManager.onPortConnect(mockPort({ name: "direct-port", tabId: 1, frameId: 0 }));
+      expect(listener).toHaveBeenCalledTimes(1);
+    });
+
+    it("Should not take a port named after an Object.prototype property for a direct port", async () => {
+      expect.assertions(2);
+      const port = mockPort({ name: "constructor", tabId: 1, frameId: 0 });
+      await expect(PortManager.onPortConnect(port)).rejects.toThrow("The worker id should be a valid uuid.");
+      expect(spyGetWorkerById).toHaveBeenCalledWith("constructor");
+    });
+
     it("Should connect new port if it is in the workersSessionStorage", async () => {
       expect.assertions(4);
       // data mocked

@@ -33,6 +33,7 @@ import {
   resourceStandaloneCustomFieldsDto,
   resourceStandaloneNoteDto,
   resourceStandaloneTotpDto,
+  resourcePasskeyDto,
 } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import { defaultResourceMetadataDto } from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity.test.data";
 import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
@@ -44,6 +45,7 @@ import ResourceLocalStorage from "../../service/local_storage/resourceLocalStora
 import ResourceTypeLocalStorage from "../../service/local_storage/resourceTypeLocalStorage";
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
+import GetPendingPasskeyRequestService from "../../service/passkey/getPendingPasskeyRequestService";
 import {
   defaultUserActiveSessionDto,
   offlineUserActiveSessionDto,
@@ -84,6 +86,9 @@ describe("InformMenuController", () => {
       jest
         .spyOn(GetOrFindOfflineResourcesService.prototype, "getOrFindSuggested")
         .mockResolvedValue(suggestedResources);
+      jest
+        .spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField")
+        .mockReturnValue({ requestId: null, passkeys: [] });
     });
 
     it("Should emit SUCCESS with configuration containing inputType, inputValue, and suggestedResources", async () => {
@@ -107,6 +112,8 @@ describe("InformMenuController", () => {
         inputType: "password",
         inputValue: "test",
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResourcesDtos, worker.tab.url),
+        passkeyRequestId: null,
+        suggestedPasskeys: [],
       });
     });
 
@@ -173,6 +180,73 @@ describe("InformMenuController", () => {
       },
     );
 
+    it("Should offer the passkeys of the conditional request the page holds on a username field", async () => {
+      expect.assertions(2);
+      const passkey = resourcePasskeyDto();
+      jest.spyOn(webIntegrationPort, "request").mockResolvedValue({ type: "username", value: "" });
+      jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
+        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+        passkeys: new ResourcesCollection([passkey]).toDto(),
+      });
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "username",
+        false,
+      );
+      expect(port.emit).toHaveBeenCalledWith(
+        requestId,
+        "SUCCESS",
+        expect.objectContaining({
+          passkeyRequestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+          suggestedPasskeys: new ResourcesCollection([passkey]).toDto(),
+        }),
+      );
+    });
+
+    it("Should offer the passkeys of the conditional request the page holds on a password field asking for a passkey", async () => {
+      expect.assertions(2);
+      const passkey = resourcePasskeyDto();
+      jest
+        .spyOn(webIntegrationPort, "request")
+        .mockResolvedValue({ type: "password", value: "", isPasskeyField: true });
+      jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
+        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+        passkeys: new ResourcesCollection([passkey]).toDto(),
+      });
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        true,
+      );
+      expect(port.emit).toHaveBeenCalledWith(
+        requestId,
+        "SUCCESS",
+        expect.objectContaining({
+          inputType: "password",
+          passkeyRequestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+          suggestedPasskeys: new ResourcesCollection([passkey]).toDto(),
+        }),
+      );
+    });
+
+    it("Should ask for the passkeys of a password field as not asking for a passkey when the web integration does not say", async () => {
+      expect.assertions(1);
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        false,
+      );
+    });
+
     it("Should catch and emit ERROR when WorkerService throws an error", async () => {
       expect.assertions(1);
 
@@ -224,6 +298,8 @@ describe("InformMenuController", () => {
         inputType: "password",
         inputValue: "test",
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResourcesDtos, worker.tab.url),
+        passkeyRequestId: null,
+        suggestedPasskeys: [],
       });
     });
 

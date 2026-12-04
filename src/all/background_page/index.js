@@ -5,6 +5,8 @@
  * @licence GNU Affero General Public License http://www.gnu.org/licenses/agpl-3.0.en.html
  */
 import PortManager from "./sdk/port/portManager";
+import { PasskeyBridgeEvents } from "./event/passkeyBridgeEvents";
+import { PASSKEY_BRIDGE_PORT_NAME } from "../common/passkey/passkeyBridgeProtocol";
 import SystemRequirementService from "./service/systemRequirementService/systemRequirementService";
 import OnExtensionInstalledController from "./controller/extension/onExtensionInstalledController";
 import TabService from "./service/tab/tabService";
@@ -55,6 +57,7 @@ browser.tabs.onUpdated.addListener(TabService.exec);
 /**
  * Add listener on connect port
  */
+PortManager.registerDirectPort(PASSKEY_BRIDGE_PORT_NAME, PasskeyBridgeEvents.listen);
 browser.runtime.onConnect.addListener(PortManager.onPortConnect);
 
 /**

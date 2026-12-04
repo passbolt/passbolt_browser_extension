@@ -171,9 +171,9 @@ class EncryptMetadataService {
     const { metadataKeyId, metadataPublicKey, metadataPrivateKey } = await this.getLatestMetadataKeysAndId(passphrase);
 
     for (const entity of collection) {
-      // If resource type v4, nothing to do.
+      // If resource type v4 or unknown, nothing to do.
       if (!resourceTypesV5.getFirstById(entity.resourceTypeId)) {
-        return;
+        continue;
       }
       // Already encrypted with the user private key, nothing to do.
       if (!entity.isMetadataDecrypted()) {
@@ -204,9 +204,9 @@ class EncryptMetadataService {
       if (!entity.isPersonal()) {
         continue;
       }
-      // If resource type v4, nothing to do.
+      // If resource type v4 or unknown, nothing to do.
       if (!resourceTypesV5.getFirstById(entity.resourceTypeId)) {
-        return;
+        continue;
       }
 
       try {

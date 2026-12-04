@@ -72,6 +72,7 @@ import { defaultTotpDto } from "../../../model/entity/totp/totpDto.test.data";
 import ExternalTotpEntity from "../../../model/entity/totp/externalTotpEntity";
 import ExternalResourcesCollection from "../../../model/entity/resource/external/externalResourcesCollection";
 import ResourcesCollection from "../../../model/entity/resource/resourcesCollection";
+import { TEST_RESOURCE_TYPE_V5_PASSKEY } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
 import ExternalFoldersCollection from "../../../model/entity/folder/external/externalFoldersCollection";
 import ResourcesKdbxExporter from "../../../model/export/resources/resourcesKdbxExporter";
 import fs from "fs";
@@ -239,6 +240,45 @@ describe("ExportResourcesService", () => {
             expect(exportResourcesFileEntity.file).toEqual(test.expected);
           });
         });
+      });
+    });
+    describe("Should leave the passkeys out of the export.", () => {
+      it("v5 passkey", async () => {
+        expect.assertions(4);
+        const resourceType = resourceTypeCollection.find(
+          (resourceType) => resourceType.slug === RESOURCE_TYPE_V5_DEFAULT_SLUG,
+        );
+        const [passwordResourceDto] = await resourceCollectionV5ToExport({
+          resourceType: resourceType,
+          folder_parent_id: foldersDto[0].id,
+        });
+        // The passkey secret is never decrypted by the export, a password secret stands in for it.
+        const [passkeyResourceDto] = await resourceCollectionV5ToExport({
+          resourceType: resourceType,
+          folder_parent_id: foldersDto[0].id,
+        });
+        passkeyResourceDto.resource_type_id = TEST_RESOURCE_TYPE_V5_PASSKEY;
+        passkeyResourceDto.metadata.resource_type_id = TEST_RESOURCE_TYPE_V5_PASSKEY;
+        const file = {
+          format: FORMAT_CSV_KDBX,
+          resources_ids: [passwordResourceDto.id, passkeyResourceDto.id],
+          folders_ids: [foldersDto[0].id],
+        };
+        const exportResourcesFileEntity = new ExportResourcesFileEntity(file);
+        const resourceCollection = new ResourcesCollection([passwordResourceDto, passkeyResourceDto]);
+        await encryptMetadataService.encryptAllFromForeignModels(resourceCollection, pgpKeys.ada.passphrase);
+        jest
+          .spyOn(ResourceService.prototype, "findAll")
+          .mockImplementation(() => mockPassboltResponse(resourceCollection.resources));
+
+        jest.spyOn(service.progressService, "updateGoals");
+
+        const skippedPasskeysCount = await service.prepareExportContent(exportResourcesFileEntity);
+
+        expect(service.progressService.updateGoals).toHaveBeenLastCalledWith(3);
+        expect(skippedPasskeysCount).toStrictEqual(1);
+        expect(exportResourcesFileEntity.exportResources).toHaveLength(1);
+        expect(exportResourcesFileEntity.exportResources.items[0].id).toStrictEqual(passwordResourceDto.id);
       });
     });
     describe("Should export the csv file with pin code mapped to password field.", () => {

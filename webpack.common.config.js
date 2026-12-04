@@ -140,6 +140,22 @@ const buildCommonConfigs = () => [
     chunkLoadingGlobal: "contentScriptBrowserIntegrationChunkLoadingGlobal",
     outputPath: "./build/all/contentScripts/js/dist/browser-integration",
   }),
+  // Content scripts: passkey bridge, runs in the ISOLATED world next to the passkey page patch.
+  buildConfig({
+    entry: {
+      'passkey-bridge': resolveSrc('./src/all/contentScripts/js/app/PasskeyBridge.js'),
+    },
+    chunkLoadingGlobal: 'contentScriptPasskeyBridgeChunkLoadingGlobal',
+    outputPath: './build/all/contentScripts/js/dist/passkey-bridge',
+  }),
+  // Content scripts: passkey page patch, runs in the page MAIN world.
+  buildConfig({
+    entry: {
+      'passkey-page-patch': resolveSrc('./src/all/contentScripts/js/app/PasskeyPagePatch.js'),
+    },
+    chunkLoadingGlobal: 'contentScriptPasskeyPagePatchChunkLoadingGlobal',
+    outputPath: './build/all/contentScripts/js/dist/passkey-page-patch',
+  }),
   // Content scripts — public website sign-in.
   buildConfig({
     entry: {

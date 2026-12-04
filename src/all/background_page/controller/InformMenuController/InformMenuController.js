@@ -25,6 +25,7 @@ import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOf
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
 import PasswordDraftsService from "../../service/passwordDraft/passwordDraftsService";
 import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
+import GetPendingPasskeyRequestService from "../../service/passkey/getPendingPasskeyRequestService";
 
 /**
  * Controller related to the in-form call-to-action
@@ -43,6 +44,7 @@ class InformMenuController {
     this.getPassphraseService = new GetPassphraseService(account);
     this.passwordDraftsService = new PasswordDraftsService(account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
+    this.getPendingPasskeyRequestService = new GetPendingPasskeyRequestService();
   }
 
   /**
@@ -77,10 +79,18 @@ class InformMenuController {
         callToActionInput.type,
       );
 
+      const heldPasskeyChoices = this.getPendingPasskeyRequestService.getHeldChoicesForField(
+        this.worker.tab.id,
+        callToActionInput.type,
+        callToActionInput.isPasskeyField === true,
+      );
+
       const configuration = {
         inputType: callToActionInput.type,
         inputValue: callToActionInput.value,
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResources.toDto(), this.worker.tab.url),
+        passkeyRequestId: heldPasskeyChoices.requestId,
+        suggestedPasskeys: heldPasskeyChoices.passkeys,
       };
 
       this.worker.port.emit(requestId, "SUCCESS", configuration);

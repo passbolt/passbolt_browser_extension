@@ -19,6 +19,7 @@ import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entit
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -145,7 +146,7 @@ describe("UpdateResourceTypesService", () => {
     });
 
     it("should call for the right service with the right arguments.", async () => {
-      expect.assertions(15);
+      expect.assertions(17);
       const resourceTypesDto = resourceTypesCollectionDto();
       for (let i = 0; i < resourceTypesDto.length; i += 2) {
         resourceTypesDto[i].deleted = "2025-02-24T09:00:00+00:00";
@@ -158,11 +159,12 @@ describe("UpdateResourceTypesService", () => {
       jest.spyOn(service.resourceTypeService, "undelete").mockImplementation(() => {});
       jest.spyOn(service.resourceTypeService, "findAll").mockImplementation(() => {});
       jest.spyOn(service.resourceTypeLocalStorage, "setData").mockImplementation(() => {});
+      jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile").mockImplementation(async () => {});
 
       await service.updateAllDeletedStatus(resourcesTypesCollection);
 
       expect(service.resourceTypeService.delete).toHaveBeenCalledTimes(6);
-      expect(service.resourceTypeService.undelete).toHaveBeenCalledTimes(5);
+      expect(service.resourceTypeService.undelete).toHaveBeenCalledTimes(6);
 
       expect(service.resourceTypeService.delete).toHaveBeenCalledWith(resourceTypesDto[0].id);
       expect(service.resourceTypeService.undelete).toHaveBeenCalledWith(resourceTypesDto[1].id);
@@ -175,9 +177,11 @@ describe("UpdateResourceTypesService", () => {
       expect(service.resourceTypeService.delete).toHaveBeenCalledWith(resourceTypesDto[8].id);
       expect(service.resourceTypeService.undelete).toHaveBeenCalledWith(resourceTypesDto[9].id);
       expect(service.resourceTypeService.delete).toHaveBeenCalledWith(resourceTypesDto[10].id);
+      expect(service.resourceTypeService.undelete).toHaveBeenCalledWith(resourceTypesDto[11].id);
 
       expect(service.resourceTypeService.findAll).toHaveBeenCalledTimes(1);
       expect(service.resourceTypeLocalStorage.setData).toHaveBeenCalledTimes(1);
+      expect(ReconcilePasskeyContentScriptsService.reconcile).toHaveBeenCalledWith(account);
     });
   });
 });

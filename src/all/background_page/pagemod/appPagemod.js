@@ -42,6 +42,7 @@ import GetActiveAccountService from "../service/account/getActiveAccountService"
 import { PermissionEvents } from "../event/permissionEvents";
 import { AccountEvents } from "../event/accountEvents";
 import { AppSignOutEvents } from "../event/appSignOutEvents";
+import { PasskeyVerificationPreferenceEvents } from "../event/passkeyVerificationPreferenceEvents";
 import UserApiService from "passbolt-styleguide/src/shared/services/api/user/userApiService";
 import UserEntity from "../model/entity/user/userEntity";
 import GetOrFindActiveSessionService from "../service/activeSession/getOrFindActiveSessionService";
@@ -86,6 +87,7 @@ class App extends Pagemod {
       RememberMeEvents,
       PermissionEvents,
       AccountEvents,
+      PasskeyVerificationPreferenceEvents,
     ];
   }
 

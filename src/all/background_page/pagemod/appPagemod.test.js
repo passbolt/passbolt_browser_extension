@@ -42,6 +42,7 @@ import GetActiveAccountService from "../service/account/getActiveAccountService"
 import { PermissionEvents } from "../event/permissionEvents";
 import { AccountEvents } from "../event/accountEvents";
 import { AppSignOutEvents } from "../event/appSignOutEvents";
+import { PasskeyVerificationPreferenceEvents } from "../event/passkeyVerificationPreferenceEvents";
 import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
 import { defaultUserActiveSessionDto } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import UserApiService from "passbolt-styleguide/src/shared/services/api/user/userApiService";
@@ -69,6 +70,7 @@ jest.spyOn(ExportResourcesEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(ActionLogEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(MultiFactorAuthenticationEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(ThemeEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(PasskeyVerificationPreferenceEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(LocaleEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(MobileEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(PownedPasswordEvents, "listen").mockImplementation(jest.fn());
@@ -87,7 +89,7 @@ describe("App", () => {
 
   describe("App::attachEvents", () => {
     it("Should attach app events", async () => {
-      expect.assertions(32);
+      expect.assertions(33);
       // data mocked
       const port = {
         _port: {
@@ -148,6 +150,11 @@ describe("App", () => {
       expect(RememberMeEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(PermissionEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(AccountEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
+      expect(PasskeyVerificationPreferenceEvents.listen).toHaveBeenCalledWith(
+        expectedPortAndTab,
+        mockApiClient,
+        mockedAccount,
+      );
       expect(App.events).toStrictEqual([
         ConfigEvents,
         AppEvents,
@@ -175,6 +182,7 @@ describe("App", () => {
         RememberMeEvents,
         PermissionEvents,
         AccountEvents,
+        PasskeyVerificationPreferenceEvents,
       ]);
       expect(App.mustReloadOnExtensionUpdate).toBeFalsy();
       expect(App.appName).toBe("App");

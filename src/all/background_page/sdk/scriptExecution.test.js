@@ -14,6 +14,39 @@
 import ScriptExecution from "./scriptExecution";
 
 describe("ScriptExecution", () => {
+  describe("ScriptExecution::constructor", () => {
+    beforeEach(() => {
+      jest.clearAllMocks();
+    });
+
+    it("should inject through the tabs.executeScript polyfill on MV2, at document_end", async () => {
+      expect.assertions(2);
+      jest.spyOn(browser.runtime, "getManifest").mockReturnValueOnce({ manifest_version: 2 });
+      jest.spyOn(browser.scripting, "executeScript");
+      const scriptExecution = new ScriptExecution(2);
+
+      scriptExecution.injectJs(["filename.js"]);
+
+      expect(browser.tabs.executeScript).toHaveBeenCalledWith(
+        2,
+        { file: "filename.js", runAt: "document_end", frameId: 0 },
+        null,
+      );
+      expect(browser.scripting.executeScript).not.toHaveBeenCalled();
+    });
+
+    it("should inject through browser.scripting on MV3", async () => {
+      expect.assertions(2);
+      jest.spyOn(browser.scripting, "executeScript").mockImplementationOnce(async () => {});
+      const scriptExecution = new ScriptExecution(2);
+
+      scriptExecution.injectJs(["filename.js"]);
+
+      expect(browser.scripting.executeScript).toHaveBeenCalledTimes(1);
+      expect(browser.tabs.executeScript).not.toHaveBeenCalled();
+    });
+  });
+
   describe("ScriptExecution::injectPortname", () => {
     it("Should insert JS func", async () => {
       expect.assertions(1);

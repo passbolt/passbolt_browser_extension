@@ -52,7 +52,8 @@ class ExportResourcesFileController {
 
   /**
    * Main execution function.
-   * @return {Promise<{customFieldsConflicts: Array}>} The custom fields renamed to avoid conflicting with reserved field names
+   * @return {Promise<{customFieldsConflicts: Array, skippedPasskeysCount: number}>} The custom fields renamed to avoid
+   *   conflicting with reserved field names, and the number of passkeys left out of the export.
    */
   async exec(exportResourcesFileDto) {
     //Assert the param through the entity
@@ -60,7 +61,10 @@ class ExportResourcesFileController {
     this.progressService.start(INITIAL_PROGRESS_GOAL, i18n.t("Generate file"));
     try {
       const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
-      await this.exportResourcesService.prepareExportContent(exportResourcesFileEntity, passphrase);
+      const skippedPasskeysCount = await this.exportResourcesService.prepareExportContent(
+        exportResourcesFileEntity,
+        passphrase,
+      );
       const customFieldsConflicts = await this.exportResourcesService.exportToFile(
         exportResourcesFileEntity,
         passphrase,
@@ -72,7 +76,7 @@ class ExportResourcesFileController {
       const blobFile = exportResourcesFileEntity.toBlob(mimeType);
       await FileService.saveFile(filename, blobFile, mimeType, this.worker.tab.id);
       this.progressService.finishStep(i18n.t("Done"), true);
-      return { customFieldsConflicts: customFieldsConflicts || [] };
+      return { customFieldsConflicts: customFieldsConflicts || [], skippedPasskeysCount };
     } finally {
       this.progressService.close();
     }

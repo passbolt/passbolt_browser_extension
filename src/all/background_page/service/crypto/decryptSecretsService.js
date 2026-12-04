@@ -44,6 +44,7 @@ import SecretDataV5StandaloneNoteEntity from "passbolt-styleguide/src/shared/mod
 import SecretDataV5StandalonePinCodeEntity from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5StandalonePinCodeEntity";
 import ResourceSecretRevisionsCollection from "passbolt-styleguide/src/shared/models/entity/secretRevision/resourceSecretRevisionsCollection";
 import Logger from "passbolt-styleguide/src/shared/utils/logger";
+import DecryptAndParseResourceSecretService from "../secret/decryptAndParseResourceSecretService";
 
 export default class DecryptSecretsService {
   /**
@@ -68,6 +69,10 @@ export default class DecryptSecretsService {
     for (let i = 0; i < secretRevisionsCollection.length; i++) {
       const secretRevisionEntity = secretRevisionsCollection.items[i];
       const resourceType = resourceTypesCollection.getFirstById(secretRevisionEntity.resourceTypeId);
+      // A secret that cannot be disclosed keeps its revisions encrypted.
+      if (resourceType?.canDiscloseSecret() === false) {
+        continue;
+      }
       const secretCollections = secretRevisionEntity.secrets;
 
       try {
@@ -104,6 +109,7 @@ export default class DecryptSecretsService {
     const decryptedData = await DecryptMessageService.decrypt(message, userDecryptedPrivateKey);
     const secretEntityClass = DecryptSecretsService.getSecretEntityClassByResourceType(resourceType);
 
+    DecryptAndParseResourceSecretService.assertSecretMatchesResourceType(decryptedData, resourceType);
     const secretEntity = resourceType.isPasswordString()
       ? new secretEntityClass({ password: decryptedData })
       : new secretEntityClass(JSON.parse(decryptedData));

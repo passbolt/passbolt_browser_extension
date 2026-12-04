@@ -89,7 +89,7 @@ describe("FindAndUpdateSiteSettingsLocalStorageService", () => {
       jest.spyOn(service.findSiteSettingsService, "findSiteSettings").mockResolvedValue(new SiteSettingsEntity(dto));
       let storedWhenReconciled;
       jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile").mockImplementation(async () => {
-        storedWhenReconciled = await readBrowserStorage(service.siteSettingsLocalStorage.storageKey);
+        storedWhenReconciled = await readBrowserStorage(service.siteSettingsLocalStorage.storageDataKey);
       });
 
       await service.findAndUpdateAll();

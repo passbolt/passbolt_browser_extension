@@ -185,8 +185,8 @@ describe("App", () => {
         RememberMeEvents,
         PermissionEvents,
         AccountEvents,
-        PasskeyVerificationPreferenceEvents,
         UserSettingsLegacyEvents,
+        PasskeyVerificationPreferenceEvents,
       ]);
       expect(App.mustReloadOnExtensionUpdate).toBeFalsy();
       expect(App.appName).toBe("App");

@@ -50,6 +50,7 @@ import { defaultAdminUserDto } from "passbolt-styleguide/src/shared/models/entit
 import AccountEntity from "../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../model/entity/account/accountEntity.test.data";
 import GetOrFindActiveSessionService from "../service/activeSession/getOrFindActiveSessionService";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 
 jest.spyOn(ConfigEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AppEvents, "listen").mockImplementation(jest.fn());
@@ -78,6 +79,7 @@ jest.spyOn(MfaEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(RememberMeEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(PermissionEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AccountEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(UserSettingsLegacyEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AppSignOutEvents, "listen").mockImplementation(jest.fn());
 
 describe("App", () => {
@@ -89,7 +91,7 @@ describe("App", () => {
 
   describe("App::attachEvents", () => {
     it("Should attach app events", async () => {
-      expect.assertions(33);
+      expect.assertions(34);
       // data mocked
       const port = {
         _port: {
@@ -155,6 +157,7 @@ describe("App", () => {
         mockApiClient,
         mockedAccount,
       );
+      expect(UserSettingsLegacyEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(App.events).toStrictEqual([
         ConfigEvents,
         AppEvents,
@@ -182,6 +185,7 @@ describe("App", () => {
         RememberMeEvents,
         PermissionEvents,
         AccountEvents,
+        UserSettingsLegacyEvents,
         PasskeyVerificationPreferenceEvents,
       ]);
       expect(App.mustReloadOnExtensionUpdate).toBeFalsy();

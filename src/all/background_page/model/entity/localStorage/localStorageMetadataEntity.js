@@ -27,6 +27,11 @@ class LocalStorageMetadataEntity extends EntityV2 {
           type: "string",
           format: "date-time",
         },
+        signature: {
+          type: "string",
+          pattern:
+            /^-----BEGIN PGP SIGNATURE-----\r?\n((?:[!-9;-~]+: [^\r\n]*\r?\n)*\r?\n)((?:[A-Za-z/-9+]{1,76}\r?\n)*)([A-Za-z/-9+]{1,76}={0,2}\r?\n)(=[A-Za-z/-9+]{4}\r?\n)-----END PGP SIGNATURE-----\s*$/,
+        },
       },
     };
   }
@@ -43,6 +48,14 @@ class LocalStorageMetadataEntity extends EntityV2 {
    */
   get lastUpdated() {
     return this._props.last_updated;
+  }
+
+  /**
+   * Get the detached signature of the stored data
+   * @returns {string|null}
+   */
+  get signature() {
+    return this._props.signature || null;
   }
 }
 

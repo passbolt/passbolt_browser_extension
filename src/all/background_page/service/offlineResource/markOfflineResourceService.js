@@ -41,14 +41,15 @@ class MarkOfflineResourceService {
   /**
    * Mark a resource available offline and seed its OPFS entries.
    * @param {string} resourceId The Resource id
+   * @param {string} passphrase The user passphrase
    * @returns {Promise<OfflineItemEntity>} The offline item entity
    */
-  async create(resourceId) {
+  async create(resourceId, passphrase) {
     assertUuid(resourceId);
     const result = await this.markOfflineResourceApiService.create(resourceId);
     const offlineItem = new OfflineItemEntity(result.body);
     await this._updateResourceLocalStorage(resourceId, offlineItem);
-    await this._updateOfflineOPFSStorage(resourceId, offlineItem);
+    await this._updateOfflineOPFSStorage(resourceId, passphrase);
     return offlineItem;
   }
 
@@ -75,21 +76,22 @@ class MarkOfflineResourceService {
    * Add resource to the offline resource OPFS storage
    * Add secret to the offline secret OPFS storage
    * @param resourceId
+   * @param passphrase
    * @private
    */
-  async _updateOfflineOPFSStorage(resourceId) {
+  async _updateOfflineOPFSStorage(resourceId, passphrase) {
     // Warning: Retrieve the resource up to date from the API could have a delta with the one in the local storage
     const resourceEntity = await this.findResourcesService.findOneByIdForOffline(resourceId);
     if (resourceEntity.metadataKeyType === METADATA_KEY_TYPE_METADATA_KEY) {
-      const metadataKey = await this.metadataKeyOPFSStorage.get();
+      const metadataKey = await this.metadataKeyOPFSStorage.getAndVerify();
       if (!metadataKey) {
         // Retrieve the metadata keys and update the metadata key OPFS storage.
         const metadataKeys = await this.findMetadataKeysService.findAllForSessionStorage();
-        await this.metadataKeyOPFSStorage.set(metadataKeys);
+        await this.metadataKeyOPFSStorage.set(metadataKeys, passphrase);
       }
     }
-    await this.offlineResourcesOPFSStorage.addResource(resourceEntity);
-    await this.offlineSecretsOPFSStorage.addSecret(resourceEntity.secrets.items[0]);
+    await this.offlineResourcesOPFSStorage.addResource(resourceEntity, passphrase);
+    await this.offlineSecretsOPFSStorage.addSecret(resourceEntity.secrets.items[0], passphrase);
   }
 }
 

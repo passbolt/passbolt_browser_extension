@@ -88,7 +88,7 @@ describe("GetOrFindSiteSettingsService", () => {
     it("returns the persisted settings, which is what makes the offline login screen reachable", async () => {
       expect.assertions(3);
       const dto = offlinePluginEnabledSiteSettings();
-      await service.siteSettingsLocalStorage.set(new SiteSettingsEntity(dto));
+      await service.siteSettingsLocalStorage.setData(new SiteSettingsEntity(dto));
       // Emulate an evicted service worker: only the persisted store survives.
       SiteSettingsRuntimeCache.flushAll();
       const apiSpy = spyOnApi();
@@ -110,7 +110,7 @@ describe("GetOrFindSiteSettingsService", () => {
       expect.assertions(3);
       const persisted = offlinePluginEnabledSiteSettings();
       const anonymous = anonymousSiteSettings();
-      await service.siteSettingsLocalStorage.set(new SiteSettingsEntity(persisted));
+      await service.siteSettingsLocalStorage.setData(new SiteSettingsEntity(persisted));
       SiteSettingsRuntimeCache.set(new SiteSettingsEntity(anonymous));
 
       const result = await service.getOrFind();
@@ -137,7 +137,7 @@ describe("GetOrFindSiteSettingsService", () => {
     it("returns the persisted settings without calling the API", async () => {
       expect.assertions(2);
       const dto = defaultProSiteSettings();
-      await service.siteSettingsLocalStorage.set(new SiteSettingsEntity(dto));
+      await service.siteSettingsLocalStorage.setData(new SiteSettingsEntity(dto));
       const apiSpy = spyOnApi();
 
       const result = await service.getOrFind();
@@ -155,7 +155,7 @@ describe("GetOrFindSiteSettingsService", () => {
        */
       expect.assertions(2);
       const dto = defaultProSiteSettings();
-      await service.siteSettingsLocalStorage.set(new SiteSettingsEntity(dto));
+      await service.siteSettingsLocalStorage.setData(new SiteSettingsEntity(dto));
       SiteSettingsRuntimeCache.flushAll();
       expect(SiteSettingsRuntimeCache.get()).toBeNull();
 
@@ -191,7 +191,7 @@ describe("GetOrFindSiteSettingsService", () => {
       expect.assertions(3);
       const dto = defaultProSiteSettings();
       SiteSettingsRuntimeCache.set(new SiteSettingsEntity(dto));
-      const lsSpy = jest.spyOn(service.siteSettingsLocalStorage, "get");
+      const lsSpy = jest.spyOn(service.siteSettingsLocalStorage, "getData");
       const apiSpy = spyOnApi();
 
       const result = await service.getOrFind();
@@ -208,9 +208,9 @@ describe("GetOrFindSiteSettingsService", () => {
        * as fresh as simply asking.
        */
       expect.assertions(3);
-      await service.siteSettingsLocalStorage.set(new SiteSettingsEntity(defaultProSiteSettings()));
+      await service.siteSettingsLocalStorage.setData(new SiteSettingsEntity(defaultProSiteSettings()));
       SiteSettingsRuntimeCache.flushAll();
-      const lsSpy = jest.spyOn(service.siteSettingsLocalStorage, "get");
+      const lsSpy = jest.spyOn(service.siteSettingsLocalStorage, "getData");
       const dto = anonymousSiteSettings();
       const apiSpy = spyOnApi().mockResolvedValue(new SiteSettingsEntity(dto));
 
@@ -237,7 +237,7 @@ describe("GetOrFindSiteSettingsService", () => {
       const dto = defaultProSiteSettings();
       SiteSettingsRuntimeCache.set(new SiteSettingsEntity(dto));
 
-      const localStorageSpy = jest.spyOn(service.siteSettingsLocalStorage, "get");
+      const localStorageSpy = jest.spyOn(service.siteSettingsLocalStorage, "getData");
       const apiSpy = jest.spyOn(
         service.findAndUpdateSiteSettingsLocalStorageService.findSiteSettingsService,
         "findSiteSettings",

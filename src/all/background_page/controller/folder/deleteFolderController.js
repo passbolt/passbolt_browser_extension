@@ -12,7 +12,10 @@
  * @since         5.16.0
  */
 
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 import DeleteFolderService from "../../service/folder/deleteFolderService";
+import FindAndUpdateResourcesLocalStorage from "../../service/resource/findAndUpdateResourcesLocalStorageService";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 
 class DeleteFolderController {
   /**
@@ -27,6 +30,8 @@ class DeleteFolderController {
     this.worker = worker;
     this.requestId = requestId;
     this.deleteFolderService = new DeleteFolderService(apiClientOptions, account);
+    this.findAndUpdateResourcesLocalStorage = new FindAndUpdateResourcesLocalStorage(account, apiClientOptions);
+    this.getPassphraseService = new GetPassphraseService(account);
   }
   /**
    * Controller executor.
@@ -48,7 +53,16 @@ class DeleteFolderController {
    * @returns {Promise<string>} The deleted folder id
    */
   async exec(folderId, cascade = false) {
-    await this.deleteFolderService.delete(folderId, cascade);
+    try {
+      await this.deleteFolderService.delete(folderId, cascade);
+    } catch (error) {
+      if (!(error instanceof UserPassphraseRequiredError)) {
+        throw error;
+      }
+      // The folder is deleted, only the resources refresh is missing the passphrase.
+      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+      await this.findAndUpdateResourcesLocalStorage.findAndUpdateAll({}, passphrase);
+    }
     return folderId;
   }
 }

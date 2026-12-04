@@ -12,12 +12,12 @@
  * @since         3.6.0
  */
 
-import AccountModel from "../../model/account/accountModel";
 import SetupModel from "../../model/setup/setupModel";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import AccountSetupEntity from "../../model/entity/account/accountSetupEntity";
 import FindAccountTemporaryService from "../../service/account/findAccountTemporaryService";
 import ToolbarService from "../../service/toolbar/toolbarService";
+import AddAccountService from "../../service/account/addAccountService";
 import FlushAllOfflineOPFSStoreService from "../../service/offline/flushAllOfflineOPFSStoreService";
 
 class CompleteSetupController {
@@ -30,7 +30,7 @@ class CompleteSetupController {
   constructor(worker, requestId, apiClientOptions) {
     this.worker = worker;
     this.requestId = requestId;
-    this.accountModel = new AccountModel(apiClientOptions);
+    this.addAccountService = new AddAccountService();
     this.setupModel = new SetupModel(apiClientOptions);
   }
 
@@ -61,7 +61,7 @@ class CompleteSetupController {
     await this.setupModel.completeSetup(temporaryAccount.account);
     // Remove the offline data any previously installed account left on the browser profile.
     await FlushAllOfflineOPFSStoreService.exec();
-    await this.accountModel.add(accountSetup);
+    await this.addAccountService.addAccountAndImportKeyring(accountSetup, temporaryAccount.passphrase);
 
     // For Edge to avoid a double click on the QA icon when the account is set
     ToolbarService.setQuickaccessPopup();

@@ -17,6 +17,7 @@ import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import TagApiService from "../api/tag/tagApiService";
 import ResourceLocalStorage from "../local_storage/resourceLocalStorage";
 import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
 
 export default class UpdateTagService {
   /**
@@ -79,6 +80,7 @@ export default class UpdateTagService {
   /**
    * Update a tag
    * @param {TagEntity} tag The tag to update (identified by its id)
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @returns {Promise<TagEntity>} The updated tag
    * @throws {TypeError} if tag is not a TagEntity
    * @throws {PassboltServiceUnavailableError} if service is not reachable
@@ -86,12 +88,18 @@ export default class UpdateTagService {
    * @throws {PassboltApiFetchError} if passbolt API response is not OK (non 2xx status)
    * @throws {CollectionValidationError} if the returned local resources are malformed
    */
-  async update(tag) {
+  async update(tag, passphrase = null) {
+    // The offline copies are signed on write, get the passphrase before calling the API
+    const offlineResources = await this.offlineResourcesOPFSStorage.getAndVerify();
+    if (offlineResources?.some((resource) => resource.tags?.some((resourceTag) => resourceTag.id === tag.id))) {
+      passphrase = passphrase || (await PassphraseStorageService.getOrFail());
+    }
+
     const updatedTag = await this._updateTagApi(tag);
     await this._updateTagLocalStorage(tag.id, updatedTag);
 
     // Mirror the tag change to offline storage. No-op if no offline resource holds the tag.
-    await this.offlineResourcesOPFSStorage.replaceTag(tag.id, updatedTag);
+    await this.offlineResourcesOPFSStorage.replaceTag(tag.id, updatedTag, passphrase);
 
     return updatedTag;
   }

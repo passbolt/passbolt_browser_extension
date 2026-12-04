@@ -18,6 +18,7 @@ import ScriptExecution from "../sdk/scriptExecution";
 import Pagemod from "./pagemod";
 import { PortEvents } from "../event/portEvents";
 import { AppBootstrapEvents } from "../event/appBootstrapEvents";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
 import AccountEntity from "../model/entity/account/accountEntity";
@@ -37,6 +38,7 @@ jest.spyOn(ScriptExecution.prototype, "injectCss").mockImplementation(jest.fn())
 jest.spyOn(ScriptExecution.prototype, "injectJs").mockImplementation(jest.fn());
 jest.spyOn(PortEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AppBootstrapEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(UserSettingsLegacyEvents, "listen").mockImplementation(jest.fn());
 
 describe("AppBootstrap", () => {
   beforeEach(async () => {
@@ -62,7 +64,7 @@ describe("AppBootstrap", () => {
         "contentScripts/js/dist/vendors.js",
         "contentScripts/js/dist/app.js",
       ]);
-      expect(AppBootstrap.events).toStrictEqual([PortEvents, AppBootstrapEvents]);
+      expect(AppBootstrap.events).toStrictEqual([PortEvents, AppBootstrapEvents, UserSettingsLegacyEvents]);
       expect(AppBootstrap.mustReloadOnExtensionUpdate).toBeTruthy();
       expect(AppBootstrap.appName).toBe("AppBootstrap");
     });

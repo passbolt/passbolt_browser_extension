@@ -11,7 +11,6 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         3.0.0
  */
-import User from "../../model/user";
 import SsoKitTemporaryStorageService from "../../service/session_storage/ssoKitTemporaryStorageService";
 import SsoDataStorage from "../../service/indexedDB_storage/ssoDataStorage";
 import SsoKitServerPartModel from "../../model/sso/ssoKitServerPartModel";
@@ -30,6 +29,7 @@ class AppInitController {
    * @param {ApiClientOptions} apiClientOptions The api client options
    */
   constructor(account, apiClientOptions) {
+    this.apiClientOptions = apiClientOptions;
     this.findAndUpdateUserSettingsService = new FindAndUpdateUserSettingsService(account, apiClientOptions);
   }
   /**
@@ -37,9 +37,8 @@ class AppInitController {
    * @returns {Promise<void>}
    */
   async main() {
-    const user = User.getInstance();
     await this._findAndUpdateUserSettings();
-    await this._finishSsoServerKitCreation(user);
+    await this._finishSsoServerKitCreation();
   }
 
   /**
@@ -57,18 +56,17 @@ class AppInitController {
 
   /**
    * Finish the step of SSO kit creation on the API side
-   * @param {User} user the user to get information from
    * @returns {Promise<void>}
    * @private
    */
-  async _finishSsoServerKitCreation(user) {
+  async _finishSsoServerKitCreation() {
     try {
       const serverPartSsoKit = await SsoKitTemporaryStorageService.getAndFlush();
       if (!serverPartSsoKit) {
         return;
       }
 
-      const sssoKitServerPartModel = new SsoKitServerPartModel(await user.getApiClientOptions());
+      const sssoKitServerPartModel = new SsoKitServerPartModel(this.apiClientOptions);
       const ssoKit = await sssoKitServerPartModel.setupSsoKit(serverPartSsoKit);
       const ssoKitClientPart = await SsoDataStorage.get();
       ssoKitClientPart.id = ssoKit.id;

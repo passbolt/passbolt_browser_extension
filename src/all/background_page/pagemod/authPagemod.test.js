@@ -24,6 +24,7 @@ import BuildApiClientOptionsService from "../service/account/buildApiClientOptio
 import { RememberMeEvents } from "../event/rememberMeEvents";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import { AccountEvents } from "../event/accountEvents";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 
 jest.spyOn(ConfigEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(UserEvents, "listen").mockImplementation(jest.fn());
@@ -33,6 +34,7 @@ jest.spyOn(SiteSettingsEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(LocaleEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(RememberMeEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AccountEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(UserSettingsLegacyEvents, "listen").mockImplementation(jest.fn());
 
 describe("Auth", () => {
   beforeEach(async () => {
@@ -43,7 +45,7 @@ describe("Auth", () => {
 
   describe("Auth::attachEvents", () => {
     it("Should attach events", async () => {
-      expect.assertions(12);
+      expect.assertions(13);
       // data mocked
       const port = {
         _port: {
@@ -70,6 +72,7 @@ describe("Auth", () => {
       expect(SiteSettingsEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(LocaleEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(RememberMeEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
+      expect(UserSettingsLegacyEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(AccountEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(Auth.events).toStrictEqual([
         ConfigEvents,
@@ -79,6 +82,7 @@ describe("Auth", () => {
         SiteSettingsEvents,
         LocaleEvents,
         RememberMeEvents,
+        UserSettingsLegacyEvents,
         AccountEvents,
       ]);
       expect(Auth.mustReloadOnExtensionUpdate).toBeFalsy();

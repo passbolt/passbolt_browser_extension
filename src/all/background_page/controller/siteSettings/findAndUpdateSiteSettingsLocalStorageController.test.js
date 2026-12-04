@@ -82,7 +82,7 @@ describe("FindAndUpdateSiteSettingsLocalStorageController", () => {
       await controller.exec();
 
       const ls = controller.findAndUpdateSiteSettingsLocalStorageService.siteSettingsLocalStorage;
-      expect(await ls.get()).toEqual(dto);
+      expect(await ls.getData()).toEqual(dto);
       expect(SiteSettingsRuntimeCache.get()).toEqual(dto);
     });
 
@@ -97,7 +97,7 @@ describe("FindAndUpdateSiteSettingsLocalStorageController", () => {
       await controller.exec();
 
       const ls = controller.findAndUpdateSiteSettingsLocalStorageService.siteSettingsLocalStorage;
-      expect(await ls.get()).toBeUndefined();
+      expect(await ls.getData()).toBeUndefined();
       expect(SiteSettingsRuntimeCache.get()).toEqual(dto);
     });
   });

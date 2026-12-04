@@ -20,6 +20,7 @@ import FavoriteResourceService from "../../service/favorite/favoriteResourceServ
 import { defaultFavoriteDto } from "passbolt-styleguide/src/shared/models/entity/favorite/favoriteEntity.test.data";
 import { defaultResourceDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import FavoriteEntity from "../../model/entity/favorite/favoriteEntity";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 describe("FavoriteResourceController", () => {
   let controller;
@@ -42,6 +43,24 @@ describe("FavoriteResourceController", () => {
       expect(FavoriteResourceService.prototype.addResourceToFavorite).toHaveBeenCalledWith(resourceDto.id);
       expect(result).toBeInstanceOf(FavoriteEntity);
       expect(result.id).toBe(favoriteDto.id);
+    });
+
+    it("Should call the addResourceToFavorite a second time with the passphrase if the first time it failed", async () => {
+      expect.assertions(3);
+      const resourceDto = defaultResourceDto();
+      const favorite = new FavoriteEntity(defaultFavoriteDto());
+      const passphrase = "passphrase";
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(passphrase);
+      jest
+        .spyOn(FavoriteResourceService.prototype, "addResourceToFavorite")
+        .mockRejectedValueOnce(new UserPassphraseRequiredError())
+        .mockResolvedValueOnce(favorite);
+
+      const result = await controller.exec(resourceDto.id);
+
+      expect(FavoriteResourceService.prototype.addResourceToFavorite).toHaveBeenCalledWith(resourceDto.id);
+      expect(FavoriteResourceService.prototype.addResourceToFavorite).toHaveBeenCalledWith(resourceDto.id, passphrase);
+      expect(result).toBe(favorite);
     });
   });
 });

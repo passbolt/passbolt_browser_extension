@@ -294,13 +294,14 @@ describe("FindAndUpdateMetadataKeysSessionStorageService", () => {
           .mockResolvedValue(true);
         jest.spyOn(findAndUpdateKeysSessionStorageService.metadataKeyOPFSStorage, "_setOPFSStorage");
 
-        await findAndUpdateKeysSessionStorageService.findAndUpdateAll();
+        await findAndUpdateKeysSessionStorageService.findAndUpdateAll(pgpKeys.ada.passphrase);
 
         expect(opfsMetadataKeysSetSpy).toHaveBeenCalledTimes(1);
         expect(opfsMetadataKeysFlushSpy).not.toHaveBeenCalled();
         expect(findAndUpdateKeysSessionStorageService.metadataKeyOPFSStorage._setOPFSStorage).toHaveBeenCalledWith(
           expect.any(String),
           expectedMetadataKeysDto,
+          pgpKeys.ada.passphrase,
         );
       });
     });

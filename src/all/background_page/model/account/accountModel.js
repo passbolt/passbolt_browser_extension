@@ -12,7 +12,6 @@
  */
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import Keyring from "../keyring";
-import User from "../user";
 import DecryptPrivateKeyService from "../../service/crypto/decryptPrivateKeyService";
 import EncryptPrivateKeyService from "../../service/crypto/encryptPrivateKeyService";
 
@@ -23,33 +22,6 @@ class AccountModel {
    */
   constructor() {
     this.keyring = new Keyring();
-  }
-
-  /**
-   * Add an account to the browser extension.
-   * @param {AccountEntity} accountEntity The account to add
-   * @throws {Error} if options are invalid or API error
-   */
-  async add(accountEntity) {
-    const user = User.getInstance();
-    user.settings.setSecurityToken(accountEntity.securityToken.toDto());
-    user.settings.setDomain(accountEntity.domain);
-    const legacyUserDto = accountEntity.toLegacyUserDto();
-    user.set(legacyUserDto);
-    this.keyring.flush(Keyring.PUBLIC);
-    this.keyring.flush(Keyring.PRIVATE);
-    await this.keyring.importServerPublicKey(accountEntity.serverPublicArmoredKey, accountEntity.domain);
-    await this.keyring.importPublic(accountEntity.userPublicArmoredKey, accountEntity.userId);
-    await this.keyring.importPrivate(accountEntity.userPrivateArmoredKey);
-  }
-
-  /**
-   * Change the security token
-   * @param securityTokenEntity the security token
-   * @returns {Promise<void>}
-   */
-  async changeSecurityToken(securityTokenEntity) {
-    await User.getInstance().updateSecurityToken(securityTokenEntity.toDto());
   }
 
   /**

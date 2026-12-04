@@ -59,7 +59,7 @@ describe("ReconcilePasskeyContentScriptsService", () => {
    */
   const storeConditions = async ({ siteSettings, resourceTypes }) => {
     if (siteSettings) {
-      await new SiteSettingsLocalStorage(account).set(new SiteSettingsEntity(siteSettings));
+      await new SiteSettingsLocalStorage(account).setData(new SiteSettingsEntity(siteSettings));
     }
     if (resourceTypes) {
       await new ResourceTypeLocalStorage(account).setData(new ResourceTypesCollection(resourceTypes));

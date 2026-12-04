@@ -20,7 +20,6 @@ import HasSsoLoginErrorController from "../controller/sso/hasSsoLoginErrorContro
 import GetQualifiedSsoLoginErrorController from "../controller/sso/getQualifiedSsoLoginErrorController";
 import AuthLogoutController from "../controller/auth/authLogoutController";
 import GetServerKeyController from "../controller/auth/getServerKeyController";
-import ReplaceServerKeyController from "../controller/auth/replaceServerKeyController";
 import ReloadTabController from "../controller/tab/reloadTabController";
 import RedirectPostLoginController from "../controller/auth/redirectPostLoginController";
 import AuthOfflineLogoutController from "../controller/auth/authOfflineLogoutController";
@@ -105,17 +104,6 @@ const listen = function (worker, apiClientOptions, account) {
   });
 
   /*
-   * Get the password server key for a given domain.
-   *
-   * @listens passbolt.auth.replace-server-key
-   * @param requestId {uuid} The request identifier
-   */
-  worker.port.on("passbolt.auth.replace-server-key", async (requestId) => {
-    const replaceServerKeyController = new ReplaceServerKeyController(worker, requestId, apiClientOptions, account);
-    await replaceServerKeyController._exec();
-  });
-
-  /*
    * Verify the passphrase
    *
    * @listens passbolt.auth.verify-passphrase
@@ -135,10 +123,11 @@ const listen = function (worker, apiClientOptions, account) {
    * @param passphrase {string} The passphrase to decryt the private key
    * @param remember {string} whether to remember the passphrase
    *   (bool) false|undefined if should not remember
+   * @param isNewServerKeyAccepted {boolean} (Optional) Has the user accepted a new server key on the login page
    */
-  worker.port.on("passbolt.auth.login", async (requestId, passphrase, remember) => {
+  worker.port.on("passbolt.auth.login", async (requestId, passphrase, remember, isNewServerKeyAccepted) => {
     const controller = new AuthLoginController(worker, requestId, apiClientOptions, account);
-    await controller._exec(passphrase, remember);
+    await controller._exec(passphrase, remember, false, Boolean(isNewServerKeyAccepted));
   });
 
   /*
@@ -169,10 +158,11 @@ const listen = function (worker, apiClientOptions, account) {
    * @param {uuid} requestId The request identifier
    * @param {uuid} providerId the SSO provider identifier
    * @param {boolean} isInQuickaccessMode is the current call made from the quickaccess
+   * @param {boolean} isNewServerKeyAccepted (Optional) Has the user accepted a new server key on the login page
    */
-  worker.port.on("passbolt.sso.sign-in", async (requestId, providerId, isInQuickaccessMode) => {
+  worker.port.on("passbolt.sso.sign-in", async (requestId, providerId, isInQuickaccessMode, isNewServerKeyAccepted) => {
     const controller = new SsoAuthenticationController(worker, requestId, apiClientOptions, account);
-    await controller._exec(providerId, isInQuickaccessMode);
+    await controller._exec(providerId, isInQuickaccessMode, Boolean(isNewServerKeyAccepted));
   });
 
   /**

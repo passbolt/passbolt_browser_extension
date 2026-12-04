@@ -11,7 +11,9 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         6.0.0
  */
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 import TagEntity from "../../model/entity/tag/tagEntity";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 import UpdateTagService from "../../service/tag/updateTagService";
 
 export default class UpdateTagController {
@@ -26,6 +28,7 @@ export default class UpdateTagController {
     this.worker = worker;
     this.requestId = requestId;
     this.updateTagService = new UpdateTagService(apiClientOptions, account);
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -53,8 +56,16 @@ export default class UpdateTagController {
    * @throws {CollectionValidationError} if the returned local resources array is malformed
    * @throws {Error} if local storage operation failed
    */
-  exec(tagDto) {
+  async exec(tagDto) {
     const tag = new TagEntity(tagDto);
-    return this.updateTagService.update(tag);
+    try {
+      return await this.updateTagService.update(tag);
+    } catch (error) {
+      if (!(error instanceof UserPassphraseRequiredError)) {
+        throw error;
+      }
+      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+      return await this.updateTagService.update(tag, passphrase);
+    }
   }
 }

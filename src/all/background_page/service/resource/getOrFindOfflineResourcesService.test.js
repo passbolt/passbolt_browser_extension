@@ -73,7 +73,7 @@ describe("GetOrFindOfflineResourcesService", () => {
     it("retrieves resources of all types from the offline storage when the local storage is not initialized.", async () => {
       expect.assertions(4);
       const resourcesDto = multipleResourceDtos();
-      jest.spyOn(OfflineResourcesOPFSStorage.prototype, "get").mockImplementation(() => resourcesDto);
+      jest.spyOn(OfflineResourcesOPFSStorage.prototype, "getAndVerify").mockImplementation(() => resourcesDto);
       jest.spyOn(ResourceTypeService.prototype, "findAll").mockImplementation(() => resourceTypesCollectionDto());
 
       const service = new GetOrFindOfflineResourcesService(account, apiClientOptions);

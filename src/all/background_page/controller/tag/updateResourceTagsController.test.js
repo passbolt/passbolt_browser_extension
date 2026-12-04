@@ -14,6 +14,7 @@
 import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
 import { defaultResourceDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 import TagsCollection from "../../model/entity/tag/tagsCollection";
 import UpdateResourceTagsController from "./updateResourceTagsController";
@@ -47,6 +48,29 @@ describe("UpdateResourceTagsController", () => {
       const result = await controller.exec(resourceDto.id, tagsDto);
 
       expect(controller.updateResourceTagsService.updateResourceTags).toHaveBeenCalledWith(resourceDto.id, tags);
+      expect(result).toEqual(updatedResource);
+    });
+
+    it("should call the service a second time with the passphrase if the first time it failed", async () => {
+      expect.assertions(4);
+
+      const passphrase = "passphrase";
+      const controller = new UpdateResourceTagsController(null, null, defaultApiClientOptions(), account);
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(passphrase);
+      jest
+        .spyOn(controller.updateResourceTagsService, "updateResourceTags")
+        .mockRejectedValueOnce(new UserPassphraseRequiredError())
+        .mockResolvedValueOnce(updatedResource);
+
+      const result = await controller.exec(resourceDto.id, tagsDto);
+
+      expect(controller.updateResourceTagsService.updateResourceTags).toHaveBeenCalledTimes(2);
+      expect(controller.updateResourceTagsService.updateResourceTags).toHaveBeenCalledWith(resourceDto.id, tags);
+      expect(controller.updateResourceTagsService.updateResourceTags).toHaveBeenCalledWith(
+        resourceDto.id,
+        tags,
+        passphrase,
+      );
       expect(result).toEqual(updatedResource);
     });
 

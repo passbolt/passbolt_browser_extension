@@ -29,6 +29,7 @@ import BuildApiClientOptionsService from "../service/account/buildApiClientOptio
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import { AccountEvents } from "../event/accountEvents";
 import { PasskeyEvents } from "../event/passkeyEvents";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 
 class QuickAccess extends Pagemod {
   /**
@@ -59,6 +60,7 @@ class QuickAccess extends Pagemod {
       ResourceTypeEvents,
       AccountEvents,
       PasskeyEvents,
+      UserSettingsLegacyEvents,
     ];
   }
 

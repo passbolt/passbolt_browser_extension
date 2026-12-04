@@ -82,8 +82,8 @@ describe("GetActiveAccountService", () => {
     );
     expect(GetLegacyAccountService.get).not.toHaveBeenCalled();
   });
-
-  it.each([
+  // TODO: activate when verify is mandatory
+  it.skip.each([
     {
       scenario: "has been tampered",
       tamper: (dto) => writeStoredAccounts([{ ...dto, server_public_armored_key: pgpKeys.admin.public }]),

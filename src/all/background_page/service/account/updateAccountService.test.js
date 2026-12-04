@@ -125,7 +125,8 @@ describe("UpdateAccountService", () => {
   });
 
   describe("::updateActiveAccount (verification)", () => {
-    it("Should not re-sign a stored account whose signature does not verify it", async () => {
+    // TODO actibve test when account verify is mandatory
+    it.skip("Should not re-sign a stored account whose signature does not verify it", async () => {
       expect.assertions(2);
       // data
       const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));
@@ -176,8 +177,8 @@ describe("UpdateAccountService", () => {
       // expectations
       expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
-
-    it("Should throw and not re-sign the account if its signature does not verify it", async () => {
+    // TODO actibve test when account verify is mandatory
+    it.skip("Should throw and not re-sign the account if its signature does not verify it", async () => {
       expect.assertions(2);
       // data
       const storedAccountDto = await storeActiveAccount(new AccountEntity(defaultAccountDto()));

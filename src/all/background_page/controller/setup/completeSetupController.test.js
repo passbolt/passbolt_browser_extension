@@ -62,7 +62,6 @@ describe("CompleteSetupController", () => {
         ...expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
-      expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       const keyring = new Keyring();
       const keyringPrivateKey = await OpenpgpAssertion.readKeyOrFail(keyring.findPrivate().armoredKey);

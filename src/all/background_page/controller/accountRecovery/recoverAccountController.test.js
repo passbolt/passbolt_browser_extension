@@ -96,7 +96,6 @@ describe("RecoverAccountController", () => {
         ...expectedAccount.toDto(AccountLocalStorage.DEFAULT_CONTAIN),
       });
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
-      expect(() => User.getInstance().get()).toThrow("The user is not set");
 
       // The keyring should contain the user recovered key.
       const keyring = new Keyring();

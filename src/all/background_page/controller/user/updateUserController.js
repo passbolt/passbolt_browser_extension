@@ -55,28 +55,27 @@ class UpdateUserController {
    */
   async exec(userDto) {
     const userEntity = new UserEntity(userDto);
-    const updatedUser = await this.userModel.update(userEntity, true);
     // An admin can update other users, only the signed-in user's names belong to the account
-    if (updatedUser.id === this.account.userId) {
-      await this.updateAccountNames(updatedUser);
+    if (userEntity.id === this.account.userId) {
+      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+      const updatedUser = await this.userModel.update(userEntity, true);
+      await this.updateAccountNames(updatedUser, passphrase);
+      return updatedUser;
+    } else {
+      return await this.userModel.update(userEntity, true);
     }
-    return updatedUser;
   }
 
   /**
    * Update the names of the active account, signed with the user passphrase.
    * Errors are logged as the user is already updated on the API.
    * @param {UserEntity} user The updated user
+   * @param {string} passphrase The passphrase
    * @returns {Promise<void>}
    * @private
    */
-  async updateAccountNames(user) {
-    try {
-      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
-      await this.updateAccountService.updateNames(user.profile.firstName, user.profile.lastName, passphrase);
-    } catch (error) {
-      console.error(error);
-    }
+  async updateAccountNames(user, passphrase) {
+    await this.updateAccountService.updateNames(user.profile.firstName, user.profile.lastName, passphrase);
   }
 }
 

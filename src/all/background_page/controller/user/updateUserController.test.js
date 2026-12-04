@@ -90,25 +90,22 @@ describe("UpdateUserController", () => {
       expect(await verifyStoredAccountSignature(storedAccountDto)).toBe(true);
     });
 
-    it("Should return the updated user and leave the active account unchanged if the passphrase cannot be obtained", async () => {
-      expect.assertions(3);
+    it("Should throw a user passphrase required error and leave the active account unchanged if the passphrase cannot be obtained", async () => {
+      expect.assertions(2);
 
       const storedAccountDto = await storeActiveAccount(account);
       const userDto = defaultUserDto({
         id: account.userId,
         profile: defaultProfileDto({ user_id: account.userId, first_name: "Grace", last_name: "Hopper" }),
       });
-      fetch.doMockOnceIf(new RegExp(`/users/${userDto.id}.json`), async () => mockApiResponse(userDto));
 
       const error = new Error("The user aborted the passphrase request");
       const controller = new UpdateUserController(null, null, defaultApiClientOptions(), account);
       jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => {
         throw error;
       });
-      const resultingEntity = await controller.exec(userDto);
 
-      expect(resultingEntity).toStrictEqual(new UserEntity(userDto));
-      expect(console.error).toHaveBeenCalledWith(error);
+      expect(controller.exec(userDto)).rejects.toThrow(error);
       expect(await AccountLocalStorage.getActiveAccount()).toStrictEqual(storedAccountDto);
     });
 

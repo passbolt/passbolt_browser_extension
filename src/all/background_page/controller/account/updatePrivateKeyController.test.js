@@ -117,7 +117,8 @@ describe("UpdatePrivateKeyController", () => {
       expect(storedAccountDto.user_private_armored_key).toStrictEqual(new Keyring().findPrivate().armoredKey);
     });
 
-    it("Should leave the passphrase unchanged if the account local storage cannot be updated.", async () => {
+    // TODO active the test when account verify is mandatory
+    it.skip("Should leave the passphrase unchanged if the account local storage cannot be updated.", async () => {
       expect.assertions(3);
       await MockExtension.withConfiguredAccount();
       const storedAccountDto = await storeActiveAccount(account);

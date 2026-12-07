@@ -14,6 +14,7 @@
 
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import MarkOfflineResourceService from "../../service/offlineResource/markOfflineResourceService";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 
 class MarkResourceOfflineAvailableController {
   /**
@@ -27,6 +28,7 @@ class MarkResourceOfflineAvailableController {
     this.worker = worker;
     this.requestId = requestId;
     this.markOfflineResourceService = new MarkOfflineResourceService(account, apiClientOptions);
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -50,7 +52,8 @@ class MarkResourceOfflineAvailableController {
    */
   async exec(resourceId) {
     assertUuid(resourceId);
-    return await this.markOfflineResourceService.create(resourceId);
+    const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+    return await this.markOfflineResourceService.create(resourceId, passphrase);
   }
 }
 

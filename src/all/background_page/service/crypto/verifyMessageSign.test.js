@@ -17,7 +17,12 @@ import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import SignMessageService from "./signMessageService";
 import VerifyMessageService from "./verifyMessageSign";
 import * as openpgp from "openpgp";
-import { signedClearMessage, signedMessage } from "./verifyMessageSign.test.data";
+import {
+  defaultData,
+  signedClearMessage,
+  signedDetachedSignatureMessage,
+  signedMessage,
+} from "./verifyMessageSign.test.data";
 
 describe("VerifyMessageService service", () => {
   describe("verifyMessage method", () => {
@@ -30,7 +35,8 @@ describe("VerifyMessageService service", () => {
       });
       const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([pgpKeys.admin.public]);
 
-      await expect(VerifyMessageService.verifyMessage(readSignedMessage, verificationKeys)).resolves.not.toThrow();
+      const resultMessage = await VerifyMessageService.verifyMessage(readSignedMessage, verificationKeys);
+      expect(resultMessage).toStrictEqual(defaultData().message);
     });
 
     it("should throw an error in case an invalid message", async () => {
@@ -66,6 +72,70 @@ describe("VerifyMessageService service", () => {
       await expect(VerifyMessageService.verifyMessage(readSignedMessage, verificationKeys)).rejects.toThrow(
         "Could not find signing key with key ID 5b1b332ed06426d3",
       );
+    });
+  });
+
+  describe("verifyDetachedSignatureMessage method", () => {
+    it("should verify a signed message with signature detached", async () => {
+      expect.assertions(1);
+
+      const armoredSignature = await signedDetachedSignatureMessage();
+      const readSignedMessage = await OpenpgpAssertion.createMessageOrFail(defaultData().message);
+      const readSignature = await OpenpgpAssertion.readSignatureOrFail(armoredSignature);
+      const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([pgpKeys.admin.public]);
+
+      const resultMessage = await VerifyMessageService.verifyDetachedSignatureMessage(
+        readSignedMessage,
+        readSignature,
+        verificationKeys,
+      );
+      expect(resultMessage).toStrictEqual(defaultData().message);
+    });
+
+    it("should throw an error in case an invalid message", async () => {
+      expect.assertions(1);
+
+      const adminDecryptedKey = await OpenpgpAssertion.readAllKeysOrFail([pgpKeys.admin.private_decrypted]);
+      const promise = VerifyMessageService.verifyDetachedSignatureMessage("", "", adminDecryptedKey);
+
+      return expect(promise).rejects.toThrow("The message should be a valid openpgp message.");
+    });
+
+    it("should throw an error in case an invalid signature", async () => {
+      expect.assertions(1);
+
+      const message = await openpgp.createMessage({ text: "my-account-kit" });
+      const adminDecryptedKey = await OpenpgpAssertion.readAllKeysOrFail([pgpKeys.admin.private_decrypted]);
+      const promise = VerifyMessageService.verifyDetachedSignatureMessage(message, "", adminDecryptedKey);
+
+      return expect(promise).rejects.toThrow("The signature should be a valid openpgp signature.");
+    });
+
+    it("should throw an error in case an invalid private key", async () => {
+      expect.assertions(1);
+      const armoredSignature = await signedDetachedSignatureMessage();
+      const message = await OpenpgpAssertion.createMessageOrFail(defaultData().message);
+      const readSignature = await OpenpgpAssertion.readSignatureOrFail(armoredSignature);
+      const promise = VerifyMessageService.verifyDetachedSignatureMessage(message, readSignature, [""]);
+
+      return expect(promise).rejects.toThrow("The key should be a valid openpgp key.");
+    });
+
+    it("should throw an error in case the signature cannot be verified", async () => {
+      expect.assertions(1);
+
+      const messageToSign = await openpgp.createMessage({ text: "my-account-kit" });
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+
+      const armoredSignature = await SignMessageService.signMessage(messageToSign, [adminDecryptedKey], true);
+      //verify the signature
+      const readSignedMessage = await OpenpgpAssertion.readSignatureOrFail(armoredSignature);
+
+      const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([pgpKeys.ada.public]);
+
+      await expect(
+        VerifyMessageService.verifyDetachedSignatureMessage(messageToSign, readSignedMessage, verificationKeys),
+      ).rejects.toThrow("Could not find signing key with key ID 5b1b332ed06426d3");
     });
   });
 

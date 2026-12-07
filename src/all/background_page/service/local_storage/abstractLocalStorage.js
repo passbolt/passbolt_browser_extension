@@ -15,6 +15,10 @@ import Log from "../../model/log";
 import { assertType } from "../../utils/assertions";
 import LocalStorageMetadataEntity from "../../model/entity/localStorage/localStorageMetadataEntity";
 import AbstractAccountEntity from "../../model/entity/account/abstractAccountEntity";
+import DecryptPrivateKeyService from "../crypto/decryptPrivateKeyService";
+import SignMessageService from "../crypto/signMessageService";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import VerifyMessageService from "../crypto/verifyMessageSign";
 
 class AbstractLocalStorage {
   /**
@@ -71,8 +75,8 @@ class AbstractLocalStorage {
   async flush() {
     await browser.storage.local.remove(this.storageMetadataKey);
     await browser.storage.local.remove(this.storageDataKey);
-    delete AbstractLocalStorage._runtimeCachedData[this.storageDataKey];
-    delete AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey];
+    delete this.constructor._runtimeCachedData[this.storageDataKey];
+    delete this.constructor._runtimeCachedMetadata[this.storageMetadataKey];
     Log.write({ level: "debug", message: `${this.key} metadata flushed for (${this.account.id})` });
     Log.write({ level: "debug", message: `${this.key} flushed for (${this.account.id})` });
   }
@@ -82,15 +86,15 @@ class AbstractLocalStorage {
    * @return {Promise<object|undefined>}
    */
   async getMetadata() {
-    if (!AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey]) {
+    if (!this.constructor._runtimeCachedMetadata[this.storageMetadataKey]) {
       const data = await browser.storage.local.get([this.storageMetadataKey]);
       if (!data[this.storageMetadataKey]) {
         return;
       }
-      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = data[this.storageMetadataKey];
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = data[this.storageMetadataKey];
     }
 
-    return AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey];
+    return this.constructor._runtimeCachedMetadata[this.storageMetadataKey];
   }
 
   /**
@@ -98,15 +102,39 @@ class AbstractLocalStorage {
    * @return {Promise<object|Array|undefined>}
    */
   async getData() {
-    if (!AbstractLocalStorage._runtimeCachedData[this.storageDataKey]) {
+    if (!this.constructor._runtimeCachedData[this.storageDataKey]) {
       const data = await browser.storage.local.get([this.storageDataKey]);
       if (!data[this.storageDataKey]) {
         return;
       }
-      AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = data[this.storageDataKey];
+      this.constructor._runtimeCachedData[this.storageDataKey] = data[this.storageDataKey];
     }
+    return this.constructor._runtimeCachedData[this.storageDataKey];
+  }
 
-    return AbstractLocalStorage._runtimeCachedData[this.storageDataKey];
+  /**
+   * Get the data from the local storage after verifying its signature with the user public key.
+   * @return {Promise<object|Array|undefined>}
+   * Return unverified data If the metadata is not valid or the signature is missing or the signature is invalid.
+   */
+  async getAndVerifyData() {
+    // No lock on read: do not read while a write of this storage is in flight, or data and metadata can mismatch.
+    const data = await this.getData();
+    if (!data) {
+      return;
+    }
+    // Return unverified data if metadata is not valid or the signature is missing or signature is invalid (should be removed to secure data reading)
+    try {
+      const metadata = new LocalStorageMetadataEntity(await this.getMetadata());
+      const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(data));
+      const signature = await OpenpgpAssertion.readSignatureOrFail(metadata.signature);
+      const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([this.account.userPublicArmoredKey]);
+      await VerifyMessageService.verifyDetachedSignatureMessage(message, signature, verificationKeys);
+      return data;
+    } catch (error) {
+      console.warn(error);
+      return data;
+    }
   }
 
   /**
@@ -137,13 +165,34 @@ class AbstractLocalStorage {
   async setData(data) {
     assertType(data, this.entityClass, `Parameter "data" should be of type ${this.entityClass.constructor.name}`);
     await navigator.locks.request(this.storageDataKey, async () => {
+      const metadataDto = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString() }).toDto();
       const dataDto = data.toDto(this.constructor.DEFAULT_CONTAIN);
-      await this._setBrowserStorage({ [this.storageDataKey]: dataDto });
-      AbstractLocalStorage._runtimeCachedData[this.storageDataKey] = dataDto;
+      await this._setBrowserStorage({ [this.storageDataKey]: dataDto, [this.storageMetadataKey]: metadataDto });
+      this.constructor._runtimeCachedData[this.storageDataKey] = dataDto;
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
     });
-    const date = new Date().toISOString();
-    const metadata = new LocalStorageMetadataEntity({ last_updated: date });
-    await this.setMetadata(metadata);
+  }
+
+  /**
+   * Set the data in the local storage and store its detached signature in the metadata.
+   * @param {EntityV2|EntityV2Collection} data The data to insert in the local storage.
+   * @param {string} passphrase The user passphrase to decrypt the private key.
+   * @return {Promise<void>}
+   * @throws {TypeError} If parameter data is not of type entityClass.
+   * @throws {InvalidMasterPasswordError} If the passphrase is invalid.
+   */
+  async setAndSignData(data, passphrase) {
+    assertType(data, this.entityClass, `Parameter "data" should be of type ${this.entityClass.constructor.name}`);
+    const privateKey = await DecryptPrivateKeyService.decryptArmoredKey(this.account.userPrivateArmoredKey, passphrase);
+    const dataDto = data.toDto(this.constructor.DEFAULT_CONTAIN);
+    const message = await OpenpgpAssertion.createMessageOrFail(JSON.stringify(dataDto));
+    const signature = await SignMessageService.signMessage(message, [privateKey], true);
+    await navigator.locks.request(this.storageDataKey, async () => {
+      const metadataDto = new LocalStorageMetadataEntity({ last_updated: new Date().toISOString(), signature }).toDto();
+      await this._setBrowserStorage({ [this.storageDataKey]: dataDto, [this.storageMetadataKey]: metadataDto });
+      this.constructor._runtimeCachedData[this.storageDataKey] = dataDto;
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
+    });
   }
 
   /**
@@ -161,7 +210,7 @@ class AbstractLocalStorage {
     await navigator.locks.request(this.storageMetadataKey, async () => {
       const metadataDto = metadata.toDto(this.constructor.DEFAULT_CONTAIN);
       await this._setBrowserStorage({ [this.storageMetadataKey]: metadataDto });
-      AbstractLocalStorage._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
+      this.constructor._runtimeCachedMetadata[this.storageMetadataKey] = metadataDto;
     });
   }
 

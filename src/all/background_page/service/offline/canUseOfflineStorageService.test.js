@@ -152,7 +152,7 @@ describe("CanUseOfflineStorageService", () => {
   describe("::canUseOfflineStorageFromLocalStorage", () => {
     const mockStorages = ({ offlineSettings, user, rbacs, ...storages }) => {
       const siteSettings = "siteSettings" in storages ? storages.siteSettings : offlinePluginEnabledSiteSettings();
-      jest.spyOn(SiteSettingsLocalStorage.prototype, "get").mockResolvedValue(siteSettings);
+      jest.spyOn(SiteSettingsLocalStorage.prototype, "getData").mockResolvedValue(siteSettings);
       jest.spyOn(OfflineSettingsLocalStorage.prototype, "getData").mockResolvedValue(offlineSettings);
       jest.spyOn(UserMeLocalStorage.prototype, "getData").mockResolvedValue(user);
       jest.spyOn(RbacsLocalStorage.prototype, "getData").mockResolvedValue(rbacs);

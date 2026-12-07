@@ -30,6 +30,8 @@ import { ResourceTypeEvents } from "../event/resourceTypeEvents";
 import BuildApiClientOptionsService from "../service/account/buildApiClientOptionsService";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import { AccountEvents } from "../event/accountEvents";
+import { PasskeyEvents } from "../event/passkeyEvents";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 
 jest.spyOn(AuthEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(ConfigEvents, "listen").mockImplementation(jest.fn());
@@ -45,6 +47,8 @@ jest.spyOn(PownedPasswordEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(RememberMeEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(ResourceTypeEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AccountEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(PasskeyEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(UserSettingsLegacyEvents, "listen").mockImplementation(jest.fn());
 
 describe("QuickAccess", () => {
   beforeEach(async () => {
@@ -55,7 +59,7 @@ describe("QuickAccess", () => {
 
   describe("QuickAccess::attachEvents", () => {
     it("Should attach events", async () => {
-      expect.assertions(17);
+      expect.assertions(19);
       // data mocked
       const port = {
         _port: {
@@ -85,6 +89,8 @@ describe("QuickAccess", () => {
       expect(RememberMeEvents.listen).toHaveBeenCalledWith(expectedArgument, apiClientOptions, mockedAccount);
       expect(ResourceTypeEvents.listen).toHaveBeenCalledWith(expectedArgument, apiClientOptions, mockedAccount);
       expect(AccountEvents.listen).toHaveBeenCalledWith(expectedArgument, apiClientOptions, mockedAccount);
+      expect(PasskeyEvents.listen).toHaveBeenCalledWith(expectedArgument, apiClientOptions, mockedAccount);
+      expect(UserSettingsLegacyEvents.listen).toHaveBeenCalledWith(expectedArgument, apiClientOptions, mockedAccount);
       expect(QuickAccess.events).toStrictEqual([
         AuthEvents,
         ConfigEvents,
@@ -100,6 +106,8 @@ describe("QuickAccess", () => {
         RememberMeEvents,
         ResourceTypeEvents,
         AccountEvents,
+        PasskeyEvents,
+        UserSettingsLegacyEvents,
       ]);
       expect(QuickAccess.mustReloadOnExtensionUpdate).toBeFalsy();
       expect(QuickAccess.appName).toBe("QuickAccess");

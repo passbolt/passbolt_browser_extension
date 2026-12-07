@@ -32,7 +32,10 @@ import { defaultMetadataKeysSettingsDto } from "passbolt-styleguide/src/shared/m
 import { enableFetchMocks } from "jest-fetch-mock";
 import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
 import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
-import { TEST_RESOURCE_TYPE_V5_DEFAULT } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
+import {
+  TEST_RESOURCE_TYPE_PASSWORD_AND_DESCRIPTION,
+  TEST_RESOURCE_TYPE_V5_DEFAULT,
+} from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
 import GetOrFindResourceTypesService from "../../resourceType/getOrFindResourceTypesService";
 
 describe("RotateResourcesMetadataKeyService", () => {
@@ -130,6 +133,39 @@ describe("RotateResourcesMetadataKeyService", () => {
       expect(progressService.finishStep).toHaveBeenCalledWith("Rotating resources metadata page 2/2");
       expect(service.encryptMetadataService.encryptAllFromForeignModels).toHaveBeenCalledTimes(2);
       expect(service.decryptMetadataService.decryptAllFromForeignModels).toHaveBeenCalledTimes(2);
+    }, 10_000);
+
+    it("should not post the metadata of a resource labelled with a type that skips encryption", async () => {
+      expect.assertions(2);
+      const batchToRotate = [
+        ...defaultSharedResourcesWithEncryptedMetadataDtos(1, {
+          metadata_key_id: metadataKeysDtos[1].id,
+          resource_type_id: TEST_RESOURCE_TYPE_PASSWORD_AND_DESCRIPTION,
+        }),
+        ...defaultSharedResourcesWithEncryptedMetadataDtos(2, {
+          metadata_key_id: metadataKeysDtos[1].id,
+          resource_type_id: TEST_RESOURCE_TYPE_V5_DEFAULT,
+        }),
+      ];
+      const rotationDetails = new PassboltResponseEntity(passboltReponseWithCollectionDto(batchToRotate));
+      const resourceTypesCollection = new ResourceTypesCollection(resourceTypesCollectionDto());
+      const service = new RotateResourcesMetadataKeyService(
+        account,
+        defaultApiClientOptions(),
+        defaultProgressService(),
+      );
+
+      jest.spyOn(service.metadataRotateKeysResourcesApiService, "findAll").mockReturnValue(rotationDetails);
+      jest.spyOn(service.metadataRotateKeysResourcesApiService, "rotate");
+      jest.spyOn(GetOrFindResourceTypesService.prototype, "getOrFindAll").mockReturnValue(resourceTypesCollection);
+      jest
+        .spyOn(service.encryptMetadataService.getOrFindMetadataSettingsService, "getOrFindKeysSettings")
+        .mockReturnValue(defaultMetadataKeysSettingsDto());
+
+      await expect(service.rotate("ada@passbolt.com")).rejects.toThrow(
+        "Unable to rotate the resources metadata, a resource metadata is not encrypted.",
+      );
+      expect(service.metadataRotateKeysResourcesApiService.rotate).not.toHaveBeenCalled();
     }, 10_000);
 
     it("should retry the process multiple times before aborting it", async () => {

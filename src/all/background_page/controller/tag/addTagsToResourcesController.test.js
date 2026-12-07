@@ -15,6 +15,7 @@ import { defaultTagsDtos } from "passbolt-styleguide/src/shared/models/entity/ta
 import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
 import { defaultResourceDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import CollectionValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/collectionValidationError";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 import TagsCollection from "../../model/entity/tag/tagsCollection";
 import AddTagsToResourcesController from "./addTagsToResourcesController";
@@ -58,6 +59,33 @@ describe("AddTagsToResourcesController", () => {
         tags,
         expect.any(Object),
       );
+      expect(result).toEqual(updatedResources);
+    });
+
+    it("should call the service a second time with the passphrase if the first time it failed", async () => {
+      expect.assertions(4);
+
+      const passphrase = "passphrase";
+      const controller = new AddTagsToResourcesController(null, null, defaultApiClientOptions(), account);
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(passphrase);
+      jest
+        .spyOn(controller.updateResourceTagsService, "addTagsToResources")
+        .mockRejectedValueOnce(new UserPassphraseRequiredError())
+        .mockResolvedValueOnce(updatedResources);
+      jest.spyOn(controller.progressService, "start").mockImplementation(() => {});
+      jest.spyOn(controller.progressService, "finishStep").mockImplementation(() => {});
+      jest.spyOn(controller.progressService, "close").mockImplementation(() => {});
+
+      const result = await controller.exec(resourceIds, tagsDto);
+
+      expect(controller.updateResourceTagsService.addTagsToResources).toHaveBeenCalledTimes(2);
+      expect(controller.updateResourceTagsService.addTagsToResources).toHaveBeenLastCalledWith(
+        resourceIds,
+        tags,
+        expect.any(Object),
+        passphrase,
+      );
+      expect(controller.progressService.close).toHaveBeenCalledTimes(1);
       expect(result).toEqual(updatedResources);
     });
 

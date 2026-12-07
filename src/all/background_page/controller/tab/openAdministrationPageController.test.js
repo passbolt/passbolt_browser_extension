@@ -12,6 +12,8 @@
  * @since         5.10.0
  */
 import OpenAdministrationPageController from "./openAdministrationPageController";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -23,9 +25,10 @@ describe("OpenAdministrationPageController", () => {
       expect.assertions(1);
       // mock data
       const pageName = "/app/administration/mfa";
+      const account = new AccountEntity(defaultAccountDto());
 
       // mock functions
-      const controller = new OpenAdministrationPageController(null, null);
+      const controller = new OpenAdministrationPageController(null, null, account);
       jest.spyOn(controller.openAdministrationApiPageService, "openPage").mockImplementation(() => {});
 
       // process
@@ -38,9 +41,10 @@ describe("OpenAdministrationPageController", () => {
       expect.assertions(1);
       // mock data
       const pageName = "/app/administration/unknown";
+      const account = new AccountEntity(defaultAccountDto());
       const error = new Error("Unknown administration page");
       // mock functions
-      const controller = new OpenAdministrationPageController(null, null);
+      const controller = new OpenAdministrationPageController(null, null, account);
       jest.spyOn(controller.openAdministrationApiPageService, "openPage").mockRejectedValue(error);
       // expectations
       await expect(controller.exec(pageName)).rejects.toThrow(error.message);

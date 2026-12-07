@@ -152,6 +152,25 @@ class WorkerService {
   }
 
   /**
+   * Emit an event to the workers of a tab matching the given workersName whose port is connected. A worker without a
+   * port is skipped, not reconnected: its document may be gone.
+   * @param {string} eventName
+   * @param {Array<string>} workersName
+   * @param {number} tabId
+   * @return {Promise<void>}
+   */
+  static async emitOnConnectedWorkersInTab(eventName, workersName, tabId) {
+    const workersByName = await Promise.all(
+      workersName.map((name) => WorkersSessionStorage.getWorkersByNameAndTabId(name, tabId)),
+    );
+    for (const worker of workersByName.flat()) {
+      if (PortManager.isPortExist(worker.id)) {
+        PortManager.getPortById(worker.id).emit(eventName);
+      }
+    }
+  }
+
+  /**
    * Emit an event on a worker, reconnecting its port first if needed.
    * @param {string} eventName
    * @param {object} worker

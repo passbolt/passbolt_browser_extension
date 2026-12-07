@@ -11,10 +11,10 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         3.0.0
  */
-import User from "../../model/user";
 import SsoKitTemporaryStorageService from "../../service/session_storage/ssoKitTemporaryStorageService";
 import SsoDataStorage from "../../service/indexedDB_storage/ssoDataStorage";
 import SsoKitServerPartModel from "../../model/sso/ssoKitServerPartModel";
+import FindAndUpdateUserSettingsService from "../../service/userSettings/findAndUpdateUserSettingsService";
 
 /**
  * React application bootstrap.
@@ -24,45 +24,49 @@ import SsoKitServerPartModel from "../../model/sso/ssoKitServerPartModel";
  */
 class AppInitController {
   /**
+   * @constructor
+   * @param {AccountEntity} account The user account
+   * @param {ApiClientOptions} apiClientOptions The api client options
+   */
+  constructor(account, apiClientOptions) {
+    this.apiClientOptions = apiClientOptions;
+    this.findAndUpdateUserSettingsService = new FindAndUpdateUserSettingsService(account, apiClientOptions);
+  }
+  /**
    *
    * @returns {Promise<void>}
    */
   async main() {
-    const user = User.getInstance();
-    await this._syncUserSettings(user);
-    await this._finishSsoServerKitCreation(user);
+    await this._findAndUpdateUserSettings();
+    await this._finishSsoServerKitCreation();
   }
 
   /**
-   * Synchronize the user settings
-   * @param {User} user the user singleton to sync
+   * Find the user settings and update them in local storage
    * @returns {Promise<void>}
    * @private
    */
-  async _syncUserSettings(user) {
+  async _findAndUpdateUserSettings() {
     try {
-      await user.settings.sync();
+      await this.findAndUpdateUserSettingsService.findAndUpdate();
     } catch (error) {
       console.error(error);
-      // @deprecated with v4. The /account/settings entry point exist since v3.0 in CE.
-      user.settings.setDefaults();
     }
   }
 
   /**
    * Finish the step of SSO kit creation on the API side
-   * @param {User} user the user to get information from
    * @returns {Promise<void>}
    * @private
    */
-  async _finishSsoServerKitCreation(user) {
+  async _finishSsoServerKitCreation() {
     try {
       const serverPartSsoKit = await SsoKitTemporaryStorageService.getAndFlush();
       if (!serverPartSsoKit) {
         return;
       }
 
-      const sssoKitServerPartModel = new SsoKitServerPartModel(await user.getApiClientOptions());
+      const sssoKitServerPartModel = new SsoKitServerPartModel(this.apiClientOptions);
       const ssoKit = await sssoKitServerPartModel.setupSsoKit(serverPartSsoKit);
       const ssoKitClientPart = await SsoDataStorage.get();
       ssoKitClientPart.id = ssoKit.id;

@@ -22,11 +22,13 @@ class UpdateThemeController {
    * @param {Worker} worker The associated worker
    * @param {string} requestId The associated request id
    * @param {ApiClientOptions} apiClientOptions The api client options
+   * @param {Account} account the user account
    */
-  constructor(worker, requestId, apiClientOptions) {
+  constructor(worker, requestId, apiClientOptions, account) {
     this.worker = worker;
     this.requestId = requestId;
-    this.updateThemeService = new UpdateThemeService(apiClientOptions);
+    this.account = account;
+    this.updateThemeService = new UpdateThemeService(account, apiClientOptions);
   }
   /**
    * Controller executor.

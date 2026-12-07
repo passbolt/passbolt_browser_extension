@@ -28,15 +28,22 @@ describe("LocalStorageMetadata", () => {
       assertEntityProperty.dateTime(LocalStorageMetadataEntity, "last_updated");
       assertEntityProperty.required(LocalStorageMetadataEntity, "last_updated");
     });
+
+    it("validates signature property", () => {
+      assertEntityProperty.string(LocalStorageMetadataEntity, "signature");
+      assertEntityProperty.notRequired(LocalStorageMetadataEntity, "signature");
+      assertEntityProperty.armoredSignature(LocalStorageMetadataEntity, "signature");
+    });
   });
 
   describe("::constructor", () => {
     it("constructor works if valid DTO is provided", () => {
-      expect.assertions(1);
+      expect.assertions(2);
       const dto = defaultLocalStorageMetadataDto();
       const entity = new LocalStorageMetadataEntity(dto);
 
       expect(entity._props.last_updated).toStrictEqual(dto.last_updated);
+      expect(entity._props.signature).toStrictEqual(dto.signature);
     });
   });
 
@@ -46,6 +53,21 @@ describe("LocalStorageMetadata", () => {
       const last_updated = "2024-10-05T12:10:00+00:00";
       const entity = new LocalStorageMetadataEntity(defaultLocalStorageMetadataDto({ last_updated }));
       expect(entity.lastUpdated).toStrictEqual(last_updated);
+    });
+  });
+
+  describe("::signature", () => {
+    it("get signature property value", () => {
+      expect.assertions(1);
+      const signature = "-----BEGIN PGP SIGNATURE-----\n\nwsBzBAABCgAnBOJpJQ==\n=abcd\n-----END PGP SIGNATURE-----";
+      const entity = new LocalStorageMetadataEntity(defaultLocalStorageMetadataDto({ signature }));
+      expect(entity.signature).toStrictEqual(signature);
+    });
+
+    it("get null if no signature is set", () => {
+      expect.assertions(1);
+      const entity = new LocalStorageMetadataEntity({ last_updated: "2024-10-05T12:10:00+00:00" });
+      expect(entity.signature).toBeNull();
     });
   });
 });

@@ -55,6 +55,19 @@ describe("GetOrFindResourcesService", () => {
   const apiClientOptions = new ApiClientOptions().setBaseUrl("https://localhost");
 
   describe("::getOrFindAll", () => {
+    it("gives the passphrase to decrypt the metadata when the local storage is not initialized", async () => {
+      expect.assertions(1);
+      // Once only: this file clears mocks between tests without restoring them.
+      jest
+        .spyOn(FindAndUpdateResourcesLocalStorage.prototype, "findAndUpdateAll")
+        .mockResolvedValueOnce(new ResourcesCollection([]));
+
+      const service = new GetOrFindResourcesService(account, apiClientOptions);
+      await service.getOrFindAll("passphrase");
+
+      expect(FindAndUpdateResourcesLocalStorage.prototype.findAndUpdateAll).toHaveBeenCalledWith({}, "passphrase");
+    });
+
     it("retrieves empty resources from the API when the local storage is not initialized", async () => {
       expect.assertions(6);
       jest.spyOn(ResourceService.prototype, "findAll").mockImplementation(() => mockPassboltResponse([]));
@@ -65,7 +78,7 @@ describe("GetOrFindResourcesService", () => {
       const resources = await service.getOrFindAll();
 
       expect(FindAndUpdateResourcesLocalStorage.prototype.findAndUpdateAll).toHaveBeenCalledTimes(1);
-      expect(FindAndUpdateResourcesLocalStorage.prototype.findAndUpdateAll).toHaveBeenCalledWith(); //to be verified as it's the default parameter value, I think it should be this way, but I can be wrong
+      expect(FindAndUpdateResourcesLocalStorage.prototype.findAndUpdateAll).toHaveBeenCalledWith({}, null);
       expect(resources).toBeInstanceOf(ResourcesCollection);
       expect(resources).toHaveLength(0);
       expect(ResourceLocalStorage.hasCachedData()).toBeTruthy();

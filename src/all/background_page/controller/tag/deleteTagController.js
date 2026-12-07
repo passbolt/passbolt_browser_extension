@@ -13,7 +13,9 @@
  */
 
 import DeleteTagService from "../../service/tag/deleteTagService";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 export default class DeleteTagController {
   /**
@@ -27,6 +29,7 @@ export default class DeleteTagController {
     this.worker = worker;
     this.requestId = requestId;
     this.deleteTagService = new DeleteTagService(apiClientOptions, account);
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -53,8 +56,16 @@ export default class DeleteTagController {
    * @throws {PassboltBadResponseError} if passbolt API responded with non parsable JSON
    * @throws {PassboltApiFetchError} if passbolt API response is not OK (non 2xx status)
    */
-  exec(tagId) {
+  async exec(tagId) {
     assertUuid(tagId);
-    return this.deleteTagService.delete(tagId);
+    try {
+      return await this.deleteTagService.delete(tagId);
+    } catch (error) {
+      if (!(error instanceof UserPassphraseRequiredError)) {
+        throw error;
+      }
+      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+      return await this.deleteTagService.delete(tagId, passphrase);
+    }
   }
 }

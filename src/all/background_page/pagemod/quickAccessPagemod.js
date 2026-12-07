@@ -28,6 +28,8 @@ import { ResourceTypeEvents } from "../event/resourceTypeEvents";
 import BuildApiClientOptionsService from "../service/account/buildApiClientOptionsService";
 import GetActiveAccountService from "../service/account/getActiveAccountService";
 import { AccountEvents } from "../event/accountEvents";
+import { PasskeyEvents } from "../event/passkeyEvents";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
 
 class QuickAccess extends Pagemod {
   /**
@@ -57,6 +59,8 @@ class QuickAccess extends Pagemod {
       RememberMeEvents,
       ResourceTypeEvents,
       AccountEvents,
+      PasskeyEvents,
+      UserSettingsLegacyEvents,
     ];
   }
 

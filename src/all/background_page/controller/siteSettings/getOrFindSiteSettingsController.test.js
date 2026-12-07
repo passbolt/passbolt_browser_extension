@@ -75,7 +75,7 @@ describe("GetOrFindSiteSettingsController", () => {
 
       expect(result.toDto()).toEqual(dto);
       expect(SiteSettingsRuntimeCache.get()).toEqual(dto);
-      expect(await ls.get()).toEqual(dto);
+      expect(await ls.getData()).toEqual(dto);
     });
 
     it("does not persist when not authenticated", async () => {
@@ -97,7 +97,7 @@ describe("GetOrFindSiteSettingsController", () => {
 
       expect(result.toDto()).toEqual(dto);
       expect(SiteSettingsRuntimeCache.get()).toEqual(dto);
-      expect(await ls.get()).toBeUndefined();
+      expect(await ls.getData()).toBeUndefined();
     });
 
     it("returns a cached value without an API call", async () => {

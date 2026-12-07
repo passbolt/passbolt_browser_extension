@@ -20,6 +20,7 @@ import OnExtensionUpdateAvailableService from "../extension/onExtensionUpdateAva
 import InformCallToActionPagemod from "../../pagemod/informCallToActionPagemod";
 import WorkerService from "../worker/workerService";
 import CopyToClipboardService from "../clipboard/copyToClipboardService";
+import PasswordDraftsSessionStorageService from "../sessionStorage/passwordDraftsSessionStorageService";
 class PostLogoutService {
   /**
    * Execute all processes after a logout
@@ -28,6 +29,7 @@ class PostLogoutService {
   static async exec() {
     // Flush the user data first, so it never depends on the workers' ability to answer.
     await LocalStorageService.flush();
+    await PasswordDraftsSessionStorageService.flush();
     await new CopyToClipboardService().flushTemporaryContentIfAny();
     await StartLoopAuthSessionCheckService.clearAlarm();
     await PostLogoutService.sendLogoutEventForWorkers();

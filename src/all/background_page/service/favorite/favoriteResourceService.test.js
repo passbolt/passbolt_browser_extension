@@ -21,6 +21,7 @@ import { defaultFavoriteDto } from "passbolt-styleguide/src/shared/models/entity
 import ResourceLocalStorage from "../local_storage/resourceLocalStorage";
 import FavoriteEntity from "../../model/entity/favorite/favoriteEntity";
 import ResourceEntity from "../../model/entity/resource/resourceEntity";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 describe("FavoriteResourceService", () => {
   let favoriteResourceService;
@@ -56,9 +57,47 @@ describe("FavoriteResourceService", () => {
       expect(favoriteResourceService.updateFavoriteLocally).toHaveBeenCalledWith(
         resourceDto.id,
         expect.any(FavoriteEntity),
+        null,
       );
       expect(result).toBeInstanceOf(FavoriteEntity);
       expect(result.id).toBe(favoriteDto.id);
+    });
+
+    it("should pass the passphrase to the offline storage if the resource is offline", async () => {
+      expect.assertions(1);
+      const resourceDto = defaultResourceDto();
+      const favoriteDto = defaultFavoriteDto({ foreign_key: resourceDto.id });
+      const passphrase = "passphrase";
+
+      jest
+        .spyOn(favoriteResourceService.offlineResourcesOPFSStorage, "getOfflineResourceById")
+        .mockResolvedValue(resourceDto);
+      jest.spyOn(favoriteResourceService.favoriteApiService, "create").mockResolvedValue(favoriteDto);
+      jest.spyOn(ResourceLocalStorage, "getResourceById").mockResolvedValue(resourceDto);
+      jest.spyOn(ResourceLocalStorage, "updateResource").mockResolvedValue();
+
+      await favoriteResourceService.addResourceToFavorite(resourceDto.id, passphrase);
+
+      expect(favoriteResourceService.offlineResourcesOPFSStorage.updateResourceFavorite).toHaveBeenCalledWith(
+        resourceDto.id,
+        expect.any(FavoriteEntity),
+        passphrase,
+      );
+    });
+
+    it("should throw before calling the API if the resource is offline and no passphrase is available", async () => {
+      expect.assertions(2);
+      const resourceDto = defaultResourceDto();
+
+      jest
+        .spyOn(favoriteResourceService.offlineResourcesOPFSStorage, "getOfflineResourceById")
+        .mockResolvedValue(resourceDto);
+      jest.spyOn(favoriteResourceService.favoriteApiService, "create");
+
+      await expect(favoriteResourceService.addResourceToFavorite(resourceDto.id)).rejects.toThrow(
+        UserPassphraseRequiredError,
+      );
+      expect(favoriteResourceService.favoriteApiService.create).not.toHaveBeenCalled();
     });
   });
 
@@ -86,8 +125,60 @@ describe("FavoriteResourceService", () => {
       await favoriteResourceService.removeResourceFromFavorite(resourceDto.id);
 
       expect(favoriteResourceService.favoriteApiService.delete).toHaveBeenCalledWith(favoriteDto.id);
-      expect(favoriteResourceService.updateFavoriteLocally).toHaveBeenCalledWith(resourceDto.id, null);
+      expect(favoriteResourceService.updateFavoriteLocally).toHaveBeenCalledWith(resourceDto.id, null, null);
       expect(favoriteResourceService.resourceModel.getById).toHaveBeenCalledWith(resourceDto.id);
+    });
+
+    it("should pass the passphrase to the offline storage if the resource is offline", async () => {
+      expect.assertions(1);
+      const resourceDto = defaultResourceDto();
+      const favoriteDto = defaultFavoriteDto({ foreign_key: resourceDto.id });
+      const resourceWithFavorite = {
+        ...resourceDto,
+        favorite: favoriteDto,
+      };
+      const passphrase = "passphrase";
+
+      jest
+        .spyOn(favoriteResourceService.offlineResourcesOPFSStorage, "getOfflineResourceById")
+        .mockResolvedValue(resourceWithFavorite);
+      jest
+        .spyOn(favoriteResourceService.resourceModel, "getById")
+        .mockResolvedValue(new ResourceEntity(resourceWithFavorite));
+      jest.spyOn(favoriteResourceService.favoriteApiService, "delete").mockResolvedValue();
+      jest.spyOn(ResourceLocalStorage, "getResourceById").mockResolvedValue(resourceWithFavorite);
+      jest.spyOn(ResourceLocalStorage, "updateResource").mockResolvedValue();
+
+      await favoriteResourceService.removeResourceFromFavorite(resourceDto.id, passphrase);
+
+      expect(favoriteResourceService.offlineResourcesOPFSStorage.updateResourceFavorite).toHaveBeenCalledWith(
+        resourceDto.id,
+        null,
+        passphrase,
+      );
+    });
+
+    it("should throw before calling the API if the resource is offline and no passphrase is available", async () => {
+      expect.assertions(2);
+      const resourceDto = defaultResourceDto();
+      const favoriteDto = defaultFavoriteDto({ foreign_key: resourceDto.id });
+      const resourceWithFavorite = {
+        ...resourceDto,
+        favorite: favoriteDto,
+      };
+
+      jest
+        .spyOn(favoriteResourceService.offlineResourcesOPFSStorage, "getOfflineResourceById")
+        .mockResolvedValue(resourceWithFavorite);
+      jest
+        .spyOn(favoriteResourceService.resourceModel, "getById")
+        .mockResolvedValue(new ResourceEntity(resourceWithFavorite));
+      jest.spyOn(favoriteResourceService.favoriteApiService, "delete");
+
+      await expect(favoriteResourceService.removeResourceFromFavorite(resourceDto.id)).rejects.toThrow(
+        UserPassphraseRequiredError,
+      );
+      expect(favoriteResourceService.favoriteApiService.delete).not.toHaveBeenCalled();
     });
 
     it("should not call delete if resource has no favorite", async () => {

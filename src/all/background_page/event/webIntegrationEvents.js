@@ -16,16 +16,18 @@ import CancelClipboardContentFlushController from "../controller/clipboard/cance
 
 /**
  * Listens the web integration events
- * @param worker
+ * @param {Worker} worker
+ * @param {ApiClientOptions} apiClientOptions the api client options
+ * @param {AccountEntity} account the user account
  */
-const listen = function (worker) {
+const listen = function (worker, apiClientOptions, account) {
   /*
    * Whenever the auto-save is required
    * @listens passbolt.web-integration.autosave
    * @param requestId {uuid} The request identifier
    */
   worker.port.on("passbolt.web-integration.autosave", async (resourceToSave) => {
-    const webIntegrationController = new WebIntegrationController(worker);
+    const webIntegrationController = new WebIntegrationController(worker, account);
     await webIntegrationController.autosave(resourceToSave);
   });
 

@@ -40,12 +40,14 @@ import {
 } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import PlaintextEntity from "../../model/entity/plaintext/plaintextEntity";
 import ResourceLocalStorage from "../../service/local_storage/resourceLocalStorage";
+import ResourceTypesCollection from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection";
+import ResourceEntity from "../../model/entity/resource/resourceEntity";
 
 describe("AutofillController", () => {
   const account = new AccountEntity(defaultAccountDto());
 
   describe("AutofillController::exec", () => {
-    let resource, schema, plaintextSecretDto, secretDto;
+    let resource, resourceTypes, schema, plaintextSecretDto, secretDto;
 
     beforeEach(async () => {
       jest.resetModules();
@@ -54,7 +56,10 @@ describe("AutofillController", () => {
       const privateKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.private_decrypted);
 
       resource = defaultResourceDto();
-      schema = resourceTypePasswordDescriptionTotpDto().definition.secret;
+      resourceTypes = new ResourceTypesCollection([
+        resourceTypePasswordDescriptionTotpDto({ id: resource.resource_type_id }),
+      ]);
+      schema = resourceTypes.items[0].definition.secret;
       plaintextSecretDto = {
         totp: defaultTotpDto(),
         password: "password-test",
@@ -71,7 +76,7 @@ describe("AutofillController", () => {
     });
 
     it("Should autofill from inform menu.", async () => {
-      expect.assertions(10);
+      expect.assertions(9);
 
       const requestId = uuidv4();
       const worker = readWorker({ name: InformMenuPagemod.appName });
@@ -85,9 +90,9 @@ describe("AutofillController", () => {
         .spyOn(controller.getPassphraseService, "requestPassphraseFromQuickAccess")
         .mockResolvedValue(pgpKeys.ada.passphrase);
       jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(pgpKeys.ada.passphrase);
-      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(resource);
+      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(new ResourceEntity(resource));
       jest.spyOn(controller.findSecretService, "findByResourceId").mockResolvedValue(new SecretEntity(secretDto));
-      jest.spyOn(controller.getSecretSchemaResourceTypeService, "getByResourceTypeId").mockResolvedValue(schema);
+      jest.spyOn(controller.getOrFindResourceTypesService, "getOrFindAll").mockResolvedValue(resourceTypes);
 
       await controller.exec(resource.id, worker.tabId);
 
@@ -99,10 +104,7 @@ describe("AutofillController", () => {
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledTimes(1);
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledWith(resource.id);
 
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledTimes(1);
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledWith(
-        resource.resourceTypeId,
-      );
+      expect(controller.getOrFindResourceTypesService.getOrFindAll).toHaveBeenCalledTimes(1);
 
       expect(portWrapper.emit).toHaveBeenCalledTimes(2);
       expect(portWrapper.emit).toHaveBeenCalledWith("passbolt.web-integration.fill-credentials", {
@@ -114,7 +116,7 @@ describe("AutofillController", () => {
     });
 
     it("Should autofill from quickaccess.", async () => {
-      expect.assertions(13);
+      expect.assertions(12);
 
       const requestId = uuidv4();
       const worker = readWorker({ name: QuickAccessPagemod.appName });
@@ -130,9 +132,9 @@ describe("AutofillController", () => {
         .spyOn(controller.getPassphraseService, "requestPassphraseFromQuickAccess")
         .mockResolvedValue(pgpKeys.ada.passphrase);
       jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(pgpKeys.ada.passphrase);
-      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(resource);
+      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(new ResourceEntity(resource));
       jest.spyOn(controller.findSecretService, "findByResourceId").mockResolvedValue(new SecretEntity(secretDto));
-      jest.spyOn(controller.getSecretSchemaResourceTypeService, "getByResourceTypeId").mockResolvedValue(schema);
+      jest.spyOn(controller.getOrFindResourceTypesService, "getOrFindAll").mockResolvedValue(resourceTypes);
 
       await controller.exec(resource.id, worker.tabId);
 
@@ -146,10 +148,7 @@ describe("AutofillController", () => {
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledTimes(1);
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledWith(resource.id);
 
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledTimes(1);
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledWith(
-        resource.resourceTypeId,
-      );
+      expect(controller.getOrFindResourceTypesService.getOrFindAll).toHaveBeenCalledTimes(1);
 
       expect(portWrapper.emit).toHaveBeenCalledTimes(1);
       expect(portWrapper.request).toHaveBeenCalledTimes(1);
@@ -269,7 +268,7 @@ describe("AutofillController", () => {
     });
 
     it("Should not autofill from a worker that is not inform menu or quickaccess.", async () => {
-      expect.assertions(12);
+      expect.assertions(11);
 
       const requestId = uuidv4();
       const worker = readWorker();
@@ -283,9 +282,9 @@ describe("AutofillController", () => {
       jest.spyOn(portWrapper, "request");
       jest.spyOn(controller.getPassphraseService, "requestPassphraseFromQuickAccess");
       jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(pgpKeys.ada.passphrase);
-      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(resource);
+      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(new ResourceEntity(resource));
       jest.spyOn(controller.findSecretService, "findByResourceId").mockResolvedValue(new SecretEntity(secretDto));
-      jest.spyOn(controller.getSecretSchemaResourceTypeService, "getByResourceTypeId").mockResolvedValue(schema);
+      jest.spyOn(controller.getOrFindResourceTypesService, "getOrFindAll").mockResolvedValue(resourceTypes);
 
       await controller.exec(resource.id, worker.tabId);
 
@@ -300,10 +299,7 @@ describe("AutofillController", () => {
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledTimes(1);
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledWith(resource.id);
 
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledTimes(1);
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledWith(
-        resource.resourceTypeId,
-      );
+      expect(controller.getOrFindResourceTypesService.getOrFindAll).toHaveBeenCalledTimes(1);
 
       expect(portWrapper.emit).not.toHaveBeenCalledWith("passbolt.web-integration.fill-credentials", {
         username: resource.username,
@@ -321,7 +317,7 @@ describe("AutofillController", () => {
     });
 
     it("Should map username with empty string if not exist.", async () => {
-      expect.assertions(12);
+      expect.assertions(11);
 
       const requestId = uuidv4();
       const worker = readWorker();
@@ -335,9 +331,9 @@ describe("AutofillController", () => {
       jest.spyOn(portWrapper, "request");
       jest.spyOn(controller.getPassphraseService, "requestPassphraseFromQuickAccess");
       jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(pgpKeys.ada.passphrase);
-      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(resource);
+      jest.spyOn(controller.resourceModel, "getById").mockResolvedValue(new ResourceEntity(resource));
       jest.spyOn(controller.findSecretService, "findByResourceId").mockResolvedValue(new SecretEntity(secretDto));
-      jest.spyOn(controller.getSecretSchemaResourceTypeService, "getByResourceTypeId").mockResolvedValue(schema);
+      jest.spyOn(controller.getOrFindResourceTypesService, "getOrFindAll").mockResolvedValue(resourceTypes);
 
       await controller.exec(resource.id, worker.tabId);
 
@@ -351,10 +347,7 @@ describe("AutofillController", () => {
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledTimes(1);
       expect(controller.findSecretService.findByResourceId).toHaveBeenCalledWith(resource.id);
 
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledTimes(1);
-      expect(controller.getSecretSchemaResourceTypeService.getByResourceTypeId).toHaveBeenCalledWith(
-        resource.resourceTypeId,
-      );
+      expect(controller.getOrFindResourceTypesService.getOrFindAll).toHaveBeenCalledTimes(1);
 
       expect(portWrapper.emit).not.toHaveBeenCalledWith("passbolt.web-integration.fill-credentials", {
         username: "",

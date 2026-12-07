@@ -111,6 +111,20 @@ describe("GetPassphraseService", () => {
       expect(receivedPassphrase).toStrictEqual(expectedPassphrase);
     });
 
+    it("should forward the prompt data and remember nothing when the prompt sends no remember-me choice", async () => {
+      expect.assertions(3);
+      const promptData = { purpose: "verify", ceremony: "get" };
+      const worker = getTestWorker();
+      const requestListener = jest.fn(async () => ({ passphrase: expectedPassphrase, rememberMe: false }));
+      worker.port.addRequestListener("passbolt.passphrase.request", requestListener);
+
+      const receivedPassphrase = await new GetPassphraseService(account).requestPassphrase(worker, promptData);
+
+      expect(receivedPassphrase).toStrictEqual(expectedPassphrase);
+      expect(requestListener).toHaveBeenCalledWith(promptData, undefined); // MockPort appends its storage
+      expect(PassphraseStorageService.set).not.toHaveBeenCalled();
+    });
+
     it("should throw an exception if the user doesn't input its passphrase", async () => {
       expect.assertions(1);
       const expectedError = new UserAbortsOperationError();
@@ -209,6 +223,61 @@ describe("GetPassphraseService", () => {
 
       expect(receivedPassphrase).toStrictEqual(expectedPassphrase);
       expect(QuickAccessService.openInDetachedMode).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("GetPassphraseService::promptPassphraseInQuickAccess", () => {
+    it("should prompt in the quickaccess in detached mode even when the passphrase is remembered", async () => {
+      expect.assertions(1);
+      const quickAccessWorker = getTestWorker();
+      let requestId = null;
+      jest.spyOn(KeepSessionAliveService, "start").mockImplementation(async () => {});
+      PassphraseStorageService.get.mockImplementation(async () => "remembered passphrase");
+      jest.spyOn(WorkerService, "waitExists").mockImplementation(() => {});
+      jest.spyOn(WorkersSessionStorage, "getWorkersByNameAndTabId").mockImplementation(async () => [quickAccessWorker]);
+      jest.spyOn(PortManager, "isPortExist").mockImplementation(async () => true);
+      jest.spyOn(PortManager, "getPortById").mockImplementation(async () => quickAccessWorker.port);
+      QuickAccessService.openInDetachedMode.mockImplementation((popupParameters) => {
+        requestId = popupParameters[1].value;
+        return { tabs: [{ id: uuid() }] };
+      });
+
+      const receivedPassphrasePromise = new GetPassphraseService(account).promptPassphraseInQuickAccess();
+      await waitFor()();
+      quickAccessWorker.port.emitListener[requestId]("SUCCESS", passphraseRequestResponse);
+
+      await expect(receivedPassphrasePromise).resolves.toStrictEqual(expectedPassphrase);
+    });
+  });
+
+  describe("GetPassphraseService::promptPassphraseInQuickAccess with query parameters", () => {
+    it("should open QuickAccess with the query parameters of the prompt", async () => {
+      expect.assertions(2);
+      const quickAccessWorker = getTestWorker();
+      let requestId = null;
+      jest.spyOn(WorkerService, "waitExists").mockImplementation(() => {});
+      jest.spyOn(WorkersSessionStorage, "getWorkersByNameAndTabId").mockImplementation(async () => [quickAccessWorker]);
+      jest.spyOn(PortManager, "isPortExist").mockImplementation(async () => true);
+      jest.spyOn(PortManager, "getPortById").mockImplementation(async () => quickAccessWorker.port);
+      QuickAccessService.openInDetachedMode.mockImplementation((popupParameters) => {
+        requestId = popupParameters[1].value;
+        return { tabs: [{ id: uuid() }] };
+      });
+
+      const receivedPassphrasePromise = new GetPassphraseService(account).promptPassphraseInQuickAccess([
+        { name: "passkeyPurpose", value: "unlock" },
+        { name: "passkeyCeremony", value: "create" },
+      ]);
+      await waitFor()();
+      quickAccessWorker.port.emitListener[requestId]("SUCCESS", { passphrase: expectedPassphrase, rememberMe: false });
+
+      await expect(receivedPassphrasePromise).resolves.toStrictEqual(expectedPassphrase);
+      expect(QuickAccessService.openInDetachedMode).toHaveBeenCalledWith([
+        { name: "feature", value: "request-passphrase" },
+        { name: "requestId", value: requestId },
+        { name: "passkeyPurpose", value: "unlock" },
+        { name: "passkeyCeremony", value: "create" },
+      ]);
     });
   });
 

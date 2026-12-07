@@ -30,6 +30,7 @@ import {
   offlineUserActiveSessionDto,
 } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
 import ResourceLocalStorage from "../../service/local_storage/resourceLocalStorage";
@@ -79,6 +80,34 @@ describe("InformCallToActionController", () => {
       expect(GetOrFindResourcesService.prototype.getOrFindSuggested).toHaveBeenCalledTimes(1);
       expect(GetOrFindResourcesService.prototype.getOrFindSuggested).toHaveBeenCalledWith(worker.tab.url, "username");
       expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length);
+    });
+
+    it("Should count the passkeys of the conditional request the page holds on a username field", async () => {
+      expect.assertions(2);
+      jest.spyOn(PendingPasskeyRequestService, "countHeldPasskeysForField").mockReturnValueOnce(2);
+
+      await controller.getSuggestedResourcesCount(requestId, "username");
+
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "username",
+        false,
+      );
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length + 2);
+    });
+
+    it("Should count the passkeys of the conditional request the page holds on a password field asking for a passkey", async () => {
+      expect.assertions(2);
+      jest.spyOn(PendingPasskeyRequestService, "countHeldPasskeysForField").mockReturnValueOnce(2);
+
+      await controller.getSuggestedResourcesCount(requestId, "password", true);
+
+      expect(PendingPasskeyRequestService.countHeldPasskeysForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        true,
+      );
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", suggestedResources.length + 2);
     });
 
     it("Should emit SUCCESS with the count of suggested resources if no field type is provided", async () => {

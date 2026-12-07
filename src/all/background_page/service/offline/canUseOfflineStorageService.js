@@ -114,7 +114,7 @@ export default class CanUseOfflineStorageService {
    * @throws {EntityValidationError} If a stored dto does not validate.
    */
   static async canUseOfflineStorageFromLocalStorage(account) {
-    const siteSettingsDto = await new SiteSettingsLocalStorage(account).get();
+    const siteSettingsDto = await new SiteSettingsLocalStorage(account).getData();
     if (!siteSettingsDto) {
       return false;
     } else {

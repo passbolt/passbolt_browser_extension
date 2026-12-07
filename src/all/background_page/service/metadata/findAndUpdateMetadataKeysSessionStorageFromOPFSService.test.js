@@ -74,7 +74,7 @@ describe("FindAndUpdateMetadataKeysSessionStorageFromOPFSService", () => {
       expect.assertions(1);
 
       const metadataKeysDto = encryptedMetadataKeysDto();
-      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto));
+      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto), pgpKeys.ada.passphrase);
 
       await expect(() => service.findAndUpdateAll()).rejects.toThrow(UserPassphraseRequiredError);
     });
@@ -84,7 +84,7 @@ describe("FindAndUpdateMetadataKeysSessionStorageFromOPFSService", () => {
 
       const metadataKeysDto = encryptedMetadataKeysDto();
       const expectedMetadataKeysDto = expectedDecryptedMetadataKeysDto(metadataKeysDto);
-      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto));
+      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto), pgpKeys.ada.passphrase);
       jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
 
       const collection = await service.findAndUpdateAll();
@@ -103,7 +103,7 @@ describe("FindAndUpdateMetadataKeysSessionStorageFromOPFSService", () => {
       expect.assertions(1);
 
       const metadataKeysDto = encryptedMetadataKeysDto();
-      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto));
+      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto), pgpKeys.ada.passphrase);
       jest.spyOn(PassphraseStorageService, "get");
 
       await service.findAndUpdateAll(pgpKeys.ada.passphrase);
@@ -115,7 +115,7 @@ describe("FindAndUpdateMetadataKeysSessionStorageFromOPFSService", () => {
       expect.assertions(2);
 
       const metadataKeysDto = encryptedMetadataKeysDto();
-      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto));
+      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto), pgpKeys.ada.passphrase);
       const opfsSetSpy = jest.spyOn(service.metadataKeyOPFSStorage, "set");
       const opfsFlushSpy = jest.spyOn(service.metadataKeyOPFSStorage, "flush");
 
@@ -155,7 +155,7 @@ describe("FindAndUpdateMetadataKeysSessionStorageFromOPFSService", () => {
 
       const metadataKeysDto = encryptedMetadataKeysDto();
       const expectedMetadataKeysDto = expectedDecryptedMetadataKeysDto(metadataKeysDto);
-      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto));
+      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto), pgpKeys.ada.passphrase);
 
       const collection = await service.findAndUpdateAll(pgpKeys.ada.passphrase);
 
@@ -169,11 +169,11 @@ describe("FindAndUpdateMetadataKeysSessionStorageFromOPFSService", () => {
 
       const metadataKeysDto = encryptedMetadataKeysDto();
       const expectedMetadataKeysDto = expectedDecryptedMetadataKeysDto(metadataKeysDto);
-      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto));
+      await service.metadataKeyOPFSStorage.set(new MetadataKeysCollection(metadataKeysDto), pgpKeys.ada.passphrase);
 
       let resolve;
       const promise = new Promise((_resolve) => (resolve = _resolve));
-      const opfsGetSpy = jest.spyOn(service.metadataKeyOPFSStorage, "get").mockImplementation(() => promise);
+      const opfsGetSpy = jest.spyOn(service.metadataKeyOPFSStorage, "getAndVerify").mockImplementation(() => promise);
       jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
 
       const promiseFirstCall = service.findAndUpdateAll();

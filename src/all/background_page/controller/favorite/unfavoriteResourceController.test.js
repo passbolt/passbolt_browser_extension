@@ -18,6 +18,7 @@ import { defaultAccountDto } from "../../model/entity/account/accountEntity.test
 import FavoriteResourceService from "../../service/favorite/favoriteResourceService";
 import { defaultResourceDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import UnfavoriteResourceController from "./unfavoriteResourceController";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 describe("FavoriteResourceController", () => {
   let controller;
@@ -36,6 +37,25 @@ describe("FavoriteResourceController", () => {
       await controller.exec(resourceDto.id);
 
       expect(FavoriteResourceService.prototype.removeResourceFromFavorite).toHaveBeenCalledWith(resourceDto.id);
+    });
+
+    it("Should call the removeResourceFromFavorite a second time with the passphrase if the first time it failed", async () => {
+      expect.assertions(2);
+      const resourceDto = defaultResourceDto();
+      const passphrase = "passphrase";
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(passphrase);
+      jest
+        .spyOn(FavoriteResourceService.prototype, "removeResourceFromFavorite")
+        .mockRejectedValueOnce(new UserPassphraseRequiredError())
+        .mockResolvedValueOnce();
+
+      await controller.exec(resourceDto.id);
+
+      expect(FavoriteResourceService.prototype.removeResourceFromFavorite).toHaveBeenCalledWith(resourceDto.id);
+      expect(FavoriteResourceService.prototype.removeResourceFromFavorite).toHaveBeenCalledWith(
+        resourceDto.id,
+        passphrase,
+      );
     });
   });
 });

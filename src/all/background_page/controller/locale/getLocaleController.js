@@ -17,6 +17,7 @@
 import LocaleModel from "../../model/locale/localeModel";
 import { Config } from "../../model/config";
 import LocaleEntity from "../../model/entity/locale/localeEntity";
+import LocaleLocalStorage from "../../service/local_storage/localeLocalStorage";
 
 class GetLocaleController {
   /**
@@ -28,6 +29,7 @@ class GetLocaleController {
   constructor(worker, apiClientOptions, account) {
     this.worker = worker;
     this.localeModel = new LocaleModel(apiClientOptions, account);
+    this.localeLocalStorage = new LocaleLocalStorage(account);
   }
 
   /**
@@ -39,7 +41,8 @@ class GetLocaleController {
    */
   async getLocale() {
     let userLocale;
-    const userSettingsLocale = await Config.read("user.settings.locale");
+    const userSettingsLocale =
+      (await this.localeLocalStorage?.getData())?.locale || (await Config.read("user.settings.locale"));
     if (userSettingsLocale) {
       userLocale = new LocaleEntity({ locale: userSettingsLocale });
     }

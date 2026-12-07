@@ -258,6 +258,28 @@ describe("WorkerService", () => {
     });
   });
 
+  describe("WorkerService::emitOnConnectedWorkersInTab", () => {
+    it("Should emit the event on the connected workers of the tab, without reconnecting the others", async () => {
+      expect.assertions(4);
+      const worker = readWorker({ tabId: 7 });
+      const disconnectedWorker = readWorker({ tabId: 7 });
+      const port = new Port(mockPort({ name: worker.id, tabId: worker.tabId, frameId: worker.frameId }));
+      PortManager.registerPort(port);
+      jest
+        .spyOn(WorkersSessionStorage, "getWorkersByNameAndTabId")
+        .mockImplementation(async (name) => (name === worker.name ? [worker, disconnectedWorker] : []));
+      jest.spyOn(port, "emit");
+      jest.spyOn(BrowserTabService, "sendMessage");
+
+      await WorkerService.emitOnConnectedWorkersInTab("passbolt.event", [worker.name, "OtherApp"], 7);
+
+      expect(WorkersSessionStorage.getWorkersByNameAndTabId).toHaveBeenCalledWith(worker.name, 7);
+      expect(WorkersSessionStorage.getWorkersByNameAndTabId).toHaveBeenCalledWith("OtherApp", 7);
+      expect(port.emit).toHaveBeenCalledWith("passbolt.event");
+      expect(BrowserTabService.sendMessage).not.toHaveBeenCalled();
+    });
+  });
+
   describe("WorkerService::emitOnWorkersWithName", () => {
     it("Should reconnect the port of an awake tab and emit the event", async () => {
       expect.assertions(3);

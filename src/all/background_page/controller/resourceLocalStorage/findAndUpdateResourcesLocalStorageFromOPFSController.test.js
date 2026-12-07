@@ -186,7 +186,7 @@ describe("FindAndUpdateResourcesLocalStorageFromOPFSController", () => {
         expect.assertions(3);
 
         const resourceDto = privateResourceWithEncryptedMetadataDto();
-        await service.offlineResourcesOPFSStorage.set(new ResourcesCollection([resourceDto]));
+        await service.offlineResourcesOPFSStorage.set(new ResourcesCollection([resourceDto]), pgpKeys.ada.passphrase);
         jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => pgpKeys.ada.passphrase);
 
         await controller._exec();
@@ -205,7 +205,7 @@ describe("FindAndUpdateResourcesLocalStorageFromOPFSController", () => {
         expect.assertions(4);
 
         const resourceDto = privateResourceWithEncryptedMetadataDto();
-        await service.offlineResourcesOPFSStorage.set(new ResourcesCollection([resourceDto]));
+        await service.offlineResourcesOPFSStorage.set(new ResourcesCollection([resourceDto]), pgpKeys.ada.passphrase);
         jest.spyOn(PassphraseStorageService, "get").mockImplementation(() => null);
         jest.spyOn(PassphraseStorageService, "set");
         jest

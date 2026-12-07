@@ -20,6 +20,7 @@ async function main() {
   const query = new URLSearchParams(window.location.search);
   const portname = query.get("passbolt");
   const fieldType = query.get("fieldType");
+  const isPasskeyField = query.get("isPasskeyField") === "true";
   const applicationId = query.get("applicationId");
   const port = new Port(portname);
   await port.connect();
@@ -27,7 +28,14 @@ async function main() {
 
   document.body.appendChild(domContainer);
   const root = createRoot(domContainer);
-  root.render(<ExtInFormCallToAction port={port} applicationId={applicationId} fieldType={fieldType} />);
+  root.render(
+    <ExtInFormCallToAction
+      port={port}
+      applicationId={applicationId}
+      fieldType={fieldType}
+      isPasskeyField={isPasskeyField}
+    />,
+  );
 }
 
 main();

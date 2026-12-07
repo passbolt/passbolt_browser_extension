@@ -111,7 +111,7 @@ describe("FindSecretByResourceIdFromOPFSController", () => {
       });
       await ResourceLocalStorage.set(new ResourcesCollection([resourceDto]));
       jest
-        .spyOn(service.getSecretSchemaResourceTypeService.getOrFindResourceTypesService, "getOrFindAll")
+        .spyOn(service.getOrFindResourceTypesService, "getOrFindAll")
         .mockImplementation(async () => new ResourceTypesCollection(resourceTypesCollectionDto()));
       const plaintextSecret = await controller.exec(resourceId);
 

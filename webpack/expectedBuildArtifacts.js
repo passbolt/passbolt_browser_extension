@@ -25,6 +25,8 @@ const COMMON_EXPECTED_FILES = [
   "contentScripts/js/dist/app.js",
   "contentScripts/js/dist/browser-integration/browser-integration.js",
   "contentScripts/js/dist/browser-integration/vendors.js",
+  "contentScripts/js/dist/passkey-bridge/passkey-bridge.js",
+  "contentScripts/js/dist/passkey-page-patch/passkey-page-patch.js",
   "contentScripts/js/dist/public-website-sign-in/public-website-sign-in.js",
   "contentScripts/js/dist/public-website-sign-in/vendors.js",
   "webAccessibleResources/js/dist/app.js",

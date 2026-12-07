@@ -13,10 +13,10 @@
  */
 import GetOrFindSiteSettingsService from "../../service/siteSettings/getOrFindSiteSettingsService";
 import AccountSettingsService from "../../service/api/accountSettings/accountSettingsService";
-import { Config } from "../config";
 import i18n from "../../sdk/i18n";
 import LocaleEntity from "../entity/locale/localeEntity";
 import LocalesCollection from "../entity/locale/localesCollection";
+import LocaleLocalStorage from "../../service/local_storage/localeLocalStorage";
 
 class LocaleModel {
   /**
@@ -136,7 +136,7 @@ class LocaleModel {
    */
   async updateUserLocale(localeEntity) {
     await this.accountSettingsService.updateLocale(localeEntity.locale);
-    Config.write("user.settings.locale", localeEntity.locale);
+    await new LocaleLocalStorage(this.account).setData(localeEntity);
   }
 }
 

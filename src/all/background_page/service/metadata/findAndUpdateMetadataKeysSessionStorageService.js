@@ -63,7 +63,7 @@ export default class FindAndUpdateMetadataKeysSessionStorageService {
       // Detect if user can use offline and store or flush the metadata keys OPFS storage
       const canUseOffline = await this.canUseOfflineStorageService.canUseOfflineStorage();
       if (canUseOffline) {
-        await this.metadataKeyOPFSStorage.set(metadataKeys);
+        await this.metadataKeyOPFSStorage.set(metadataKeys, passphrase);
       } else {
         await this.metadataKeyOPFSStorage.flush();
       }

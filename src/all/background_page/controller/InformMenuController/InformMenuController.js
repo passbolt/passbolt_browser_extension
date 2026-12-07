@@ -23,6 +23,9 @@ import { sortResourcesByUriMatchingScore } from "passbolt-styleguide/src/shared/
 import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
+import PasswordDraftsService from "../../service/passwordDraft/passwordDraftsService";
+import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
+import GetPendingPasskeyRequestService from "../../service/passkey/getPendingPasskeyRequestService";
 
 /**
  * Controller related to the in-form call-to-action
@@ -39,7 +42,9 @@ class InformMenuController {
     this.account = account;
     this.apiClientOptions = apiClientOptions;
     this.getPassphraseService = new GetPassphraseService(account);
+    this.passwordDraftsService = new PasswordDraftsService(account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
+    this.getPendingPasskeyRequestService = new GetPendingPasskeyRequestService();
   }
 
   /**
@@ -74,10 +79,18 @@ class InformMenuController {
         callToActionInput.type,
       );
 
+      const heldPasskeyChoices = this.getPendingPasskeyRequestService.getHeldChoicesForField(
+        this.worker.tab.id,
+        callToActionInput.type,
+        callToActionInput.isPasskeyField === true,
+      );
+
       const configuration = {
         inputType: callToActionInput.type,
         inputValue: callToActionInput.value,
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResources.toDto(), this.worker.tab.url),
+        passkeyRequestId: heldPasskeyChoices.requestId,
+        suggestedPasskeys: heldPasskeyChoices.passkeys,
       };
 
       this.worker.port.emit(requestId, "SUCCESS", configuration);
@@ -150,12 +163,30 @@ class InformMenuController {
   }
 
   /**
-   * Whenever the user intends to fille a password field in the current page
+   * Whenever the user intends to fill a password field in the current page
    */
   async fillPassword(requestId, password) {
+    await this.createPasswordDraft(password);
     const webIntegrationWorker = await WorkerService.get("WebIntegration", this.worker.tab.id);
     webIntegrationWorker.port.emit("passbolt.web-integration.fill-password", password);
     this.worker.port.emit(requestId, "SUCCESS");
+  }
+
+  /**
+   * Keep the generated password as a draft until it is saved, the page field is its only other copy.
+   * The draft is signed only if the passphrase is remembered: the user is never prompted here.
+   * A failure does not prevent the password from being filled.
+   * @param {string} password The generated password.
+   * @returns {Promise<void>}
+   * @private
+   */
+  async createPasswordDraft(password) {
+    try {
+      const passphrase = await PassphraseStorageService.get();
+      await this.passwordDraftsService.create(this.worker.tab, password, passphrase);
+    } catch (error) {
+      console.error(error);
+    }
   }
 
   /**

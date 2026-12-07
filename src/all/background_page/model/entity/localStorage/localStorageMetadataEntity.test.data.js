@@ -19,5 +19,6 @@
  */
 export const defaultLocalStorageMetadataDto = (data = {}) => ({
   last_updated: "2026-06-06T14:59:11+00:00",
+  signature: "-----BEGIN PGP SIGNATURE-----\n\nwsBzBAABCgAnBYJpJQ==\n=abcd\n-----END PGP SIGNATURE-----",
   ...data,
 });

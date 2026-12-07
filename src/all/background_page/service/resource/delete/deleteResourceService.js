@@ -18,6 +18,7 @@ import { assertArrayUUID } from "passbolt-styleguide/src/shared/utils/assertions
 import ExecuteConcurrentlyService from "../../execute/executeConcurrentlyService";
 import OfflineResourcesOPFSStorage from "../../opfsStorage/offlineResourcesOPFSStorage";
 import OfflineSecretsOPFSStorage from "../../opfsStorage/offlineSecretsOPFSStorage";
+import PassphraseStorageService from "../../session_storage/passphraseStorageService";
 class DeleteResourceService {
   /**
    * Constructor
@@ -36,13 +37,23 @@ class DeleteResourceService {
   /**
    * Delete a bulk of resources
    * @param {Array<string>} resourceIds The resourceIds
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @returns {Promise<void>}
+   * @throws {UserPassphraseRequiredError} If a resource is offline and no passphrase is given nor stored in session.
    */
-  async deleteResources(resourceIds) {
+  async deleteResources(resourceIds, passphrase = null) {
     assertArrayUUID(resourceIds);
+    // The offline copies are signed on write: get the passphrase before deleting anything.
+    const offlineResources = await this.offlineResourcesOPFSStorage.getOfflineResourcesByIds(resourceIds);
+    const hasOfflineResources = offlineResources?.length > 0;
+    if (hasOfflineResources) {
+      passphrase = passphrase || (await PassphraseStorageService.getOrFail());
+      this.progressService.updateGoals(3);
+    }
     /**
      * 1. Delete the Resources
      * 2. Update the local storage
+     * 3. Update the offline resources storage if any
      */
     this.progressService.finishStep(i18n.t("Deleting Resource(s)"), true);
     let deleteCounter = 0;
@@ -59,9 +70,12 @@ class DeleteResourceService {
 
     this.progressService.finishStep(i18n.t("Updating resources local storage"), true);
     await ResourceLocalStorage.deleteResources(resourceIds);
-    // Drop any offline-cached copies + secrets. No-ops if the resources were not cached.
-    await this.offlineResourcesOPFSStorage.deleteResources(resourceIds);
-    await this.offlineSecretsOPFSStorage.deleteByResourceIds(resourceIds);
+    // Drop the offline-cached copies + secrets.
+    if (hasOfflineResources) {
+      this.progressService.finishStep(i18n.t("Updating offline resources storage"), true);
+      await this.offlineResourcesOPFSStorage.deleteResources(resourceIds, passphrase);
+      await this.offlineSecretsOPFSStorage.deleteByResourceIds(resourceIds, passphrase);
+    }
   }
 }
 

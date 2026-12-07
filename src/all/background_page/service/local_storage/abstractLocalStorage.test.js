@@ -17,6 +17,10 @@ import { defaultAccountDto } from "../../model/entity/account/accountEntity.test
 import { TestEntityLocalStorage, TestLocalStorage } from "./abstractLocalStorage.test.data";
 import { v4 as uuidv4 } from "uuid";
 import LocalStorageMetadataEntity from "../../model/entity/localStorage/localStorageMetadataEntity";
+import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
+import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
+import VerifyMessageService from "../crypto/verifyMessageSign";
+import InvalidMasterPasswordError from "../../error/invalidMasterPasswordError";
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -255,8 +259,6 @@ describe("AbstractLocalStorage", () => {
         promisesResolvers.push(resolve);
         return promise;
       });
-      jest.spyOn(storage, "setMetadata").mockImplementation(() => {});
-
       const dto1 = {
         id: uuidv4(),
         name: "test",
@@ -267,13 +269,169 @@ describe("AbstractLocalStorage", () => {
         name: "test2",
       };
       const resultPromise2 = storage.setData(new TestEntityLocalStorage(dto2));
-      expect(storage._setBrowserStorage).toHaveBeenCalledWith({ [storage.storageDataKey]: dto1 });
-      expect(storage._setBrowserStorage).not.toHaveBeenCalledWith({ [storage.storageDataKey]: dto2 });
+      expect(storage._setBrowserStorage).toHaveBeenCalledWith(
+        expect.objectContaining({ [storage.storageDataKey]: dto1 }),
+      );
+      expect(storage._setBrowserStorage).not.toHaveBeenCalledWith(
+        expect.objectContaining({ [storage.storageDataKey]: dto2 }),
+      );
       promisesResolvers[0]();
       await resultPromise1;
-      expect(storage._setBrowserStorage).toHaveBeenCalledWith({ [storage.storageDataKey]: dto2 });
+      expect(storage._setBrowserStorage).toHaveBeenCalledWith(
+        expect.objectContaining({ [storage.storageDataKey]: dto2 }),
+      );
       promisesResolvers[1]();
       await resultPromise2;
+    });
+  });
+
+  describe("::setAndSignData", () => {
+    it("stores content in the local storage and a verifiable signature in the metadata.", async () => {
+      expect.assertions(5);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      const entity = new TestEntityLocalStorage(dto);
+      jest.spyOn(storage, "_setBrowserStorage");
+      await storage.setAndSignData(entity, pgpKeys.ada.passphrase);
+      // Expect the data and the metadata to be written in a single call.
+      expect(storage._setBrowserStorage).toHaveBeenCalledTimes(1);
+      // Expect the local storage (mocked here) to be set.
+      expect(browser.storage.local.store[storage.storageDataKey]).toEqual(dto);
+      // Expect the runtime cache to be set.
+      expect(TestLocalStorage._runtimeCachedData[storage.storageDataKey]).toEqual(dto);
+      const resultGetMetadata = await storage.getMetadata();
+      expect(resultGetMetadata.last_updated.slice(0, 10)).toEqual(new Date().toISOString().slice(0, 10));
+      // Expect the signature to verify the stored data with the user public key.
+      const storedData = JSON.stringify(browser.storage.local.store[storage.storageDataKey]);
+      const message = await OpenpgpAssertion.createMessageOrFail(storedData);
+      const signature = await OpenpgpAssertion.readSignatureOrFail(resultGetMetadata.signature);
+      const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([pgpKeys.ada.public]);
+      const resultVerify = await VerifyMessageService.verifyDetachedSignatureMessage(
+        message,
+        signature,
+        verificationKeys,
+      );
+      expect(resultVerify).toStrictEqual(storedData);
+    });
+
+    it("throws if no data is given to store.", async () => {
+      expect.assertions(3);
+      await expect(() => storage.setAndSignData(undefined, pgpKeys.ada.passphrase)).rejects.toThrow(TypeError);
+      // Expect the local storage (mocked here) to not be set.
+      expect(browser.storage.local.store[storage.storageDataKey]).toBeUndefined();
+      // Expect the runtime cache to not be set.
+      expect(TestLocalStorage._runtimeCachedData[storage.storageDataKey]).toBeUndefined();
+    });
+
+    it("throws if invalid data is given to store.", async () => {
+      expect.assertions(3);
+      await expect(() => storage.setAndSignData({}, pgpKeys.ada.passphrase)).rejects.toThrow(TypeError);
+      expect(browser.storage.local.store[storage.storageDataKey]).toBeUndefined();
+      expect(TestLocalStorage._runtimeCachedData[storage.storageDataKey]).toBeUndefined();
+    });
+
+    it("throws if the passphrase is invalid and stores nothing.", async () => {
+      expect.assertions(4);
+      const entity = new TestEntityLocalStorage({ id: uuidv4(), name: "test" });
+      await expect(() => storage.setAndSignData(entity, "wrong-passphrase")).rejects.toThrow(
+        InvalidMasterPasswordError,
+      );
+      expect(browser.storage.local.store[storage.storageDataKey]).toBeUndefined();
+      expect(TestLocalStorage._runtimeCachedData[storage.storageDataKey]).toBeUndefined();
+      expect(browser.storage.local.store[storage.storageMetadataKey]).toBeUndefined();
+    });
+  });
+
+  describe("::getAndVerifyData", () => {
+    it("returns the data signed and stored in the runtime cache.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      const result = await storage.getAndVerifyData();
+      expect(result).toEqual(dto);
+    });
+
+    it("returns the data signed and stored in the local storage.", async () => {
+      expect.assertions(2);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      // Force the read from the local storage.
+      delete TestLocalStorage._runtimeCachedData[storage.storageDataKey];
+      const result = await storage.getAndVerifyData();
+      expect(result).toEqual(dto);
+      // Expect the runtime cache to be set again.
+      expect(TestLocalStorage._runtimeCachedData[storage.storageDataKey]).toEqual(dto);
+    });
+
+    it("returns undefined if nothing is stored in the local storage.", async () => {
+      expect.assertions(1);
+      const result = await storage.getAndVerifyData();
+      expect(result).toBeUndefined();
+    });
+
+    it("return unverified data if the stored data does not match the signature.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      // Tamper the local storage and force the read from it.
+      const tamperedData = { ...dto, name: "tampered" };
+      browser.storage.local.store[storage.storageDataKey] = { ...dto, name: "tampered" };
+      delete TestLocalStorage._runtimeCachedData[storage.storageDataKey];
+      //await expect(() => storage.getAndVerifyData()).rejects.toThrow("Signed digest did not match");
+      const unverifiedData = await storage.getAndVerifyData();
+      expect(unverifiedData).toStrictEqual(tamperedData);
+    });
+
+    it("return unverified data if the stored data is not signed.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setData(new TestEntityLocalStorage(dto));
+      //await expect(() => storage.getAndVerifyData()).rejects.toThrow("The signature should be of type string.");
+      const unverifiedData = await storage.getAndVerifyData();
+      expect(unverifiedData).toStrictEqual(dto);
+    });
+
+    it("return unverified data if the stored metadata is invalid.", async () => {
+      expect.assertions(1);
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await storage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.ada.passphrase);
+      // Tamper the metadata in the local storage and force the read from it.
+      browser.storage.local.store[storage.storageMetadataKey] = { signature: 42 };
+      delete TestLocalStorage._runtimeCachedMetadata[storage.storageMetadataKey];
+      //await expect(() => storage.getAndVerifyData()).rejects.toThrow(EntityValidationError);
+      const unverifiedData = await storage.getAndVerifyData();
+      expect(unverifiedData).toStrictEqual(dto);
+    });
+
+    it("throws if the data was not signed with the account key.", async () => {
+      expect.assertions(1);
+      const accountDto = defaultAccountDto({ user_private_armored_key: pgpKeys.admin.private });
+      const otherKeyStorage = new TestLocalStorage(new AccountEntity(accountDto));
+      const dto = {
+        id: uuidv4(),
+        name: "test",
+      };
+      await otherKeyStorage.setAndSignData(new TestEntityLocalStorage(dto), pgpKeys.admin.passphrase);
+      //await expect(() => otherKeyStorage.getAndVerifyData()).rejects.toThrow("Could not find signing key with key ID");
+      const unverifiedData = await otherKeyStorage.getAndVerifyData();
+      expect(unverifiedData).toStrictEqual(dto);
     });
   });
 

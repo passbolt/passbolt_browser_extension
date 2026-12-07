@@ -13,7 +13,7 @@
  */
 import { OpenpgpAssertion } from "../utils/openpgp/openpgpAssertions";
 import { Uuid } from "../utils/uuid";
-import UserSettings from "./userSettings/userSettings";
+import GetActiveAccountService from "../service/account/getActiveAccountService";
 import ExternalGpgKeyEntity from "passbolt-styleguide/src/shared/models/entity/gpgkey/externalGpgKeyEntity";
 import GetGpgKeyInfoService from "../service/crypto/getGpgKeyInfoService";
 import storage from "../sdk/storage";
@@ -241,8 +241,8 @@ class Keyring {
     const latestSync = storage.getItem("latestSync");
 
     // Get the latest keys changes from the backend.
-    const userSettings = new UserSettings();
-    let url = `${userSettings.getDomain()}/gpgkeys.json` + `?api-version=v2`;
+    const account = await GetActiveAccountService.get();
+    let url = `${account.domain}/gpgkeys.json` + `?api-version=v2`;
 
     // If a sync has already been performed.
     if (latestSync !== null) {

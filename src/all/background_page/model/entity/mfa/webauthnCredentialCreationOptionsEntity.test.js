@@ -137,16 +137,4 @@ describe("WebauthnCredentialCreationOptionsEntity", () => {
       }
     });
   });
-
-  describe("WebauthnCredentialCreationOptionsEntity::decodeBase64Url", () => {
-    it("decodes a base64url string without padding", () => {
-      expect.assertions(1);
-      expect(WebauthnCredentialCreationOptionsEntity.decodeBase64Url("YWRhLT4_Xz4")).toBe("ada->?_>");
-    });
-
-    it("throws when the string is not decodable", () => {
-      expect.assertions(1);
-      expect(() => WebauthnCredentialCreationOptionsEntity.decodeBase64Url("%%%")).toThrow(DOMException);
-    });
-  });
 });

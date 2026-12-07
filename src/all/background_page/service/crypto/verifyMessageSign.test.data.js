@@ -36,6 +36,14 @@ export const signedMessage = async (data = {}) => {
   return signedMessage;
 };
 
+export const signedDetachedSignatureMessage = async (data = {}) => {
+  const { message, privateKey } = defaultData(data);
+  const messageToSign = await openpgp.createMessage({ text: message });
+  const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(privateKey);
+
+  return await SignMessageService.signMessage(messageToSign, [adminDecryptedKey], true);
+};
+
 export const signedClearMessage = async (data = {}) => {
   const { message, privateKey } = defaultData(data);
   const messageToSign = await openpgp.createCleartextMessage({ text: message });

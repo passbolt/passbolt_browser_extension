@@ -51,7 +51,7 @@ describe("FindSecretOPFSService", () => {
       resource_id: resourceId,
       data: encryptedSecretData,
     });
-    await service.offlineSecretsOPFSStorage.set(new SecretsCollection([secretDto]));
+    await service.offlineSecretsOPFSStorage.set(new SecretsCollection([secretDto]), pgpKeys.ada.passphrase);
     const resourceDto = defaultResourceDto({ id: resourceId, resource_type_id: resourceTypeId });
     await ResourceLocalStorage.set(new ResourcesCollection([resourceDto]));
 
@@ -69,7 +69,7 @@ describe("FindSecretOPFSService", () => {
     await ResourceLocalStorage.flush();
     // The resource types are not retrieved from the API in offline mode.
     jest
-      .spyOn(service.getSecretSchemaResourceTypeService.getOrFindResourceTypesService, "getOrFindAll")
+      .spyOn(service.getOrFindResourceTypesService, "getOrFindAll")
       .mockImplementation(async () => new ResourceTypesCollection(resourceTypesCollectionDto()));
   });
 

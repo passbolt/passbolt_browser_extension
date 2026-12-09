@@ -51,6 +51,9 @@ import AccountEntity from "../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../model/entity/account/accountEntity.test.data";
 import GetOrFindActiveSessionService from "../service/activeSession/getOrFindActiveSessionService";
 import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
+import FindAndUpdateSiteSettingsLocalStorageService from "../service/siteSettings/findAndUpdateSiteSettingsLocalStorageService";
+import { defaultProSiteSettings } from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
+import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity";
 
 jest.spyOn(ConfigEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AppEvents, "listen").mockImplementation(jest.fn());
@@ -87,6 +90,9 @@ describe("App", () => {
     jest.resetModules();
     jest.clearAllMocks();
     enableFetchMocks();
+    jest
+      .spyOn(FindAndUpdateSiteSettingsLocalStorageService.prototype, "findAndUpdateAll")
+      .mockImplementation(() => new SiteSettingsEntity(defaultProSiteSettings()));
   });
 
   describe("App::attachEvents", () => {

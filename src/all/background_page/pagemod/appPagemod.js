@@ -47,6 +47,7 @@ import UserApiService from "passbolt-styleguide/src/shared/services/api/user/use
 import UserEntity from "../model/entity/user/userEntity";
 import GetOrFindActiveSessionService from "../service/activeSession/getOrFindActiveSessionService";
 import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
+import FindAndUpdateSiteSettingsLocalStorageService from "../service/siteSettings/findAndUpdateSiteSettingsLocalStorageService";
 
 class App extends Pagemod {
   /**
@@ -131,6 +132,7 @@ class App extends Pagemod {
        */
       try {
         // Load the application settings, necessary to validate the account username.
+        await new FindAndUpdateSiteSettingsLocalStorageService(account, apiClientOptions).findAndUpdateAll();
         const userApiService = new UserApiService(apiClientOptions);
         const userDto = await userApiService.get(account.userId, {
           role: true,

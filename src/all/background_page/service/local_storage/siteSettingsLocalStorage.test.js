@@ -33,7 +33,7 @@ describe("SiteSettingsLocalStorage", () => {
   describe("::constructor", () => {
     it("derives a per-account storage key", () => {
       expect.assertions(1);
-      expect(storage.storageKey).toBe(`${SITE_SETTINGS}-${account.id}`);
+      expect(storage.storageDataKey).toBe(`${SITE_SETTINGS}-${account.id}`);
     });
 
     it("throws when account is missing", () => {
@@ -50,34 +50,34 @@ describe("SiteSettingsLocalStorage", () => {
   describe("::get", () => {
     it("returns undefined when nothing is stored", async () => {
       expect.assertions(1);
-      const result = await storage.get();
+      const result = await storage.getData();
       expect(result).toBeUndefined();
     });
 
     it("returns content stored in the local storage", async () => {
       expect.assertions(1);
       const dto = defaultProSiteSettings();
-      await browser.storage.local.set({ [storage.storageKey]: dto });
-      const result = await storage.get();
+      await browser.storage.local.set({ [storage.storageDataKey]: dto });
+      const result = await storage.getData();
       expect(result).toEqual(dto);
     });
 
     it("populates the runtime cache on the first read", async () => {
       expect.assertions(2);
       const dto = defaultProSiteSettings();
-      await browser.storage.local.set({ [storage.storageKey]: dto });
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toBeUndefined();
-      await storage.get();
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toEqual(dto);
+      await browser.storage.local.set({ [storage.storageDataKey]: dto });
+      expect(SiteSettingsLocalStorage._runtimeCachedData[storage.storageDataKey]).toBeUndefined();
+      await storage.getData();
+      expect(SiteSettingsLocalStorage._runtimeCachedData[storage.storageDataKey]).toEqual(dto);
     });
 
     it("subsequent reads come from the runtime cache and skip browser.storage", async () => {
       expect.assertions(2);
       const dto = defaultProSiteSettings();
-      await browser.storage.local.set({ [storage.storageKey]: dto });
-      await storage.get();
+      await browser.storage.local.set({ [storage.storageDataKey]: dto });
+      await storage.getData();
       const spy = jest.spyOn(browser.storage.local, "get");
-      const result = await storage.get();
+      const result = await storage.getData();
       expect(spy).not.toHaveBeenCalled();
       expect(result).toEqual(dto);
     });
@@ -87,17 +87,17 @@ describe("SiteSettingsLocalStorage", () => {
     it("writes the entity dto to local storage and runtime cache", async () => {
       expect.assertions(3);
       const entity = new SiteSettingsEntity(defaultProSiteSettings());
-      await storage.set(entity);
-      expect(browser.storage.local.store[storage.storageKey]).toEqual(entity.toDto());
-      expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toEqual(entity.toDto());
-      const result = await storage.get();
+      await storage.setData(entity);
+      expect(browser.storage.local.store[storage.storageDataKey]).toEqual(entity.toDto());
+      expect(SiteSettingsLocalStorage._runtimeCachedData[storage.storageDataKey]).toEqual(entity.toDto());
+      const result = await storage.getData();
       expect(result).toEqual(entity.toDto());
     });
 
     it("throws when settings is not a SiteSettingsEntity", async () => {
       expect.assertions(2);
-      await expect(storage.set(null)).rejects.toThrow(TypeError);
-      await expect(storage.set({ status: "enabled" })).rejects.toThrow(TypeError);
+      await expect(storage.setData(null)).rejects.toThrow(TypeError);
+      await expect(storage.setData({ status: "enabled" })).rejects.toThrow(TypeError);
     });
   });
 
@@ -105,9 +105,9 @@ describe("SiteSettingsLocalStorage", () => {
     it("clears both browser.storage and the runtime cache", async () => {
       expect.assertions(2);
       const entity = new SiteSettingsEntity(defaultProSiteSettings());
-      await storage.set(entity);
+      await storage.setData(entity);
       await storage.flush();
-      expect(browser.storage.local.store[storage.storageKey]).toBeUndefined();
+      expect(browser.storage.local.store[storage.storageDataKey]).toBeUndefined();
       expect(SiteSettingsLocalStorage._runtimeCachedData[account.id]).toBeUndefined();
     });
   });

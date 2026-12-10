@@ -30,6 +30,8 @@ import PostLoginService from "../../service/auth/postLoginService";
 import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
 import AccountTemporarySessionStorageService from "../../service/sessionStorage/accountTemporarySessionStorageService";
 import KeepSessionAliveService from "../../service/session_storage/keepSessionAliveService";
+import MigrateUserAccountService from "../../service/account/migrateUserAccountService";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
 
 beforeEach(async () => {
   enableFetchMocks();
@@ -72,7 +74,7 @@ describe("AuthLoginController", () => {
         rememberMe: false,
         shouldRefreshCurrentTab: false,
       },
-    ])("Should sign-in the user.", (test) => {
+    ])("Should sign-in the user with account migration.", (test) => {
       it(`Sign in with ${test.scenario}`, async () => {
         mockOrganisationSettings(false);
 
@@ -87,8 +89,9 @@ describe("AuthLoginController", () => {
         jest.spyOn(browser.tabs, "update");
         jest.spyOn(AccountTemporarySessionStorageService, "remove");
         jest.spyOn(KeepSessionAliveService, "start").mockImplementation(async () => {});
+        jest.spyOn(MigrateUserAccountService, "migrate").mockImplementation(async () => {});
 
-        expect.assertions(4);
+        expect.assertions(5);
 
         await controller.exec(test.passphrase, test.rememberMe, test.shouldRefreshCurrentTab);
         expect(controller.authVerifyLoginChallengeService.verifyAndValidateLoginChallenge).toHaveBeenCalledWith(
@@ -106,7 +109,87 @@ describe("AuthLoginController", () => {
         } else {
           expect(browser.tabs.update).not.toHaveBeenCalled();
         }
+        expect(MigrateUserAccountService.migrate).toHaveBeenNthCalledWith(1, account, test.passphrase);
         expect(PostLoginService.exec).toHaveBeenCalledTimes(1);
+      });
+    });
+
+    it("Should sign in without account migration.", async () => {
+      const account = new AccountEntity(defaultAccountDto());
+      const controller = new AuthLoginController({ tab: { id: 1 } }, null, defaultApiClientOptions(), account);
+      const passphrase = "ada@passbolt.com";
+
+      jest
+        .spyOn(controller.authVerifyLoginChallengeService, "verifyAndValidateLoginChallenge")
+        .mockImplementationOnce(jest.fn());
+      jest.spyOn(PassphraseStorageService, "set").mockImplementation(async () => {});
+      jest.spyOn(PostLoginService, "exec").mockImplementation(async () => {});
+      jest.spyOn(browser.tabs, "update");
+      jest.spyOn(KeepSessionAliveService, "start").mockImplementation(async () => {});
+      jest
+        .spyOn(AccountLocalStorage, "getActiveAccount")
+        .mockImplementation(async () => account.toDto(AccountLocalStorage.DEFAULT_CONTAIN));
+      jest.spyOn(MigrateUserAccountService, "migrate");
+
+      expect.assertions(4);
+
+      await controller.exec(passphrase, false, true);
+
+      expect(PassphraseStorageService.set).toHaveBeenCalledWith(passphrase, 60);
+      expect(browser.tabs.update).toHaveBeenCalledWith(1, { url: account.domain });
+      expect(MigrateUserAccountService.migrate).not.toHaveBeenCalled();
+      expect(PostLoginService.exec).toHaveBeenCalledTimes(1);
+    });
+
+    describe("When the user accepted a new server key on the login page", () => {
+      const mockSignIn = (controller) => {
+        jest
+          .spyOn(controller.authVerifyLoginChallengeService, "verifyAndValidateLoginChallenge")
+          .mockImplementation(async () => {});
+        jest.spyOn(PassphraseStorageService, "set").mockImplementation(async () => {});
+        jest.spyOn(PostLoginService, "exec").mockImplementation(async () => {});
+        jest.spyOn(MigrateUserAccountService, "migrate").mockImplementation(async () => {});
+      };
+
+      it("Should save the new server key once the passphrase is checked.", async () => {
+        expect.assertions(2);
+        const account = new AccountEntity(defaultAccountDto());
+        const controller = new AuthLoginController(null, null, defaultApiClientOptions(), account);
+        mockSignIn(controller);
+        jest.spyOn(controller.checkPassphraseService, "checkPassphrase");
+        jest.spyOn(controller.replaceServerKeyService, "exec").mockImplementation(async () => {});
+
+        await controller.exec(passphrase, false, false, true);
+
+        expect(controller.replaceServerKeyService.exec).toHaveBeenCalledWith(account, passphrase);
+        expect(controller.checkPassphraseService.checkPassphrase.mock.invocationCallOrder[0]).toBeLessThan(
+          controller.replaceServerKeyService.exec.mock.invocationCallOrder[0],
+        );
+      });
+
+      it("Should not save the server key if the user did not accept a new one.", async () => {
+        expect.assertions(1);
+        const account = new AccountEntity(defaultAccountDto());
+        const controller = new AuthLoginController(null, null, defaultApiClientOptions(), account);
+        mockSignIn(controller);
+        jest.spyOn(controller.replaceServerKeyService, "exec");
+
+        await controller.exec(passphrase, false, false, false);
+
+        expect(controller.replaceServerKeyService.exec).not.toHaveBeenCalled();
+      });
+
+      it("Should not sign in if the new server key cannot be saved.", async () => {
+        expect.assertions(2);
+        const account = new AccountEntity(defaultAccountDto());
+        const controller = new AuthLoginController(null, null, defaultApiClientOptions(), account);
+        mockSignIn(controller);
+        jest
+          .spyOn(controller.replaceServerKeyService, "exec")
+          .mockImplementation(async () => Promise.reject(new Error("Cannot save the server key")));
+
+        await expect(controller.exec(passphrase, false, false, true)).rejects.toThrow("Cannot save the server key");
+        expect(controller.authVerifyLoginChallengeService.verifyAndValidateLoginChallenge).not.toHaveBeenCalled();
       });
     });
 

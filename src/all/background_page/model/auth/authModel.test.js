@@ -15,9 +15,10 @@ import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiC
 import AuthModel from "../../model/auth/authModel";
 import AuthLogoutService from "passbolt-styleguide/src/shared/services/api/auth/AuthLogoutService";
 import PostLogoutService from "../../service/auth/postLogoutService";
-import FindAndUpdateActiveSessionLocalStorageService from "../../service/activeSession/findAndUpdateActiveSessionLocalStorageService";
+import FindAndUpdateActiveSessionSessionStorageService from "../../service/activeSession/findAndUpdateActiveSessionSessionStorageService";
 import AccountEntity from "../entity/account/accountEntity";
 import { defaultAccountDto } from "../entity/account/accountEntity.test.data";
+import PasswordDraftsSessionStorageService from "../../service/sessionStorage/passwordDraftsSessionStorageService";
 
 beforeEach(async () => {
   jest.clearAllMocks();
@@ -33,7 +34,7 @@ describe("AuthModel", () => {
 
       const logoutServiceSpy = jest.spyOn(AuthLogoutService.prototype, "logout").mockImplementation(() => {});
       const resetAuthenticationSpy = jest
-        .spyOn(FindAndUpdateActiveSessionLocalStorageService.prototype, "resetAuthentication")
+        .spyOn(FindAndUpdateActiveSessionSessionStorageService.prototype, "resetAuthentication")
         .mockResolvedValue();
       const postLogoutSpy = jest.spyOn(PostLogoutService, "exec");
 
@@ -42,6 +43,16 @@ describe("AuthModel", () => {
       expect(logoutServiceSpy).toHaveBeenCalledTimes(1);
       expect(resetAuthenticationSpy).toHaveBeenCalledTimes(1);
       expect(postLogoutSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it("Should flush the password drafts even if the server logout fails", async () => {
+      expect.assertions(2);
+      const model = new AuthModel(defaultApiClientOptions(), new AccountEntity(defaultAccountDto()));
+      jest.spyOn(AuthLogoutService.prototype, "logout").mockRejectedValue(new Error("Server error"));
+      jest.spyOn(PasswordDraftsSessionStorageService, "flush");
+
+      await expect(model.logout()).rejects.toThrow("Server error");
+      expect(PasswordDraftsSessionStorageService.flush).toHaveBeenCalledTimes(1);
     });
   });
 });

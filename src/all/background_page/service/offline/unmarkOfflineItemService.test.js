@@ -55,15 +55,15 @@ describe("UnmarkOfflineItemService", () => {
       fetch.doMockOnceIf(new RegExp(`/offline/item/${offlineItemId}`), () => mockApiResponse(null));
 
       const service = new UnmarkOfflineItemService(account, apiClientOptions);
-      const result = await service.delete(offlineItemId);
+      const result = await service.delete(offlineItemId, "passphrase");
 
       expect(result).toEqual(null);
       // The offline property is cleared from the resource in local storage so the UI stops showing it as offline.
       expect(ResourceLocalStorage.updateResource).toHaveBeenCalledTimes(1);
       expect(ResourceLocalStorage.updateResource.mock.calls[0][0].offline).toBeNull();
       // OPFS cleanup is keyed by the resource id, not the offline item id.
-      expect(OfflineResourcesOPFSStorage.prototype.delete).toHaveBeenCalledWith(resourceId);
-      expect(OfflineSecretsOPFSStorage.prototype.deleteByResourceId).toHaveBeenCalledWith(resourceId);
+      expect(OfflineResourcesOPFSStorage.prototype.delete).toHaveBeenCalledWith(resourceId, "passphrase");
+      expect(OfflineSecretsOPFSStorage.prototype.deleteByResourceId).toHaveBeenCalledWith(resourceId, "passphrase");
     });
 
     it("does not touch local storage nor OPFS if the resource is not in local storage", async () => {

@@ -28,12 +28,24 @@ import ResourcesCollection from "../../model/entity/resource/resourcesCollection
 import ExternalResourceEntity from "../../model/entity/resource/external/externalResourceEntity";
 import ResourceMetadataEntity from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity";
 import { sortResourcesByUriMatchingScore } from "passbolt-styleguide/src/shared/utils/sortUtils";
-import { defaultResourceDto } from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
+import {
+  defaultResourceDto,
+  resourceStandaloneCustomFieldsDto,
+  resourceStandaloneNoteDto,
+  resourceStandaloneTotpDto,
+  resourcePasskeyDto,
+} from "passbolt-styleguide/src/shared/models/entity/resource/resourceEntity.test.data";
 import { defaultResourceMetadataDto } from "passbolt-styleguide/src/shared/models/entity/resource/metadata/resourceMetadataEntity.test.data";
 import GetOrFindResourcesService from "../../service/resource/getOrFindResourcesService";
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
+import PasswordDraftsService from "../../service/passwordDraft/passwordDraftsService";
+import PassphraseStorageService from "../../service/session_storage/passphraseStorageService";
+import ResourceLocalStorage from "../../service/local_storage/resourceLocalStorage";
+import ResourceTypeLocalStorage from "../../service/local_storage/resourceTypeLocalStorage";
+import { resourceTypesCollectionDto } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypesCollection.test.data";
 import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
+import GetPendingPasskeyRequestService from "../../service/passkey/getPendingPasskeyRequestService";
 import {
   defaultUserActiveSessionDto,
   offlineUserActiveSessionDto,
@@ -74,6 +86,9 @@ describe("InformMenuController", () => {
       jest
         .spyOn(GetOrFindOfflineResourcesService.prototype, "getOrFindSuggested")
         .mockResolvedValue(suggestedResources);
+      jest
+        .spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField")
+        .mockReturnValue({ requestId: null, passkeys: [] });
     });
 
     it("Should emit SUCCESS with configuration containing inputType, inputValue, and suggestedResources", async () => {
@@ -97,6 +112,8 @@ describe("InformMenuController", () => {
         inputType: "password",
         inputValue: "test",
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResourcesDtos, worker.tab.url),
+        passkeyRequestId: null,
+        suggestedPasskeys: [],
       });
     });
 
@@ -125,6 +142,109 @@ describe("InformMenuController", () => {
         sameDomain.id,
         noMatch.id,
       ]);
+    });
+
+    it.each(["username", "password", "otp"])(
+      "Should offer only the password or TOTP resource, never a matching note or custom fields resource, for a %s field",
+      async (fieldType) => {
+        expect.assertions(2);
+        // Let the real service run against the local storage to check the resource type filtering.
+        GetOrFindResourcesService.prototype.getOrFindSuggested.mockRestore();
+
+        const matchingPassword = defaultResourceDto({
+          metadata: defaultResourceMetadataDto({ uris: ["https://passbolt.com"] }),
+        });
+        const matchingTotp = resourceStandaloneTotpDto({
+          metadata: defaultResourceMetadataDto({ uris: ["https://passbolt.com"] }),
+        });
+        const matchingNote = resourceStandaloneNoteDto({
+          metadata: defaultResourceMetadataDto({ uris: ["https://passbolt.com"] }),
+        });
+        const matchingCustomFields = resourceStandaloneCustomFieldsDto({
+          metadata: defaultResourceMetadataDto({ uris: ["https://passbolt.com"] }),
+        });
+        const expectedResource = fieldType === "otp" ? matchingTotp : matchingPassword;
+
+        jest.spyOn(webIntegrationPort, "request").mockResolvedValue({ type: fieldType, value: "test" });
+        jest
+          .spyOn(ResourceLocalStorage, "get")
+          .mockResolvedValue([matchingPassword, matchingTotp, matchingNote, matchingCustomFields]);
+        jest.spyOn(ResourceTypeLocalStorage.prototype, "isStaleSinceLastLoggedIn").mockResolvedValue(false);
+        jest.spyOn(ResourceTypeLocalStorage.prototype, "getData").mockResolvedValue(resourceTypesCollectionDto());
+
+        await controller.getInitialConfiguration(requestId);
+
+        const emittedConfiguration = port.emit.mock.calls[0][2];
+        expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS", expect.anything());
+        expect(emittedConfiguration.suggestedResources.map((resource) => resource.id)).toEqual([expectedResource.id]);
+      },
+    );
+
+    it("Should offer the passkeys of the conditional request the page holds on a username field", async () => {
+      expect.assertions(2);
+      const passkey = resourcePasskeyDto();
+      jest.spyOn(webIntegrationPort, "request").mockResolvedValue({ type: "username", value: "" });
+      jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
+        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+        passkeys: new ResourcesCollection([passkey]).toDto(),
+      });
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "username",
+        false,
+      );
+      expect(port.emit).toHaveBeenCalledWith(
+        requestId,
+        "SUCCESS",
+        expect.objectContaining({
+          passkeyRequestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+          suggestedPasskeys: new ResourcesCollection([passkey]).toDto(),
+        }),
+      );
+    });
+
+    it("Should offer the passkeys of the conditional request the page holds on a password field asking for a passkey", async () => {
+      expect.assertions(2);
+      const passkey = resourcePasskeyDto();
+      jest
+        .spyOn(webIntegrationPort, "request")
+        .mockResolvedValue({ type: "password", value: "", isPasskeyField: true });
+      jest.spyOn(GetPendingPasskeyRequestService.prototype, "getHeldChoicesForField").mockReturnValueOnce({
+        requestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+        passkeys: new ResourcesCollection([passkey]).toDto(),
+      });
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        true,
+      );
+      expect(port.emit).toHaveBeenCalledWith(
+        requestId,
+        "SUCCESS",
+        expect.objectContaining({
+          inputType: "password",
+          passkeyRequestId: "f3a9d1c4-62b8-4e0f-9b7a-2c5d8e1f4a30",
+          suggestedPasskeys: new ResourcesCollection([passkey]).toDto(),
+        }),
+      );
+    });
+
+    it("Should ask for the passkeys of a password field as not asking for a passkey when the web integration does not say", async () => {
+      expect.assertions(1);
+
+      await controller.getInitialConfiguration(requestId);
+
+      expect(GetPendingPasskeyRequestService.prototype.getHeldChoicesForField).toHaveBeenCalledWith(
+        worker.tab.id,
+        "password",
+        false,
+      );
     });
 
     it("Should catch and emit ERROR when WorkerService throws an error", async () => {
@@ -178,6 +298,8 @@ describe("InformMenuController", () => {
         inputType: "password",
         inputValue: "test",
         suggestedResources: sortResourcesByUriMatchingScore(suggestedResourcesDtos, worker.tab.url),
+        passkeyRequestId: null,
+        suggestedPasskeys: [],
       });
     });
 
@@ -372,6 +494,11 @@ describe("InformMenuController", () => {
   });
 
   describe("InformMenuController::fillPassword", () => {
+    beforeEach(() => {
+      jest.spyOn(PassphraseStorageService, "get").mockResolvedValue(null);
+      jest.spyOn(PasswordDraftsService.prototype, "create").mockResolvedValue();
+    });
+
     it("Should emit fill-password event with password to web integration worker", async () => {
       expect.assertions(4);
 
@@ -390,6 +517,42 @@ describe("InformMenuController", () => {
       jest.spyOn(WorkerService, "get").mockRejectedValue(error);
 
       await expect(() => controller.fillPassword(requestId, "my-password")).rejects.toThrow(error.message);
+    });
+
+    it("Should create an unsigned draft before filling when the passphrase is not remembered", async () => {
+      expect.assertions(3);
+
+      await controller.fillPassword(requestId, "my-password");
+
+      expect(PasswordDraftsService.prototype.create).toHaveBeenCalledWith(worker.tab, "my-password", null);
+      expect(PasswordDraftsService.prototype.create.mock.invocationCallOrder[0]).toBeLessThan(
+        webIntegrationPort.emit.mock.invocationCallOrder[0],
+      );
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS");
+    });
+
+    it("Should create a signed draft when the passphrase is remembered", async () => {
+      expect.assertions(1);
+      jest.spyOn(PassphraseStorageService, "get").mockResolvedValue("ada@passbolt.com");
+
+      await controller.fillPassword(requestId, "my-password");
+
+      expect(PasswordDraftsService.prototype.create).toHaveBeenCalledWith(
+        worker.tab,
+        "my-password",
+        "ada@passbolt.com",
+      );
+    });
+
+    it("Should fill the password even if the draft cannot be created", async () => {
+      expect.assertions(2);
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      jest.spyOn(PasswordDraftsService.prototype, "create").mockRejectedValue(new Error("Cannot create the draft"));
+
+      await controller.fillPassword(requestId, "my-password");
+
+      expect(webIntegrationPort.emit).toHaveBeenCalledWith("passbolt.web-integration.fill-password", "my-password");
+      expect(port.emit).toHaveBeenCalledWith(requestId, "SUCCESS");
     });
   });
 

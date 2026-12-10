@@ -46,6 +46,24 @@ import ResourceSecretRevisionsCollection from "passbolt-styleguide/src/shared/mo
 import { OpenpgpAssertion } from "../../utils/openpgp/openpgpAssertions";
 import { defaultSecretDataV5DefaultTotpEntityDto } from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5DefaultTotpEntity.test.data";
 import { minimalDto } from "passbolt-styleguide/src/shared/models/entity/secret/secretEntity.test.data";
+import { TEST_RESOURCE_TYPE_V5_PASSKEY } from "passbolt-styleguide/src/shared/models/entity/resourceType/resourceTypeEntity.test.data";
+import { defaultSecretDataV5PasskeyDto } from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5PasskeyEntity.test.data";
+import { defaultSecretDataV5StandaloneNoteDto } from "passbolt-styleguide/src/shared/models/entity/secretData/secretDataV5StandaloneNoteEntity.test.data";
+
+/**
+ * Build a collection with one revision of the given resource type, holding one secret.
+ * @param {ResourceTypesCollection} resourceTypeCollection
+ * @param {string} slug The slug of the revision's resource type.
+ * @returns {ResourceSecretRevisionsCollection}
+ */
+const buildSecretRevisionCollection = (resourceTypeCollection, slug) => {
+  const secretRevisionCollectionDto = defaultResourceSecretRevisionsDtos(
+    { resource_type_id: resourceTypeCollection.getFirstBySlug(slug).id },
+    { withSecrets: true, count: 1 },
+  );
+  secretRevisionCollectionDto[0].secrets[0].data = minimalDto().data;
+  return new ResourceSecretRevisionsCollection(secretRevisionCollectionDto);
+};
 
 describe("DecryptSecretsService", () => {
   beforeEach(() => {
@@ -69,6 +87,65 @@ describe("DecryptSecretsService", () => {
 
       await DecryptSecretsService.decryptAllFromSecretRevisions(secretRevisionCollection, resourceTypeCollection, key);
     });
+
+    it("should leave the secrets of passkey revisions encrypted", async () => {
+      expect.assertions(2);
+      const resourceTypeCollection = new ResourceTypesCollection(resourceTypesCollectionDto());
+      const secretRevisionCollectionDto = defaultResourceSecretRevisionsDtos(
+        { resource_type_id: TEST_RESOURCE_TYPE_V5_PASSKEY },
+        { withSecrets: true, count: 1 },
+      );
+      secretRevisionCollectionDto[0].secrets[0].data = minimalDto().data;
+      const secretRevisionCollection = new ResourceSecretRevisionsCollection(secretRevisionCollectionDto);
+      const key = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.private_decrypted);
+      jest.spyOn(DecryptMessageService, "decrypt");
+
+      await DecryptSecretsService.decryptAllFromSecretRevisions(secretRevisionCollection, resourceTypeCollection, key);
+
+      expect(DecryptMessageService.decrypt).not.toHaveBeenCalled();
+      expect(secretRevisionCollection.items[0].secrets.items[0].isDataDecrypted).toStrictEqual(false);
+    });
+
+    it.each([
+      RESOURCE_TYPE_PASSWORD_STRING_SLUG,
+      RESOURCE_TYPE_PASSWORD_AND_DESCRIPTION_SLUG,
+      RESOURCE_TYPE_PASSWORD_DESCRIPTION_TOTP_SLUG,
+      RESOURCE_TYPE_TOTP_SLUG,
+      RESOURCE_TYPE_V5_DEFAULT_SLUG,
+      RESOURCE_TYPE_V5_PASSWORD_STRING_SLUG,
+      RESOURCE_TYPE_V5_DEFAULT_TOTP_SLUG,
+      RESOURCE_TYPE_V5_TOTP_SLUG,
+      RESOURCE_TYPE_V5_CUSTOM_FIELDS_SLUG,
+      RESOURCE_TYPE_V5_STANDALONE_NOTE_SLUG,
+      RESOURCE_TYPE_V5_STANDALONE_PIN_CODE_SLUG,
+    ])("should refuse a passkey secret stored under a %s resource type", async (slug) => {
+      expect.assertions(1);
+      const resourceTypeCollection = new ResourceTypesCollection(resourceTypesCollectionDto());
+      const secretRevisionCollection = buildSecretRevisionCollection(resourceTypeCollection, slug);
+      const key = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.private_decrypted);
+      jest.spyOn(DecryptMessageService, "decrypt").mockReturnValue(JSON.stringify(defaultSecretDataV5PasskeyDto()));
+
+      await expect(
+        DecryptSecretsService.decryptAllFromSecretRevisions(secretRevisionCollection, resourceTypeCollection, key),
+      ).rejects.toThrow("The secret does not match its resource type.");
+    });
+
+    it.each([RESOURCE_TYPE_PASSWORD_STRING_SLUG, RESOURCE_TYPE_V5_PASSWORD_STRING_SLUG])(
+      "should refuse a v5 JSON secret stored under a %s resource type",
+      async (slug) => {
+        expect.assertions(1);
+        const resourceTypeCollection = new ResourceTypesCollection(resourceTypesCollectionDto());
+        const secretRevisionCollection = buildSecretRevisionCollection(resourceTypeCollection, slug);
+        const key = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.private_decrypted);
+        jest
+          .spyOn(DecryptMessageService, "decrypt")
+          .mockReturnValue(JSON.stringify(defaultSecretDataV5StandaloneNoteDto()));
+
+        await expect(
+          DecryptSecretsService.decryptAllFromSecretRevisions(secretRevisionCollection, resourceTypeCollection, key),
+        ).rejects.toThrow("The secret does not match its resource type.");
+      },
+    );
 
     it("should throw an error if something wrong happens during decryption and the errors are not ignored", async () => {
       const resourceTypeCollection = resourceTypesCollectionDto();

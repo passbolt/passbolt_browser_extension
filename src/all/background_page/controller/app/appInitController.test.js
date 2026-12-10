@@ -14,7 +14,6 @@
 import "../../../../../test/mocks/mockSsoDataStorage";
 import MockExtension from "../../../../../test/mocks/mockExtension";
 import AppInitController from "./appInitController";
-import User from "../../model/user";
 import SsoKitTemporaryStorageService from "../../service/session_storage/ssoKitTemporaryStorageService";
 import SsoDataStorage from "../../service/indexedDB_storage/ssoDataStorage";
 import { v4 as uuid } from "uuid";
@@ -24,44 +23,49 @@ import { generateSsoKitServerData } from "../../model/entity/sso/ssoKitServerPar
 import SsoKitClientPartEntity from "../../model/entity/sso/ssoKitClientPartEntity";
 import { clientSsoKit } from "../../model/entity/sso/ssoKitClientPart.test.data";
 import AzureSsoSettingsEntity from "passbolt-styleguide/src/shared/models/entity/ssoSettings/AzureSsoSettingsEntity";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
+import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
+import FindAndUpdateUserSettingsService from "../../service/userSettings/findAndUpdateUserSettingsService";
 
 beforeEach(() => {
   enableFetchMocks();
 });
 
 describe("AppInitController", () => {
+  let account, apiClientOptions;
+
+  beforeEach(() => {
+    account = new AccountEntity(defaultAccountDto());
+    apiClientOptions = defaultApiClientOptions();
+  });
+
   describe("AppInitController::main", () => {
-    it("Should sync the user.", async () => {
+    it("Should find and update the user settings.", async () => {
       expect.assertions(2);
       await MockExtension.withConfiguredAccount();
-      const userInstance = User.getInstance();
-      const spyOnUserSync = jest.spyOn(userInstance.settings, "sync");
-
+      jest.spyOn(FindAndUpdateUserSettingsService.prototype, "findAndUpdate").mockImplementation(async () => {});
       jest.spyOn(SsoKitTemporaryStorageService, "getAndFlush").mockImplementation(() => null);
 
-      const controller = new AppInitController();
+      const controller = new AppInitController(account, apiClientOptions);
       await controller.main();
 
-      expect(spyOnUserSync).toHaveBeenCalledTimes(1);
+      expect(FindAndUpdateUserSettingsService.prototype.findAndUpdate).toHaveBeenCalledTimes(1);
       expect(SsoDataStorage.updateLocalKitIdWith).not.toHaveBeenCalled();
     });
 
-    it("Should call for the user default settings if the sync fails.", async () => {
-      expect.assertions(2);
+    it("Should not block the initialization if the user settings cannot be found and updated.", async () => {
+      expect.assertions(1);
       await MockExtension.withConfiguredAccount();
-      const userInstance = User.getInstance();
-      const spyOnUserSetDefaults = jest.spyOn(userInstance.settings, "setDefaults");
-
-      jest.spyOn(userInstance.settings, "sync").mockImplementation(async () => {
+      jest.spyOn(console, "error").mockImplementation(() => {});
+      jest.spyOn(FindAndUpdateUserSettingsService.prototype, "findAndUpdate").mockImplementation(async () => {
         throw new Error("This is really bad");
       });
       jest.spyOn(SsoKitTemporaryStorageService, "getAndFlush").mockImplementation(() => null);
 
-      const controller = new AppInitController();
-      await controller.main();
+      const controller = new AppInitController(account, apiClientOptions);
 
-      expect(spyOnUserSetDefaults).toHaveBeenCalledTimes(1);
-      expect(SsoDataStorage.updateLocalKitIdWith).not.toHaveBeenCalled();
+      await expect(controller.main()).resolves.not.toThrow();
     });
 
     it("Should sync the SSO kit if any.", async () => {
@@ -73,11 +77,10 @@ describe("AppInitController", () => {
       const storedSsoKit = new SsoKitClientPartEntity(ssoClientKitDto);
       SsoDataStorage.setMockedData(storedSsoKit.toDbSerializableObject());
 
-      const userInstance = User.getInstance();
       const storedServerSsoKit = { data: await generateSsoKitServerData({}) };
       const ssoKitServerResponse = Object.assign({}, storedServerSsoKit, { id: uuid() });
 
-      jest.spyOn(userInstance.settings, "sync").mockImplementation(async () => null);
+      jest.spyOn(FindAndUpdateUserSettingsService.prototype, "findAndUpdate").mockImplementation(async () => {});
       jest.spyOn(SsoKitTemporaryStorageService, "getAndFlush").mockImplementation(async () => storedServerSsoKit);
 
       jest.spyOn(browser.cookies, "get").mockImplementationOnce(() => ({ value: "csrf-token" }));
@@ -87,7 +90,7 @@ describe("AppInitController", () => {
         return mockApiResponse(ssoKitServerResponse);
       });
 
-      const controller = new AppInitController();
+      const controller = new AppInitController(account, apiClientOptions);
       await controller.main();
 
       const expectedSsoKitClientPartEntity = new SsoKitClientPartEntity({

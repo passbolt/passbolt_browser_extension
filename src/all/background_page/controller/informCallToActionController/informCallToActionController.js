@@ -18,6 +18,7 @@ import GetOrFindResourcesService from "../../service/resource/getOrFindResources
 import GetOrFindOfflineResourcesService from "../../service/resource/getOrFindOfflineResourcesService";
 import OpenTrustedDomainTabService from "../../service/ui/openTrustedDomainTabService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
+import PendingPasskeyRequestService from "../../service/passkey/pendingPasskeyRequestService";
 
 /**
  * Controller related to the in-form call-to-action
@@ -35,7 +36,7 @@ class InformCallToActionController {
     this.apiClientOptions = apiClientOptions;
     this.resourceModel = new ResourceModel(apiClientOptions, account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
-    this.openTrustedDomainTabService = new OpenTrustedDomainTabService();
+    this.openTrustedDomainTabService = new OpenTrustedDomainTabService(account);
   }
 
   /**
@@ -55,12 +56,18 @@ class InformCallToActionController {
    * Whenever one intends to know the count of suggested resources
    * @param {string} requestId The identifier of the request
    * @param {"username"|"password"|"otp"} fieldType The type of field requesting the count
+   * @param {boolean} [isPasskeyField=false] Whether the autocomplete of the field asks for a passkey
    */
-  async getSuggestedResourcesCount(requestId, fieldType) {
+  async getSuggestedResourcesCount(requestId, fieldType, isPasskeyField = false) {
     try {
       const getOrFindResourcesService = await this._getOrFindResourcesService();
       const suggestedResources = await getOrFindResourcesService.getOrFindSuggested(this.worker.tab.url, fieldType);
-      this.worker.port.emit(requestId, "SUCCESS", suggestedResources.length);
+      const suggestedPasskeysCount = PendingPasskeyRequestService.countHeldPasskeysForField(
+        this.worker.tab.id,
+        fieldType,
+        isPasskeyField,
+      );
+      this.worker.port.emit(requestId, "SUCCESS", suggestedResources.length + suggestedPasskeysCount);
     } catch (error) {
       console.error(error);
       this.worker.port.emit(requestId, "ERROR", error);

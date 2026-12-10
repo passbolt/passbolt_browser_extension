@@ -15,16 +15,18 @@ import { enableFetchMocks } from "jest-fetch-mock";
 import { v4 as uuidv4 } from "uuid";
 import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import Keyring from "./keyring";
-import UserSettings from "./userSettings/userSettings";
+import GetActiveAccountService from "../service/account/getActiveAccountService";
+import AccountEntity from "./entity/account/accountEntity";
+import { defaultAccountDto } from "./entity/account/accountEntity.test.data";
 
-beforeAll(() => {
+beforeEach(() => {
   enableFetchMocks();
 });
 
 beforeEach(() => {
   jest.restoreAllMocks();
   fetch.resetMocks();
-  jest.spyOn(UserSettings.prototype, "getDomain").mockImplementation(() => "https://passbolt.dev");
+  jest.spyOn(GetActiveAccountService, "get").mockImplementation(async () => new AccountEntity(defaultAccountDto()));
   new Keyring().flush(Keyring.PUBLIC);
 });
 

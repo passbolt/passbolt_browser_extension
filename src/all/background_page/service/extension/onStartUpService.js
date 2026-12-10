@@ -17,10 +17,9 @@ import storage from "../../sdk/storage";
 import { Config } from "../../model/config";
 import LocalStorageService from "../localStorage/localStorageService";
 import { BrowserExtensionIconService } from "../ui/browserExtensionIcon.service";
-import User from "../../model/user";
 import GetActiveAccountService from "../account/getActiveAccountService";
 import BuildApiClientOptionsService from "../account/buildApiClientOptionsService";
-import FindAndUpdateActiveSessionLocalStorageService from "../activeSession/findAndUpdateActiveSessionLocalStorageService";
+import FindAndUpdateActiveSessionSessionStorageService from "../activeSession/findAndUpdateActiveSessionSessionStorageService";
 
 class OnStartUpService {
   /**
@@ -37,18 +36,20 @@ class OnStartUpService {
     }
     // Flush the local storage
     LocalStorageService.flush();
-    const user = User.getInstance();
-    // Check if user is valid
-    if (!user.isValid()) {
+    let account;
+    try {
+      // Throws if no account is associated with the extension.
+      account = await GetActiveAccountService.get();
+    } catch (error) {
+      // No account configured, nothing to reset.
+      console.error(error);
       return;
     }
     // Update the toolbar icon
     BrowserExtensionIconService.deactivate();
-    // Get the account
-    const account = await GetActiveAccountService.get();
     const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
     // Rest authentication
-    await new FindAndUpdateActiveSessionLocalStorageService(account, apiClientOptions).resetAuthentication();
+    await new FindAndUpdateActiveSessionSessionStorageService(account, apiClientOptions).resetAuthentication();
   }
 }
 

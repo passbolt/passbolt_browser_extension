@@ -95,10 +95,11 @@ class ResourcesTypeImportParser {
     for (let i = 0; i < resourceTypesCollection.length; i++) {
       const resourceType = resourceTypesCollection.items[i];
 
-      //Skip legacy resourceType if it exists
+      //Skip legacy resourceType if it exists, and passkeys, which only a passkey registration creates
       if (
         resourceType.slug === RESOURCE_TYPE_PASSWORD_STRING_SLUG ||
-        resourceType.slug === RESOURCE_TYPE_V5_PASSWORD_STRING_SLUG
+        resourceType.slug === RESOURCE_TYPE_V5_PASSWORD_STRING_SLUG ||
+        resourceType.hasPasskey()
       ) {
         continue;
       }

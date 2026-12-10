@@ -22,7 +22,10 @@ import PostLoginService from "../../service/auth/postLoginService";
 import AuthVerifyLoginChallengeService from "../../service/auth/authVerifyLoginChallengeService";
 import KeepSessionAliveService from "../../service/session_storage/keepSessionAliveService";
 import GetOrFindActiveSessionService from "../../service/activeSession/getOrFindActiveSessionService";
-import ActiveSessionLocalStorage from "../../service/local_storage/activeSessionLocalStorage";
+import ActiveSessionSessionStorage from "../../service/session_storage/activeSessionSessionStorage";
+import AccountLocalStorage from "../../service/local_storage/accountLocalStorage";
+import MigrateUserAccountService from "../../service/account/migrateUserAccountService";
+import ReplaceServerKeyService from "../../service/auth/replaceServerKeyService";
 
 class AuthLoginController {
   /**
@@ -42,7 +45,8 @@ class AuthLoginController {
     this.checkPassphraseService = new CheckPassphraseService(new Keyring());
     this.userRememberMeLatestChoiceLocalStorage = new UserRememberMeLatestChoiceLocalStorage(account);
     this.getOrFindActiveSessionService = new GetOrFindActiveSessionService(account, apiClientOptions);
-    this.activeSessionLocalStorage = new ActiveSessionLocalStorage(account);
+    this.activeSessionSessionStorage = new ActiveSessionSessionStorage(account);
+    this.replaceServerKeyService = new ReplaceServerKeyService(apiClientOptions);
   }
 
   /**
@@ -51,11 +55,12 @@ class AuthLoginController {
    * @param {string} passphrase The passphrase to decryt the private key
    * @param {boolean} remember whether to remember the passphrase or not
    * @param {boolean} shouldRefreshCurrentTab should refresh the current tab
+   * @param {boolean} isNewServerKeyAccepted Has the user accepted a new server key on the login page, default false
    * @return {Promise<void>}
    */
-  async _exec(passphrase, remember, shouldRefreshCurrentTab = false) {
+  async _exec(passphrase, remember, shouldRefreshCurrentTab = false, isNewServerKeyAccepted = false) {
     try {
-      await this.exec(passphrase, remember, shouldRefreshCurrentTab);
+      await this.exec(passphrase, remember, shouldRefreshCurrentTab, isNewServerKeyAccepted);
       this.worker.port.emit(this.requestId, "SUCCESS");
     } catch (error) {
       console.error(error);
@@ -70,9 +75,10 @@ class AuthLoginController {
    * @param {boolean} rememberMe whether to remember the passphrase
    * @param {boolean} shouldRefreshCurrentTab Should the controller calls for a refresh of the current running tab, default false
    *   (bool) false|undefined if should not remember
+   * @param {boolean} isNewServerKeyAccepted Has the user accepted a new server key on the login page
    * @return {Promise<void>}
    */
-  async exec(passphrase, rememberMe, shouldRefreshCurrentTab) {
+  async exec(passphrase, rememberMe, shouldRefreshCurrentTab, isNewServerKeyAccepted) {
     if (typeof passphrase === "undefined") {
       throw new Error("A passphrase is required.");
     }
@@ -91,6 +97,10 @@ class AuthLoginController {
      * Then we proceed with the SSO kit and afterward the login process.
      */
     await this.checkPassphraseService.checkPassphrase(passphrase);
+    if (isNewServerKeyAccepted) {
+      // The new server key accepted on the login page is saved now that the passphrase is known to sign the account.
+      await this.replaceServerKeyService.exec(this.account, passphrase);
+    }
     try {
       await this.updateSsoCredentialsService.updateSsoKitIfNeeded(passphrase);
     } catch (e) {
@@ -112,6 +122,17 @@ class AuthLoginController {
         await Promise.all([PassphraseStorageService.set(passphrase, -1), KeepSessionAliveService.start()]);
       } else {
         await PassphraseStorageService.set(passphrase, 60);
+      }
+
+      const activeAccount = await AccountLocalStorage.getActiveAccount();
+      if (!activeAccount) {
+        try {
+          // Migrate legacy account
+          await MigrateUserAccountService.migrate(this.account, passphrase);
+        } catch (error) {
+          // Do not block the user if the migration failed and continue to use legacy account
+          console.warn(error);
+        }
       }
 
       await PostLoginService.exec(this.account, this.apiClientOptions);

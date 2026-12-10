@@ -12,8 +12,10 @@
  * @since         6.0.0
  */
 import TagsCollection from "../../model/entity/tag/tagsCollection";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 import UpdateResourceTagsService from "../../service/tag/updateResourceTagsService";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 export default class UpdateResourceTagsController {
   /**
@@ -27,6 +29,7 @@ export default class UpdateResourceTagsController {
     this.worker = worker;
     this.requestId = requestId;
     this.updateResourceTagsService = new UpdateResourceTagsService(apiClientOptions, account);
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -61,9 +64,17 @@ export default class UpdateResourceTagsController {
    * @throws {PassboltBadResponseError} if passbolt API responded with non parsable JSON
    * @throws {PassboltApiFetchError} if passbolt API response is not OK (non 2xx status)
    */
-  exec(resourceId, tagDto) {
+  async exec(resourceId, tagDto) {
     assertUuid(resourceId);
     const tags = new TagsCollection(tagDto);
-    return this.updateResourceTagsService.updateResourceTags(resourceId, tags);
+    try {
+      return await this.updateResourceTagsService.updateResourceTags(resourceId, tags);
+    } catch (error) {
+      if (!(error instanceof UserPassphraseRequiredError)) {
+        throw error;
+      }
+      const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+      return await this.updateResourceTagsService.updateResourceTags(resourceId, tags, passphrase);
+    }
   }
 }

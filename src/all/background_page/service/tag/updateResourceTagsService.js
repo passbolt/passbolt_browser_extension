@@ -19,6 +19,7 @@ import TagApiService from "../api/tag/tagApiService";
 import ExecuteConcurrentlyService from "../execute/executeConcurrentlyService";
 import ResourceLocalStorage from "../local_storage/resourceLocalStorage";
 import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
 
 const BULK_OPERATION_SIZE = 5;
 
@@ -91,6 +92,7 @@ export default class UpdateResourceTagsService {
    * Update a resource's tags collection
    * @param {string} resourceId Resource's id
    * @param {TagsCollection} tags The new tags collection (will overwrite the existing)
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @returns {Promise<ResourceEntity>} The updated resource
    * @throws {Error} if resourceId is not a valid uuid
    * @throws {Error} if local storage operation failed
@@ -102,12 +104,17 @@ export default class UpdateResourceTagsService {
    * @throws {PassboltBadResponseError} if passbolt API responded with non parsable JSON
    * @throws {PassboltApiFetchError} if passbolt API response is not OK (non 2xx status)
    */
-  async updateResourceTags(resourceId, tags) {
+  async updateResourceTags(resourceId, tags, passphrase = null) {
+    // The offline copy is signed on write, get the passphrase before calling the API
+    if (await this.offlineResourcesOPFSStorage.getOfflineResourceById(resourceId)) {
+      passphrase = passphrase || (await PassphraseStorageService.getOrFail());
+    }
+
     const updatedTagsCollection = await this._updateResourceTagsApi(resourceId, tags);
     const resource = await this._updateResourceTagsLocalStorage(resourceId, updatedTagsCollection);
 
     // Mirror the tags change to offline storage. No-op if the resource is not cached there.
-    await this.offlineResourcesOPFSStorage.updateResourceTags(resourceId, updatedTagsCollection);
+    await this.offlineResourcesOPFSStorage.updateResourceTags(resourceId, updatedTagsCollection, passphrase);
 
     return resource;
   }
@@ -225,6 +232,7 @@ export default class UpdateResourceTagsService {
    * @param {Array<string>} resourceIds The ids of the resources to update
    * @param {TagsCollection} tags The tags to add/update in each resource's tags collection
    * @param {{ successCallback?: () => void, errorCallback?: (error: Error) => void }} options The callbacks called after API answer for each resource
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @returns {Promise<ResourcesCollection>} The **updated** resources
    * @throws {Error} if any id of resourceIds is not a valid uuid
    * @throws {Error} if local storage operation failed
@@ -238,7 +246,7 @@ export default class UpdateResourceTagsService {
    * @throws {PassboltBadResponseError} if passbolt API responded with non parsable JSON
    * @throws {PassboltApiFetchError} if passbolt API response is not OK (non 2xx status)
    */
-  async addTagsToResources(resourceIds, tags, options = {}) {
+  async addTagsToResources(resourceIds, tags, options = {}, passphrase = null) {
     if (!Array.isArray(resourceIds)) {
       throw new TypeError("resourceIds is not an array");
     } else if (resourceIds.length === 0) {
@@ -257,6 +265,11 @@ export default class UpdateResourceTagsService {
       tags,
     );
 
+    const offlineResources = await this.offlineResourcesOPFSStorage.getOfflineResourcesByIds(resourcesToUpdate.ids);
+    if (offlineResources?.length > 0) {
+      passphrase = passphrase || (await PassphraseStorageService.getOrFail());
+    }
+
     if (ignoredResources.length > 0) {
       // If the resource already has all the tags it will be ignored for the rest of the process
       // We still need to mark them as succeeded for the caller
@@ -274,7 +287,7 @@ export default class UpdateResourceTagsService {
       await ResourceLocalStorage.set(localResources);
 
       // Mirror the tags changes to offline storage. Resources not cached there are ignored.
-      await this.offlineResourcesOPFSStorage.updateResourcesTags(updatedResources);
+      await this.offlineResourcesOPFSStorage.updateResourcesTags(updatedResources, passphrase);
     }
 
     // Put back the ignored ones so the caller gets as many resources as they asked

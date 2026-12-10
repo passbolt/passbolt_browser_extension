@@ -17,7 +17,9 @@ import StartLoopAuthSessionCheckService from "./startLoopAuthSessionCheckService
 import InformCallToActionPagemod from "../../pagemod/informCallToActionPagemod";
 import WorkerService from "../worker/workerService";
 import SiteSettingsRuntimeCache from "../siteSettings/siteSettingsRuntimeCache";
-import FindAndUpdateActiveSessionLocalStorageService from "../activeSession/findAndUpdateActiveSessionLocalStorageService";
+import FindAndUpdateActiveSessionSessionStorageService from "../activeSession/findAndUpdateActiveSessionSessionStorageService";
+import PasswordDraftsSessionStorageService from "../sessionStorage/passwordDraftsSessionStorageService";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
 class PostLoginService {
   /**
@@ -29,16 +31,20 @@ class PostLoginService {
   static async exec(account, apiClientOptions) {
     // Clear the in-memory site settings cache so the next authenticated read refetches.
     SiteSettingsRuntimeCache.flushAll();
+    // A password draft never outlives a sign-in: it could belong to another account.
+    await PasswordDraftsSessionStorageService.flush();
     // Record the online login transition (is_authenticated + login date) on the active session.
-    const findAndUpdateActiveSessionLocalStorageService = new FindAndUpdateActiveSessionLocalStorageService(
+    const findAndUpdateActiveSessionSessionStorageService = new FindAndUpdateActiveSessionSessionStorageService(
       account,
       apiClientOptions,
     );
-    await findAndUpdateActiveSessionLocalStorageService.authenticateOnline();
+    await findAndUpdateActiveSessionSessionStorageService.authenticateOnline();
     // Start the session check first, so it never depends on the workers' ability to answer.
     await StartLoopAuthSessionCheckService.exec();
     await PostLoginService.sendLoginEventForWorkers();
     toolbarService.handleUserLoggedIn();
+    // Apply the passkey scripts registration from the cached settings.
+    await ReconcilePasskeyContentScriptsService.reconcile(account);
   }
 
   /**

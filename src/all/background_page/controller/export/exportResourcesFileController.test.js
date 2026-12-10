@@ -128,7 +128,7 @@ describe("ExportResourcesFileController", () => {
           const blobFile = new Blob([KdbxCsvFile], { type: "text/csv" });
 
           expect(FileService.saveFile).toHaveBeenCalledWith(filename, blobFile, "text/csv", 1);
-          expect(result).toEqual({ customFieldsConflicts: [] });
+          expect(result).toEqual({ customFieldsConflicts: [], skippedPasskeysCount: 0 });
         });
       });
     });
@@ -186,7 +186,7 @@ describe("ExportResourcesFileController", () => {
 
           const result = await controller.exec(file);
 
-          expect(result).toEqual({ customFieldsConflicts: [] });
+          expect(result).toEqual({ customFieldsConflicts: [], skippedPasskeysCount: 0 });
         });
       });
     });
@@ -217,7 +217,7 @@ describe("ExportResourcesFileController", () => {
 
       const result = await controller.exec(file);
 
-      expect(result).toEqual({ customFieldsConflicts: conflicts });
+      expect(result).toEqual({ customFieldsConflicts: conflicts, skippedPasskeysCount: 0 });
     });
 
     describe.each([

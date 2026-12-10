@@ -19,11 +19,12 @@ export default class OpenAdministrationPageController {
    * @constructor
    * @param {Worker} worker The associated worker.
    * @param {string} requestId The associated request id.
+   * @param {AccountEntity} account The account.
    */
-  constructor(worker, requestId) {
+  constructor(worker, requestId, account) {
     this.worker = worker;
     this.requestId = requestId;
-    this.openAdministrationApiPageService = new OpenAdministrationApiPageService();
+    this.openAdministrationApiPageService = new OpenAdministrationApiPageService(account);
   }
 
   /**

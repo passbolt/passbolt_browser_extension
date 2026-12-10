@@ -37,6 +37,31 @@ describe("SignMessageService service", () => {
       await expect(VerifyMessageService.verifyMessage(readSignedMessage, verificationKeys)).resolves.not.toThrow();
     });
 
+    it("should sign in detached mode a given message key with a provided private key", async () => {
+      expect.assertions(1);
+
+      const messageToSign = await openpgp.createMessage({ text: "my-account-kit" });
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+
+      const armoredSignature = await SignMessageService.signMessage(messageToSign, [adminDecryptedKey], true);
+      //verify the signature
+      const readSignatureMessage = await openpgp.readSignature({
+        armoredSignature: armoredSignature, // parse armored signature
+      });
+
+      const verificationKeys = await OpenpgpAssertion.readAllKeysOrFail([pgpKeys.admin.public]);
+
+      // Verify the signature with the message
+      await expect(
+        openpgp.verify({
+          message: messageToSign,
+          signature: readSignatureMessage,
+          verificationKeys: verificationKeys,
+          expectSigned: true,
+        }),
+      ).resolves.not.toThrow();
+    });
+
     it("should throw an error in case an invalid message", async () => {
       expect.assertions(1);
 
@@ -52,6 +77,15 @@ describe("SignMessageService service", () => {
       const promise = SignMessageService.signMessage(messageToSign, "");
 
       return expect(promise).rejects.toThrow("The keys should be an array of valid decrypted openpgp private keys.");
+    });
+
+    it("should throw an error in case an invalid boolean detached", async () => {
+      expect.assertions(1);
+      const messageToSign = await openpgp.createMessage({ text: "my-account-kit" });
+      const adminDecryptedKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.admin.private_decrypted);
+      const promise = SignMessageService.signMessage(messageToSign, [adminDecryptedKey], {});
+
+      return expect(promise).rejects.toThrow("The given parameter is not a valid boolean");
     });
   });
 

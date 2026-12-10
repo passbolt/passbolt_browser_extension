@@ -50,12 +50,6 @@ class UserSettings {
       case "domain":
         this.validateDomain(value);
         break;
-      case "theme":
-        this.validateTheme(value);
-        break;
-      case "locale":
-        this.validateLocale(value);
-        break;
       default:
         throw new Error(`No validation defined for field: ${field}.`);
     }
@@ -125,34 +119,6 @@ class UserSettings {
     };
     if (!Validator.isURL(domain, validatorOptions)) {
       throw new Error("The trusted domain url is not valid.");
-    }
-  }
-
-  /**
-   * Validate a theme.
-   *
-   * @param theme {string} The theme to validate
-   * @throw {Error} on validation failure
-   * @returns {void}
-   */
-  validateTheme(theme) {
-    const whitelist = ["default", "midgar", "solarized_light", "solarized_dark"];
-    if (whitelist.indexOf(theme) === -1) {
-      throw new Error("The theme is not valid.");
-    }
-  }
-
-  /**
-   * Validate locale language.
-   *
-   * @param locale {string} The locale to validate
-   * @throw {Error} on validation failure
-   * @returns {void}
-   */
-  validateLocale(locale) {
-    const regex = new RegExp("^[a-z]{2}-[A-Z]{2}$");
-    if (!locale.match(regex)) {
-      throw new Error("The locale is not valid.");
     }
   }
 
@@ -256,57 +222,6 @@ class UserSettings {
   }
 
   /**
-   * Set a theme for the user
-   *
-   * @param theme {string} The theme name
-   * @throw Error if theme is not a valid
-   */
-  setTheme(theme) {
-    this.validateTheme(theme);
-    return Config.write("user.settings.theme", theme);
-  }
-
-  /**
-   * Get the currently selected theme for the user
-   *
-   * @returns {string}
-   * @throw Error if the theme is not set
-   */
-  getTheme() {
-    const theme = Config.read("user.settings.theme");
-    if (typeof theme === "undefined") {
-      throw new Error("The user has no selected themes.");
-    }
-    return theme;
-  }
-
-  /**
-   * Set a locale for the user
-   *
-   * @param locale {string} The locale language
-   * @return {Promise<void>}
-   * @throw Error if locale is not a valid
-   */
-  async setLocale(locale) {
-    this.validateLocale(locale);
-    return Config.write("user.settings.locale", locale);
-  }
-
-  /**
-   * Get the currently selected locale for the user
-   *
-   * @returns {string}
-   * @throw Error if the locale is not set
-   */
-  getLocale() {
-    const locale = Config.read("user.settings.locale");
-    if (typeof locale === "undefined") {
-      throw new Error("The user has no locale language.");
-    }
-    return locale;
-  }
-
-  /**
    * Get the settings.
    *
    * @param{array} [fields] (optional) An array of settings fields, if not provided return all the settings
@@ -346,80 +261,11 @@ class UserSettings {
   }
 
   /**
-   * Set default settings for the user
-   *
-   * @return void
-   */
-  setDefaults() {
-    this.setTheme("default");
-  }
-
-  /**
    * Flush the user settings
    * @TODO move to an local storage service
    */
   flush() {
     Config.flush();
-  }
-
-  /**
-   * Get the remote account settings and add them
-   *
-   * @returns {Promise<Boolean>}
-   * @TODO move to an API service
-   */
-  async sync() {
-    // Determine the fetch strategy, in some cases it could use a custom fetch as for MV3 to solve the invalid certificate issue.
-    // eslint-disable-next-line no-undef
-    const fetchStrategy = typeof customApiClientFetch !== "undefined" ? customApiClientFetch : fetch;
-    // Get remote account settings (all)
-    const url = `${this.getDomain()}/account/settings.json` + `?api-version=v2`;
-    const response = await fetchStrategy(url, {
-      method: "GET",
-      credentials: "include",
-      headers: {
-        Accept: "application/json",
-        "Content-Type": "application/json",
-      },
-    });
-    const json = await response.json();
-
-    // Check response status
-    if (!response.ok) {
-      let msg = "Could not synchronize the account settings. The server responded with an error.";
-      if (json.header.msg) {
-        msg += ` ${json.header.msg}`;
-      }
-      msg += `(${response.status})`;
-      throw new Error(msg);
-    }
-    if (!json.header) {
-      throw new Error("Could not synchronize account settings. The server response header is missing.");
-    }
-    if (!json.body) {
-      throw new Error("Could not synchronize account settings. The server response body is missing.");
-    }
-
-    // Store all the new properties and associated values.
-    let props, i;
-    for (i in json.body) {
-      props = json.body[i];
-      if (typeof props.property !== "undefined") {
-        switch (props.property) {
-          case "theme":
-            this.setTheme(props.value);
-            break;
-          case "locale":
-            this.setLocale(props.value);
-            break;
-          default:
-            console.error(`Unknown property ${props.property}`);
-            break;
-        }
-      }
-    }
-
-    return true;
   }
 }
 export default UserSettings;

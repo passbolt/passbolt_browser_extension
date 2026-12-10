@@ -13,6 +13,7 @@
  */
 import EntityValidationError from "passbolt-styleguide/src/shared/models/entity/abstract/entityValidationError";
 import { defaultApiClientOptions } from "passbolt-styleguide/src/shared/lib/apiClient/apiClientOptions.test.data";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 
 import { defaultTagDto } from "../../model/entity/tag/tagEntity.test.data";
 import TagEntity from "../../model/entity/tag/tagEntity";
@@ -41,6 +42,25 @@ describe("UpdateTagController", () => {
       const result = await controller.exec(tagDto);
 
       expect(controller.updateTagService.update).toHaveBeenCalledWith(tag);
+      expect(result).toEqual(tag);
+    });
+
+    it("should call the service a second time with the passphrase if the first time it failed", async () => {
+      expect.assertions(4);
+
+      const passphrase = "passphrase";
+      const controller = new UpdateTagController(null, null, defaultApiClientOptions(), account);
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockResolvedValue(passphrase);
+      jest
+        .spyOn(controller.updateTagService, "update")
+        .mockRejectedValueOnce(new UserPassphraseRequiredError())
+        .mockResolvedValueOnce(tag);
+
+      const result = await controller.exec(tagDto);
+
+      expect(controller.updateTagService.update).toHaveBeenCalledTimes(2);
+      expect(controller.updateTagService.update).toHaveBeenCalledWith(tag);
+      expect(controller.updateTagService.update).toHaveBeenCalledWith(tag, passphrase);
       expect(result).toEqual(tag);
     });
 

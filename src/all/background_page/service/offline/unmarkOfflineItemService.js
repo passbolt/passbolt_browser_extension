@@ -34,9 +34,10 @@ class UnmarkOfflineItemService {
   /**
    * Unmark an offline item available offline and drop its OPFS entries.
    * @param {string} offlineItemId The offline item id (offline_items row id) to delete on the API.
+   * @param {string} passphrase The user passphrase
    * @returns {Promise<null>} A null response
    */
-  async delete(offlineItemId) {
+  async delete(offlineItemId, passphrase) {
     assertUuid(offlineItemId);
     const result = await this.unmarkOfflineItemApiService.delete(offlineItemId);
     const resourceDto = await ResourceLocalStorage.getResourceByOfflineItemId(offlineItemId);
@@ -46,8 +47,8 @@ class UnmarkOfflineItemService {
       // Clear the offline item from the resource and update it in the local storage.
       resourceEntity.offline = null;
       await ResourceLocalStorage.updateResource(resourceEntity);
-      await this.offlineResourcesOPFSStorage.delete(resourceId);
-      await this.offlineSecretsOPFSStorage.deleteByResourceId(resourceId);
+      await this.offlineResourcesOPFSStorage.delete(resourceId, passphrase);
+      await this.offlineSecretsOPFSStorage.deleteByResourceId(resourceId, passphrase);
     }
     return result.body;
   }

@@ -22,9 +22,7 @@ import PostponeUserSettingInvitationService from "../invitation/postponeUserSett
 import PassphraseStorageService from "../session_storage/passphraseStorageService";
 import SsoKitTemporaryStorageService from "../session_storage/ssoKitTemporaryStorageService";
 import WebauthnSetupCeremonySessionStorageService from "../sessionStorage/webauthnSetupCeremonySessionStorageService";
-import GetLegacyAccountService from "../account/getLegacyAccountService";
 import RbacsLocalStorage from "../local_storage/rbacLocalStorage";
-import User from "../../model/user";
 import PasswordPoliciesLocalStorage from "../local_storage/passwordPoliciesLocalStorage";
 import PasswordExpirySettingsLocalStorage from "../local_storage/passwordExpirySettingsLocalStorage";
 import KeepSessionAliveService from "../session_storage/keepSessionAliveService";
@@ -32,7 +30,7 @@ import MetadataKeysSettingsLocalStorage from "../local_storage/metadataKeysSetti
 import MetadataTypesSettingsLocalStorage from "../local_storage/metadataTypesSettingsLocalStorage";
 import MetadataKeysSessionStorage from "../session_storage/metadataKeysSessionStorage";
 import SessionKeysBundlesSessionStorageService from "../sessionStorage/sessionKeysBundlesSessionStorageService";
-import ActiveSessionLocalStorage from "../local_storage/activeSessionLocalStorage";
+import ActiveSessionSessionStorage from "../session_storage/activeSessionSessionStorage";
 import UserMeLocalStorage from "../local_storage/userMeLocalStorage";
 import SiteSettingsLocalStorage from "../local_storage/siteSettingsLocalStorage";
 import SiteSettingsRuntimeCache from "../siteSettings/siteSettingsRuntimeCache";
@@ -40,6 +38,13 @@ import OfflineSettingsLocalStorage from "../local_storage/offlineSettingsLocalSt
 import CanUseOfflineStorageService from "../offline/canUseOfflineStorageService";
 import OfflineRetentionDataFlushService from "../offline/offlineRetentionDataFlushService";
 import BuildApiClientOptionsService from "../account/buildApiClientOptionsService";
+import SessionTimestampsLocalStorage from "../local_storage/sessionTimestampsLocalStorage";
+import GetActiveAccountService from "../account/getActiveAccountService";
+import MetadataKeyOPFSStorage from "../opfsStorage/metadataKeyOPFSStorage";
+import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
+import OfflineSecretsOPFSStorage from "../opfsStorage/offlineSecretsOPFSStorage";
+import PasskeyVerificationPreferenceLocalStorage from "../local_storage/passkeyVerificationPreferenceLocalStorage";
+import Log from "../../model/log";
 
 /**
  * Flush storage data when:
@@ -75,12 +80,15 @@ class LocalStorageService {
   }
 
   static async flushAccountBasedStorages() {
-    // If no user is yet configured no need to continue.
-    if (!User.getInstance().isValid()) {
+    let account;
+    try {
+      // Throws if no account is associated with the extension.
+      account = await GetActiveAccountService.get();
+    } catch (error) {
+      console.error(error);
+      Log.write({ level: "debug", message: "Could not retrieve the account associated with the extension." });
       return;
     }
-
-    const account = GetLegacyAccountService.get();
 
     /*
      * Resolve the offline capability before flushing anything, so the decision can never depend on the
@@ -105,6 +113,7 @@ class LocalStorageService {
       new MetadataKeysSessionStorage(account).flush(),
       new SessionKeysBundlesSessionStorageService(account).flush(),
       new GroupLocalStorage(account).flush(),
+      new PasskeyVerificationPreferenceLocalStorage(account).flush(),
     ];
 
     /*
@@ -118,12 +127,16 @@ class LocalStorageService {
      */
     if (!canUseOfflineStorage) {
       flushes.push(
-        new ActiveSessionLocalStorage(account).flush(),
+        new ActiveSessionSessionStorage(account).flush(),
+        new SessionTimestampsLocalStorage(account).flush(),
         new RbacsLocalStorage(account).flush(),
         new ResourceTypeLocalStorage(account).flush(),
         new UserMeLocalStorage(account).flush(),
         new SiteSettingsLocalStorage(account).flush(),
         new OfflineSettingsLocalStorage(account).flush(),
+        new MetadataKeyOPFSStorage(account).flush(),
+        new OfflineResourcesOPFSStorage(account).flush(),
+        new OfflineSecretsOPFSStorage(account).flush(),
       );
     } else {
       const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);

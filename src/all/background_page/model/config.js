@@ -126,4 +126,17 @@ const flush = function () {
   storage.removeItem("config");
 };
 
-export const Config = { init, read, write, flush, isDebug, migrate, readAll };
+/**
+ * Flush the user local storage config.
+ */
+const flushUser = function () {
+  // Remove all user properties from the local _config variable.
+  for (const key in _config) {
+    if (key.includes("user")) {
+      delete _config[key];
+    }
+  }
+  storage.setItem("config", _config);
+};
+
+export const Config = { init, read, write, flush, isDebug, migrate, readAll, flushUser };

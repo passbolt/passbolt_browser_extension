@@ -42,9 +42,12 @@ import GetActiveAccountService from "../service/account/getActiveAccountService"
 import { PermissionEvents } from "../event/permissionEvents";
 import { AccountEvents } from "../event/accountEvents";
 import { AppSignOutEvents } from "../event/appSignOutEvents";
+import { PasskeyVerificationPreferenceEvents } from "../event/passkeyVerificationPreferenceEvents";
 import UserApiService from "passbolt-styleguide/src/shared/services/api/user/userApiService";
 import UserEntity from "../model/entity/user/userEntity";
 import GetOrFindActiveSessionService from "../service/activeSession/getOrFindActiveSessionService";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
+import FindAndUpdateSiteSettingsLocalStorageService from "../service/siteSettings/findAndUpdateSiteSettingsLocalStorageService";
 
 class App extends Pagemod {
   /**
@@ -86,6 +89,8 @@ class App extends Pagemod {
       RememberMeEvents,
       PermissionEvents,
       AccountEvents,
+      UserSettingsLegacyEvents,
+      PasskeyVerificationPreferenceEvents,
     ];
   }
 
@@ -112,7 +117,7 @@ class App extends Pagemod {
       }
 
       // Init the application.
-      const appInitController = new AppInitController();
+      const appInitController = new AppInitController(account, apiClientOptions);
       await appInitController.main();
 
       /*
@@ -127,6 +132,7 @@ class App extends Pagemod {
        */
       try {
         // Load the application settings, necessary to validate the account username.
+        await new FindAndUpdateSiteSettingsLocalStorageService(account, apiClientOptions).findAndUpdateAll();
         const userApiService = new UserApiService(apiClientOptions);
         const userDto = await userApiService.get(account.userId, {
           role: true,

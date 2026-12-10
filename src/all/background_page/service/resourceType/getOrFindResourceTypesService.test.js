@@ -25,12 +25,21 @@ import UserActiveSessionEntity, {
 import { defaultUserActiveSessionDto } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import LocalStorageMetadataEntity from "../../model/entity/localStorage/localStorageMetadataEntity";
 import GetOrFindActiveSessionService from "../activeSession/getOrFindActiveSessionService";
+import GetSessionTimestampsService from "../sessionTimestamps/getSessionTimestampsService";
+import SessionTimestampsEntity from "passbolt-styleguide/src/shared/models/entity/sessionTimestamps/sessionTimestampsEntity";
+import { defaultSessionTimestampsDto } from "passbolt-styleguide/src/shared/models/entity/sessionTimestamps/sessionTimestampsEntity.test.data";
+import ReconcilePasskeyContentScriptsService from "../passkey/reconcilePasskeyContentScriptsService";
 
-const mockActiveSession = (data) =>
+const mockActiveSession = ({ last_logged_in, ...data } = {}) => {
   jest
     .spyOn(GetOrFindActiveSessionService.prototype, "getOrFind")
     .mockResolvedValue(new UserActiveSessionEntity(defaultUserActiveSessionDto(data)));
-
+  jest
+    .spyOn(GetSessionTimestampsService.prototype, "get")
+    .mockResolvedValue(
+      last_logged_in ? new SessionTimestampsEntity(defaultSessionTimestampsDto({ last_logged_in })) : null,
+    );
+};
 describe("GetOrFindResourceTypesService", () => {
   let service, account, storage;
 
@@ -68,6 +77,31 @@ describe("GetOrFindResourceTypesService", () => {
 
       expect(service.resourceTypeService.findAll).toHaveBeenCalledTimes(1);
       expect(result).toStrictEqual(expected);
+    });
+
+    it("reconciles the passkey content scripts once it stored the fetched resource types", async () => {
+      expect.assertions(2);
+      mockActiveSession();
+      jest.spyOn(service.resourceTypeService, "findAll").mockImplementation(() => resourceTypesCollectionDto());
+      let storedWhenReconciled;
+      jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile").mockImplementation(async () => {
+        storedWhenReconciled = await storage.getData();
+      });
+
+      await service.getOrFindAll();
+
+      expect(ReconcilePasskeyContentScriptsService.reconcile).toHaveBeenCalledWith(account);
+      expect(storedWhenReconciled).toEqual(resourceTypesCollectionDto());
+    });
+
+    it("does not reconcile the passkey content scripts when it returns the stored resource types", async () => {
+      expect.assertions(1);
+      await storage.setData(new ResourceTypesCollection(resourceTypesCollectionDto()));
+      jest.spyOn(ReconcilePasskeyContentScriptsService, "reconcile");
+
+      await service.getOrFindAll();
+
+      expect(ReconcilePasskeyContentScriptsService.reconcile).not.toHaveBeenCalled();
     });
 
     it("refreshes from the API when the online session logged in after the cache was written.", async () => {
@@ -150,6 +184,32 @@ describe("GetOrFindResourceTypesService", () => {
 
       expect(service.resourceTypeService.findAll).not.toHaveBeenCalled();
       expect(result).toBeNull();
+    });
+  });
+
+  describe("::getOrFindById", () => {
+    it("returns the resource type of the given id.", async () => {
+      expect.assertions(1);
+      const resourceTypesDto = resourceTypesCollectionDto();
+      await storage.setData(new ResourceTypesCollection(resourceTypesDto));
+
+      const result = await service.getOrFindById(resourceTypesDto[1].id);
+
+      expect(result.toDto()).toEqual(new ResourceTypesCollection(resourceTypesDto).items[1].toDto());
+    });
+
+    it("returns undefined when no resource type has the given id.", async () => {
+      expect.assertions(1);
+      await storage.setData(new ResourceTypesCollection(resourceTypesCollectionDto()));
+
+      const result = await service.getOrFindById("d57c10f5-639d-5160-9c81-8a0c6c4ec856");
+
+      expect(result).toBeUndefined();
+    });
+
+    it("refuses an id that is not a uuid.", async () => {
+      expect.assertions(1);
+      await expect(service.getOrFindById("not-a-uuid")).rejects.toThrow("The resource type id should be a valid UUID");
     });
   });
 });

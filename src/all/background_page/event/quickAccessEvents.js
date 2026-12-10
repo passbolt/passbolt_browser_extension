@@ -22,6 +22,10 @@ import AuthLocalLogoutController from "../controller/auth/authLocalLogoutControl
 import AuthLoginOfflineController from "../controller/auth/authLoginOfflineController";
 import FindAndUpdateResourcesLocalStorageFromOPFSController from "../controller/resourceLocalStorage/findAndUpdateResourcesLocalStorageFromOPFSController";
 import FindSecretByResourceIdFromOPFSController from "../controller/secret/findSecretByResourceIdFromOPFSController";
+import GetSessionTimestampsController from "../controller/sessionTimestamps/getSessionTimestampsController";
+import GetPasswordDraftsController from "../controller/quickaccess/getPasswordDraftsController";
+import GetPasswordDraftForSaveController from "../controller/quickaccess/getPasswordDraftForSaveController";
+import RemovePasswordDraftController from "../controller/quickaccess/removePasswordDraftController";
 
 /**
  * Listens to the quickaccess application events
@@ -212,6 +216,17 @@ const listen = function (worker, apiClientOptions, account) {
     await controller._exec();
   });
 
+  /*
+   * Get the session timestamps (last_logged_in, last_seen_online).
+   *
+   * @listens passbolt.session-timestamps.get
+   * @param requestId {uuid} The request identifier
+   */
+  worker.port.on("passbolt.session-timestamps.get", async (requestId) => {
+    const controller = new GetSessionTimestampsController(worker, requestId, account);
+    await controller._exec();
+  });
+
   /**
    * Local Logout when user was signed-in
    * but the server is now unavailable
@@ -263,6 +278,41 @@ const listen = function (worker, apiClientOptions, account) {
   worker.port.on("passbolt.offline.find-secret-by-resource-id", async (requestId, resourceId) => {
     const controller = new FindSecretByResourceIdFromOPFSController(worker, requestId, apiClientOptions, account);
     await controller._exec(resourceId);
+  });
+
+  /*
+   * Get all the password drafts.
+   *
+   * @listens passbolt.quickaccess.get-password-drafts
+   * @param requestId {uuid} The request identifier
+   */
+  worker.port.on("passbolt.quickaccess.get-password-drafts", async (requestId) => {
+    const controller = new GetPasswordDraftsController(worker, requestId, account);
+    await controller._exec();
+  });
+
+  /*
+   * Get a password draft decrypted, to save it.
+   *
+   * @listens passbolt.quickaccess.get-password-draft-for-save
+   * @param requestId {uuid} The request identifier
+   * @param passwordDraftId {uuid} The password draft identifier
+   */
+  worker.port.on("passbolt.quickaccess.get-password-draft-for-save", async (requestId, passwordDraftId) => {
+    const controller = new GetPasswordDraftForSaveController(worker, requestId, account);
+    await controller._exec(passwordDraftId);
+  });
+
+  /*
+   * Remove a password draft, once saved or dismissed.
+   *
+   * @listens passbolt.quickaccess.remove-password-draft
+   * @param requestId {uuid} The request identifier
+   * @param passwordDraftId {uuid} The password draft identifier
+   */
+  worker.port.on("passbolt.quickaccess.remove-password-draft", async (requestId, passwordDraftId) => {
+    const controller = new RemovePasswordDraftController(worker, requestId, account);
+    await controller._exec(passwordDraftId);
   });
 };
 

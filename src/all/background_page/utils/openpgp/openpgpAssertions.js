@@ -126,6 +126,26 @@ const readMessageOrFail = async (message) => {
 };
 
 /**
+ * Reads a signature in its armored string form.
+ * @param {string} signature an openg pgp signature in its armored form
+ * @returns {Promise<openpgp.Signature>}
+ * @throws {Error} if the signature is not a string
+ * @throws {Error} if the signature can't be parsed as an armored message
+ */
+const readSignatureOrFail = async (signature) => {
+  if (typeof signature !== "string") {
+    throw new Error(i18n.t("The signature should be of type string."));
+  }
+
+  try {
+    return await openpgp.readSignature({ armoredSignature: signature });
+  } catch (error) {
+    console.error(error);
+    throw new Error(i18n.t("The signature should be a valid openpgp signature."), { cause: error });
+  }
+};
+
+/**
  * Reads a clear text message in its armored string form.
  * @param {string} cleartextMessage an openg pgp clear text message in its armored form
  * @returns {Promise<openpgp.CleartextMessage>}
@@ -141,7 +161,7 @@ const readClearMessageOrFail = async (cleartextMessage) => {
     return await openpgp.readCleartextMessage({ cleartextMessage });
   } catch (error) {
     console.error(error);
-    throw new Error(i18n.t("The message should be a valid openpgp message."));
+    throw new Error(i18n.t("The message should be a valid openpgp message."), { cause: error });
   }
 };
 
@@ -310,6 +330,18 @@ const assertMessage = (message) => {
 };
 
 /**
+ * Assert the given signature is an openpgp.Signature
+ * @param {openpgp.Signature} signature
+ * @returns {void}
+ * @throws {Error} if the signature is not an openpgp.Signature
+ */
+const assertSignature = (signature) => {
+  if (!(signature instanceof openpgp.Signature)) {
+    throw new Error(i18n.t("The signature should be a valid openpgp signature."));
+  }
+};
+
+/**
  * Assert the given message is an openpgp.Message decrypted
  * @param {openpgp.Message} message
  * @returns {void}
@@ -378,6 +410,7 @@ const assertVerificationResult = (verificationResult) => {
 
 export const OpenpgpAssertion = {
   assertMessage,
+  assertSignature,
   assertClearMessage,
   assertDecryptedMessage,
   assertEncryptedPrivateKeys,
@@ -394,6 +427,7 @@ export const OpenpgpAssertion = {
   assertVerificationResult,
   readMessageOrFail,
   readClearMessageOrFail,
+  readSignatureOrFail,
   createCleartextMessageOrFail,
   createMessageOrFail,
   readAllKeysOrFail,

@@ -42,6 +42,7 @@ import GetActiveAccountService from "../service/account/getActiveAccountService"
 import { PermissionEvents } from "../event/permissionEvents";
 import { AccountEvents } from "../event/accountEvents";
 import { AppSignOutEvents } from "../event/appSignOutEvents";
+import { PasskeyVerificationPreferenceEvents } from "../event/passkeyVerificationPreferenceEvents";
 import UserActiveSessionEntity from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity";
 import { defaultUserActiveSessionDto } from "passbolt-styleguide/src/shared/models/entity/session/userActiveSessionEntity.test.data";
 import UserApiService from "passbolt-styleguide/src/shared/services/api/user/userApiService";
@@ -49,6 +50,10 @@ import { defaultAdminUserDto } from "passbolt-styleguide/src/shared/models/entit
 import AccountEntity from "../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../model/entity/account/accountEntity.test.data";
 import GetOrFindActiveSessionService from "../service/activeSession/getOrFindActiveSessionService";
+import { UserSettingsLegacyEvents } from "../event/userSettingsLegacyEvent";
+import FindAndUpdateSiteSettingsLocalStorageService from "../service/siteSettings/findAndUpdateSiteSettingsLocalStorageService";
+import { defaultProSiteSettings } from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity.test.data";
+import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity";
 
 jest.spyOn(ConfigEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AppEvents, "listen").mockImplementation(jest.fn());
@@ -69,6 +74,7 @@ jest.spyOn(ExportResourcesEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(ActionLogEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(MultiFactorAuthenticationEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(ThemeEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(PasskeyVerificationPreferenceEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(LocaleEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(MobileEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(PownedPasswordEvents, "listen").mockImplementation(jest.fn());
@@ -76,6 +82,7 @@ jest.spyOn(MfaEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(RememberMeEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(PermissionEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AccountEvents, "listen").mockImplementation(jest.fn());
+jest.spyOn(UserSettingsLegacyEvents, "listen").mockImplementation(jest.fn());
 jest.spyOn(AppSignOutEvents, "listen").mockImplementation(jest.fn());
 
 describe("App", () => {
@@ -83,11 +90,14 @@ describe("App", () => {
     jest.resetModules();
     jest.clearAllMocks();
     enableFetchMocks();
+    jest
+      .spyOn(FindAndUpdateSiteSettingsLocalStorageService.prototype, "findAndUpdateAll")
+      .mockImplementation(() => new SiteSettingsEntity(defaultProSiteSettings()));
   });
 
   describe("App::attachEvents", () => {
     it("Should attach app events", async () => {
-      expect.assertions(32);
+      expect.assertions(34);
       // data mocked
       const port = {
         _port: {
@@ -148,6 +158,12 @@ describe("App", () => {
       expect(RememberMeEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(PermissionEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(AccountEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
+      expect(PasskeyVerificationPreferenceEvents.listen).toHaveBeenCalledWith(
+        expectedPortAndTab,
+        mockApiClient,
+        mockedAccount,
+      );
+      expect(UserSettingsLegacyEvents.listen).toHaveBeenCalledWith(expectedPortAndTab, mockApiClient, mockedAccount);
       expect(App.events).toStrictEqual([
         ConfigEvents,
         AppEvents,
@@ -175,6 +191,8 @@ describe("App", () => {
         RememberMeEvents,
         PermissionEvents,
         AccountEvents,
+        UserSettingsLegacyEvents,
+        PasskeyVerificationPreferenceEvents,
       ]);
       expect(App.mustReloadOnExtensionUpdate).toBeFalsy();
       expect(App.appName).toBe("App");

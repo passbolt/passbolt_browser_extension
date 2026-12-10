@@ -13,7 +13,9 @@
  */
 import i18n from "../../sdk/i18n";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 import TagsCollection from "../../model/entity/tag/tagsCollection";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 import ProgressService from "../../service/progress/progressService";
 import UpdateResourceTagsService from "../../service/tag/updateResourceTagsService";
 
@@ -31,6 +33,7 @@ export default class AddTagsToResourcesController {
 
     this.updateResourceTagsService = new UpdateResourceTagsService(apiClientOptions, account);
     this.progressService = new ProgressService(this.worker, i18n.t("Adding tag..."));
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -88,10 +91,20 @@ export default class AddTagsToResourcesController {
 
       this.progressService.finishStep(i18n.t("Updating resource"), true);
       let counter = 0;
-      const result = await this.updateResourceTagsService.addTagsToResources(resourceIds, tags, {
+      const options = {
         successCallback: this._logProgression(++counter, resourceIds.length),
         errorCallback: this._logProgression(++counter, resourceIds.length),
-      });
+      };
+      let result;
+      try {
+        result = await this.updateResourceTagsService.addTagsToResources(resourceIds, tags, options);
+      } catch (error) {
+        if (!(error instanceof UserPassphraseRequiredError)) {
+          throw error;
+        }
+        const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+        result = await this.updateResourceTagsService.addTagsToResources(resourceIds, tags, options, passphrase);
+      }
 
       this.progressService.finishStep(i18n.t("Done!"), true);
       return result;

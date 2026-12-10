@@ -12,7 +12,7 @@
  * @since         5.17.0
  */
 import WebauthnCeremonyError from "../../error/webauthnCeremonyError";
-import WebauthnCredentialCreationOptionsEntity from "../../model/entity/mfa/webauthnCredentialCreationOptionsEntity";
+import Base64UrlConvert from "../../../common/format/base64UrlConvert";
 
 /**
  * Checks the creation options received from the API against the local account before they reach the browser.
@@ -32,7 +32,7 @@ class ValidateWebauthnCreationOptionsService {
     if (options.user.name !== account.username) {
       throw new WebauthnCeremonyError("The user name does not match the account username.");
     }
-    if (WebauthnCredentialCreationOptionsEntity.decodeBase64Url(options.user.id) !== account.userId) {
+    if (new TextDecoder().decode(Base64UrlConvert.fromBase64Url(options.user.id)) !== account.userId) {
       throw new WebauthnCeremonyError("The user id does not match the account user id.");
     }
   }

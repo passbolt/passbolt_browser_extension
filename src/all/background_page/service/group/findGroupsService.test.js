@@ -13,7 +13,6 @@
  */
 
 import { v4 as uuidv4 } from "uuid";
-import User from "../../model/user";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 import GroupsCollection from "passbolt-styleguide/src/shared/models/entity/group/groupsCollection";
@@ -29,7 +28,7 @@ describe("FindGroupsService", () => {
   const apiClientOptions = BuildApiClientOptionsService.buildFromAccount(account);
 
   beforeEach(async () => {
-    findGroupsService = new FindGroupsService(apiClientOptions);
+    findGroupsService = new FindGroupsService(apiClientOptions, account);
     jest.clearAllMocks();
     await MockExtension.withConfiguredAccount();
   });
@@ -100,8 +99,7 @@ describe("FindGroupsService", () => {
   describe("::findMyGroups", () => {
     it("should find groups the user belongs to", async () => {
       const groupsDtos = setupMockData(10_000);
-      const userId = User.getInstance().get().id;
-      const filters = { "has-users": userId };
+      const filters = { "has-users": account.userId };
 
       jest.spyOn(findGroupsService, "findAll").mockResolvedValue(groupsDtos);
 

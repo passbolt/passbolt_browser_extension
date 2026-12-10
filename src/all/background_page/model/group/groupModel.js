@@ -26,7 +26,7 @@ class GroupModel {
    */
   constructor(apiClientOptions, account) {
     this.groupApiService = new GroupApiService(apiClientOptions);
-    this.findGroupsService = new FindGroupsService(apiClientOptions);
+    this.findGroupsService = new FindGroupsService(apiClientOptions, account);
     this.groupLocalStorage = new GroupLocalStorage(account);
   }
 

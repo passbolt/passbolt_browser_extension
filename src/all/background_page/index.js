@@ -5,6 +5,8 @@
  * @licence GNU Affero General Public License http://www.gnu.org/licenses/agpl-3.0.en.html
  */
 import PortManager from "./sdk/port/portManager";
+import { PasskeyBridgeEvents } from "./event/passkeyBridgeEvents";
+import { PASSKEY_BRIDGE_PORT_NAME } from "../common/passkey/passkeyBridgeProtocol";
 import SystemRequirementService from "./service/systemRequirementService/systemRequirementService";
 import OnExtensionInstalledController from "./controller/extension/onExtensionInstalledController";
 import TabService from "./service/tab/tabService";
@@ -12,22 +14,12 @@ import OnExtensionUpdateAvailableService from "./service/extension/onExtensionUp
 import GlobalAlarmService from "./service/alarm/globalAlarmService";
 import OnStartUpService from "./service/extension/onStartUpService";
 import ToolbarService from "./service/toolbar/toolbarService";
-import User from "./model/user";
 
 const main = async () => {
   /**
    * Load all system requirement
    */
   await SystemRequirementService.get();
-
-  const user = User.getInstance();
-  if (user.isValid()) {
-    /*
-     * Use for Edge mainly as 'openPopup' does not work (see ToolbarService.handleIconToolbarClicked).
-     * When browser started, it avoids users to click twice on the QA icon to show it.
-     */
-    ToolbarService.setQuickaccessPopup();
-  }
 };
 
 main();
@@ -55,6 +47,7 @@ browser.tabs.onUpdated.addListener(TabService.exec);
 /**
  * Add listener on connect port
  */
+PortManager.registerDirectPort(PASSKEY_BRIDGE_PORT_NAME, PasskeyBridgeEvents.listen);
 browser.runtime.onConnect.addListener(PortManager.onPortConnect);
 
 /**
@@ -73,19 +66,19 @@ browser.alarms.onAlarm.removeListener(GlobalAlarmService.exec);
 browser.alarms.onAlarm.addListener(GlobalAlarmService.exec);
 
 /**
- * Handle suggested resources on toolbar icon
+ * Handle the toolbar icon indicator
  */
-browser.tabs.onUpdated.addListener(ToolbarService.handleSuggestedResourcesOnUpdatedTab);
+browser.tabs.onUpdated.addListener(ToolbarService.handleTabUpdated);
 
 /**
- * Handle suggested resources on toolbar icon
+ * Handle the toolbar icon indicator
  */
-browser.tabs.onActivated.addListener(ToolbarService.handleSuggestedResourcesOnActivatedTab);
+browser.tabs.onActivated.addListener(ToolbarService.handleTabActivated);
 
 /**
- * Handle suggested resources on toolbar icon
+ * Handle the toolbar icon indicator
  */
-browser.windows.onFocusChanged.addListener(ToolbarService.handleSuggestedResourcesOnFocusedWindow);
+browser.windows.onFocusChanged.addListener(ToolbarService.handleWindowFocusChanged);
 
 /**
  * Handle click on the toolbar icon

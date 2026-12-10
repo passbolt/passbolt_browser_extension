@@ -2,7 +2,7 @@
   "manifest_version": 2,
   "name": "Passbolt - password manager",
   "short_name": "passbolt",
-  "version": "5.17.1",
+  "version": "5.19.0",
   "description": "Passbolt extension for the open source password manager.",
   "default_locale": "en",
   "icons": {
@@ -37,7 +37,8 @@
     "alarms",
     "cookies",
     "nativeMessaging",
-    "webNavigation"
+    "webNavigation",
+    "scripting"
   ],
   "web_accessible_resources": [
     "webAccessibleResources/*"

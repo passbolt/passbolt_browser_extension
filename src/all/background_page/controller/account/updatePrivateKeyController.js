@@ -21,6 +21,7 @@ import SsoKitServerPartModel from "../../model/sso/ssoKitServerPartModel";
 import PassboltApiFetchError from "passbolt-styleguide/src/shared/lib/Error/PassboltApiFetchError";
 import GenerateSsoKitService from "../../service/sso/generateSsoKitService";
 import KeepSessionAliveService from "../../service/session_storage/keepSessionAliveService";
+import UpdateAccountService from "../../service/account/updateAccountService";
 
 const RECOVERY_KIT_FILENAME = "passbolt-recovery-kit.asc";
 
@@ -38,6 +39,7 @@ class UpdatePrivateKeyController {
     this.accountModel = new AccountModel();
     this.getOrFindSiteSettingsService = new GetOrFindSiteSettingsService(account, apiClientOptions);
     this.ssoKitServerPartModel = new SsoKitServerPartModel(apiClientOptions);
+    this.updateAccountService = new UpdateAccountService();
   }
 
   /**
@@ -73,6 +75,8 @@ class UpdatePrivateKeyController {
     if (ssoIsEnabled) {
       await this.regenerateSsoKit(newPassphrase);
     }
+    // Update the private key copy in account local storage after "rotatePrivateKeyPassphrase" above decrypts and encrypts the private key with new passphrase
+    await this.updateAccountService.updatePrivateKey(userPrivateArmoredKey, newPassphrase);
     await this.accountModel.updatePrivateKey(userPrivateArmoredKey);
     await PassphraseStorageService.flushPassphrase();
     if (KeepSessionAliveService.isStarted()) {

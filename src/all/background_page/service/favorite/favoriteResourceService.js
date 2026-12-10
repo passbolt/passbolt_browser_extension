@@ -20,6 +20,7 @@ import { assertType } from "../../utils/assertions";
 import { assertUuid } from "passbolt-styleguide/src/shared/utils/assertions";
 import ResourceLocalStorage from "../local_storage/resourceLocalStorage";
 import OfflineResourcesOPFSStorage from "../opfsStorage/offlineResourcesOPFSStorage";
+import PassphraseStorageService from "../session_storage/passphraseStorageService";
 
 export default class FavoriteResourceService {
   /**
@@ -39,14 +40,19 @@ export default class FavoriteResourceService {
    * Create a favorite using Passbolt API
    *
    * @param {string} resourceId uuid
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @returns {Promise<FavoriteEntity>}
    */
-  async addResourceToFavorite(resourceId) {
+  async addResourceToFavorite(resourceId, passphrase = null) {
     assertUuid(resourceId);
+    // The offline copy is signed on write, get the passphrase before calling the API
+    if (await this.offlineResourcesOPFSStorage.getOfflineResourceById(resourceId)) {
+      passphrase = passphrase || (await PassphraseStorageService.getOrFail());
+    }
     const foreignKey = "Resource";
     const favoriteDto = await this.favoriteApiService.create(foreignKey, resourceId);
     const favoriteEntity = new FavoriteEntity(favoriteDto);
-    await this.updateFavoriteLocally(resourceId, favoriteEntity);
+    await this.updateFavoriteLocally(resourceId, favoriteEntity, passphrase);
     return favoriteEntity;
   }
 
@@ -54,16 +60,21 @@ export default class FavoriteResourceService {
    * Delete a favorite using Passbolt API
    *
    * @param {string} resourceId uuid
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @returns {Promise<void>}
    */
-  async removeResourceFromFavorite(resourceId) {
+  async removeResourceFromFavorite(resourceId, passphrase = null) {
     assertUuid(resourceId);
     const resourceEntity = await this.resourceModel.getById(resourceId);
     if (!resourceEntity.favorite) {
       return; // already deleted or not finished added...
     }
+    // The offline copy is signed on write, get the passphrase before calling the API
+    if (await this.offlineResourcesOPFSStorage.getOfflineResourceById(resourceId)) {
+      passphrase = passphrase || (await PassphraseStorageService.getOrFail());
+    }
     await this.favoriteApiService.delete(resourceEntity.favorite.id);
-    await this.updateFavoriteLocally(resourceId, null);
+    await this.updateFavoriteLocally(resourceId, null, passphrase);
   }
 
   /**
@@ -72,10 +83,11 @@ export default class FavoriteResourceService {
    *
    * @param {string} resourceId
    * @param {FavoriteEntity|null} favoriteEntity or null
+   * @param {string|null} [passphrase = null] The user passphrase, read from the session storage if null.
    * @return {Promise<void>}
    * @private
    */
-  async updateFavoriteLocally(resourceId, favoriteEntity) {
+  async updateFavoriteLocally(resourceId, favoriteEntity, passphrase = null) {
     assertUuid(resourceId);
     if (favoriteEntity) {
       assertType(favoriteEntity, FavoriteEntity);
@@ -87,7 +99,7 @@ export default class FavoriteResourceService {
 
     // Mirror the favorite change to offline storage if the resource is cached there.
     if (await this.offlineResourcesOPFSStorage.getOfflineResourceById(resourceId)) {
-      await this.offlineResourcesOPFSStorage.updateResourceFavorite(resourceId, favoriteEntity);
+      await this.offlineResourcesOPFSStorage.updateResourceFavorite(resourceId, favoriteEntity, passphrase);
     }
   }
 }

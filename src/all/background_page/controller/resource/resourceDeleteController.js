@@ -11,7 +11,9 @@
  * @link          https://www.passbolt.com Passbolt(tm)
  * @since         5.4.0
  */
+import UserPassphraseRequiredError from "passbolt-styleguide/src/shared/error/userPassphraseRequiredError";
 import DeleteResourceService from "../../service/resource/delete/deleteResourceService";
+import GetPassphraseService from "../../service/passphrase/getPassphraseService";
 import ProgressService from "../../service/progress/progressService";
 import i18n from "../../sdk/i18n";
 
@@ -28,6 +30,7 @@ class ResourceDeleteController {
     this.requestId = requestId;
     this.progressService = new ProgressService(this.worker, i18n.t("Delete Resources"));
     this.resourceDeleteService = new DeleteResourceService(account, apiClientOptions, this.progressService);
+    this.getPassphraseService = new GetPassphraseService(account);
   }
 
   /**
@@ -56,7 +59,15 @@ class ResourceDeleteController {
     this.progressService.start(steps, i18n.t("Deleting Resource(s)"));
 
     try {
-      await this.resourceDeleteService.deleteResources(resourceIds);
+      try {
+        await this.resourceDeleteService.deleteResources(resourceIds);
+      } catch (error) {
+        if (!(error instanceof UserPassphraseRequiredError)) {
+          throw error;
+        }
+        const passphrase = await this.getPassphraseService.getPassphrase(this.worker);
+        await this.resourceDeleteService.deleteResources(resourceIds, passphrase);
+      }
       this.progressService.finishStep(i18n.t("Done!"), true);
     } finally {
       this.progressService.close();

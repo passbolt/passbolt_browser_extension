@@ -56,7 +56,7 @@ export default class FindAndUpdateMetadataKeysSessionStorageFromOPFSService {
       }
 
       // Lock is granted, read the metadata keys from the OPFS storage and update the session storage.
-      const metadataKeys = new MetadataKeysCollection(await this.metadataKeyOPFSStorage.get());
+      const metadataKeys = new MetadataKeysCollection(await this.metadataKeyOPFSStorage.getAndVerify());
       await this.decryptMetadataPrivateKeysService.decryptAllFromMetadataKeysCollection(metadataKeys, passphrase);
       await this.metadataKeysSessionStorage.set(metadataKeys);
       return metadataKeys;

@@ -12,7 +12,7 @@
  * @since         6.0.0
  */
 import SiteSettingsEntity from "passbolt-styleguide/src/shared/models/entity/siteSettings/siteSettingsEntity";
-import AbstractAccountEntity from "../../model/entity/account/abstractAccountEntity";
+import AbstractLocalStorage from "./abstractLocalStorage";
 
 export const SITE_SETTINGS = "site-settings";
 
@@ -20,84 +20,21 @@ export const SITE_SETTINGS = "site-settings";
  * Per-account local storage for site settings, backed by `browser.storage.local`
  * under the key `site-settings-{accountId}`, with an in-memory runtime cache.
  */
-class SiteSettingsLocalStorage {
+class SiteSettingsLocalStorage extends AbstractLocalStorage {
   /**
-   * Runtime cached data.
-   * @key {string} account id
-   * @value {object} site settings dto
-   * @private
+   * Get the key property
+   * @return {string}
    */
-  static _runtimeCachedData = {};
-
-  /**
-   * @param {AccountEntity} account The user account.
-   */
-  constructor(account) {
-    if (!account || !(account instanceof AbstractAccountEntity)) {
-      throw new TypeError("Parameter `account` should be of type AbstractAccountEntity.");
-    }
-    this.account = account;
-    this.storageKey = this.getStorageKey(account);
+  get key() {
+    return SITE_SETTINGS;
   }
 
   /**
-   * Build the storage key for the given account.
-   * @param {AccountEntity} account
-   * @returns {string}
+   * Get the entity class
+   * @return {LocaleEntity}
    */
-  getStorageKey(account) {
-    return `${SITE_SETTINGS}-${account.id}`;
-  }
-
-  /**
-   * Flush site settings from the local storage and runtime cache.
-   * @returns {Promise<void>}
-   */
-  async flush() {
-    await browser.storage.local.remove(this.storageKey);
-    delete SiteSettingsLocalStorage._runtimeCachedData[this.account.id];
-    console.debug(`Site settings flushed for (${this.account.id})`);
-  }
-
-  /**
-   * Get the site settings dto from local storage (or in-memory cache).
-   * @returns {Promise<object|undefined>}
-   */
-  async get() {
-    if (!SiteSettingsLocalStorage._runtimeCachedData[this.account.id]) {
-      const data = await browser.storage.local.get([this.storageKey]);
-      if (!data[this.storageKey]) {
-        return;
-      }
-      SiteSettingsLocalStorage._runtimeCachedData[this.account.id] = data[this.storageKey];
-    }
-    return SiteSettingsLocalStorage._runtimeCachedData[this.account.id];
-  }
-
-  /**
-   * Set the site settings in local storage.
-   * @param {SiteSettingsEntity} settings
-   * @returns {Promise<void>}
-   * @throws {TypeError} If parameter settings is not of type SiteSettingsEntity.
-   */
-  async set(settings) {
-    if (!settings || !(settings instanceof SiteSettingsEntity)) {
-      throw new TypeError("Parameter `settings` should be of type SiteSettingsEntity.");
-    }
-    await navigator.locks.request(this.storageKey, async () => {
-      const settingsDto = settings.toDto();
-      await this._setBrowserStorage({ [this.storageKey]: settingsDto });
-      SiteSettingsLocalStorage._runtimeCachedData[this.account.id] = settingsDto;
-    });
-  }
-
-  /**
-   * @param {object} data
-   * @returns {Promise<void>}
-   * @private
-   */
-  async _setBrowserStorage(data) {
-    await browser.storage.local.set(data);
+  get entityClass() {
+    return SiteSettingsEntity;
   }
 }
 

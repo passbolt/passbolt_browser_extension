@@ -17,6 +17,11 @@ import { Uuid } from "../../utils/uuid";
 import AccountEntity from "../../model/entity/account/accountEntity";
 import User from "../../model/user";
 
+/**
+ * Get legacy account service.
+ *
+ * @deprecated The application should load account from account local storage. (passbolt_data is deprecated)
+ */
 class GetLegacyAccountService {
   /**
    * Get the account associated with this extension.

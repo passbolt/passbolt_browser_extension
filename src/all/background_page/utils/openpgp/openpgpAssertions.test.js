@@ -17,6 +17,7 @@ import * as openpgp from "openpgp";
 import Uint8ArrayConvert from "../format/uint8ArrayConvert";
 import EncryptMessageService from "../../service/crypto/encryptMessageService";
 import DecryptMessageService from "../../service/crypto/decryptMessageService";
+import { signedDetachedSignatureMessage } from "../../service/crypto/verifyMessageSign.test.data";
 
 describe("OpenPGP Assertions", () => {
   describe("OpenPGP Assertions::readKeyOrFail", () => {
@@ -536,6 +537,30 @@ describe("OpenPGP Assertions", () => {
       for (let i = 0; i < scenarios.length; i++) {
         try {
           OpenpgpAssertion.assertMessage(scenarios[i]);
+        } catch (e) {
+          expect(e).toStrictEqual(expectedError);
+        }
+      }
+    });
+  });
+
+  describe("OpenPGP Assertions::assertSignature", () => {
+    it("Should validate if the signature is of an expected key type", async () => {
+      const armoredSignature = await signedDetachedSignatureMessage();
+      const readSignature = await OpenpgpAssertion.readSignatureOrFail(armoredSignature);
+      expect.assertions(1);
+      expect(readSignature).toBeInstanceOf(openpgp.Signature);
+    });
+
+    it("Should throw an Error if the key is an not of an expected key type", async () => {
+      const expectedError = new Error("The signature should be a valid openpgp signature.");
+      const adaPrivateKey = await OpenpgpAssertion.readKeyOrFail(pgpKeys.ada.private);
+      const scenarios = [1234, true, pgpKeys.ada.public, adaPrivateKey];
+
+      expect.assertions(scenarios.length);
+      for (let i = 0; i < scenarios.length; i++) {
+        try {
+          OpenpgpAssertion.assertSignature(scenarios[i]);
         } catch (e) {
           expect(e).toStrictEqual(expectedError);
         }

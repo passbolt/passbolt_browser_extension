@@ -33,14 +33,16 @@ describe("MarkResourceOfflineAvailableController", () => {
     it("should mark the given resource available offline onto the API through the dedicated service", async () => {
       expect.assertions(3);
       const resourceId = uuidv4();
+      const passphrase = "passphrase";
       const offlineItemEntity = new OfflineItemEntity(defaultOfflineItemDto({ foreign_key: resourceId }));
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => passphrase);
       jest.spyOn(controller.markOfflineResourceService, "create").mockResolvedValue(offlineItemEntity);
 
       const result = await controller.exec(resourceId);
 
       expect(result).toEqual(offlineItemEntity);
       expect(controller.markOfflineResourceService.create).toHaveBeenCalledTimes(1);
-      expect(controller.markOfflineResourceService.create).toHaveBeenCalledWith(resourceId);
+      expect(controller.markOfflineResourceService.create).toHaveBeenCalledWith(resourceId, passphrase);
     });
 
     it("should throw an error if the resource id is not valid", async () => {
@@ -54,6 +56,7 @@ describe("MarkResourceOfflineAvailableController", () => {
     it("should not catch errors and let them be thrown if something wrong happened", async () => {
       expect.assertions(1);
       const expectedError = new Error("Something went wrong!");
+      jest.spyOn(controller.getPassphraseService, "getPassphrase").mockImplementation(async () => "passphrase");
       jest.spyOn(controller.markOfflineResourceService, "create").mockRejectedValue(expectedError);
 
       await expect(controller.exec(uuidv4())).rejects.toThrow(expectedError.message);

@@ -75,62 +75,71 @@ const scenarios = [
 
 describe.each(scenarios)("SsoAuthenticationController", (scenario) => {
   describe(`SsoAuthenticationController::exec (with provider: '${scenario.providerId}')`, () => {
-    it(`Should sign the user using a third party: ${scenario.providerId}`, async () => {
-      expect.assertions(5);
-      const ssoLocalKit = await clientSsoKit({
-        provider: scenario.providerId,
-      });
-      const ssoServerKey = await buildMockedCryptoKey({ extractable: true });
-      const exportedKey = await crypto.subtle.exportKey("jwk", ssoServerKey);
-      const serializedKey = Buffer.from(JSON.stringify(exportedKey)).toString("base64");
-      const userPassphrase = "ada@passbolt.com";
+    it.each([false, true])(
+      `Should sign the user using a third party: ${scenario.providerId} (new server key accepted: %s)`,
+      async (isNewServerKeyAccepted) => {
+        expect.assertions(6);
+        const ssoLocalKit = await clientSsoKit({
+          provider: scenario.providerId,
+        });
+        const ssoServerKey = await buildMockedCryptoKey({ extractable: true });
+        const exportedKey = await crypto.subtle.exportKey("jwk", ssoServerKey);
+        const serializedKey = Buffer.from(JSON.stringify(exportedKey)).toString("base64");
+        const userPassphrase = "ada@passbolt.com";
 
-      const encryptedPassphrase = await EncryptSsoPassphraseService.encrypt(
-        userPassphrase,
-        ssoLocalKit.nek,
-        ssoServerKey,
-        ssoLocalKit.iv1,
-        ssoLocalKit.iv2,
-      );
-      ssoLocalKit.secret = encryptedPassphrase;
+        const encryptedPassphrase = await EncryptSsoPassphraseService.encrypt(
+          userPassphrase,
+          ssoLocalKit.nek,
+          ssoServerKey,
+          ssoLocalKit.iv1,
+          ssoLocalKit.iv2,
+        );
+        ssoLocalKit.secret = encryptedPassphrase;
 
-      SsoDataStorage.setMockedData(ssoLocalKit);
+        SsoDataStorage.setMockedData(ssoLocalKit);
 
-      const ssoLoginToken = uuid();
-      const serverSsoKit = { data: serializedKey };
-      const account = new AccountEntity(defaultAccountDto());
+        const ssoLoginToken = uuid();
+        const serverSsoKit = { data: serializedKey };
+        const account = new AccountEntity(defaultAccountDto());
 
-      mockGetSsoTokenFromThirdParty.mockImplementation(async () => ssoLoginToken);
+        mockGetSsoTokenFromThirdParty.mockImplementation(async () => ssoLoginToken);
 
-      fetch.doMockOnceIf(new RegExp(`/sso/${scenario.providerId}/login.json`), async (req) => {
-        const request = JSON.parse(await req.text());
-        expect(request).toStrictEqual({ user_id: account.userId });
-        return await mockApiResponse(scenario.loginUrlResponse);
-      });
+        fetch.doMockOnceIf(new RegExp(`/sso/${scenario.providerId}/login.json`), async (req) => {
+          const request = JSON.parse(await req.text());
+          expect(request).toStrictEqual({ user_id: account.userId });
+          return await mockApiResponse(scenario.loginUrlResponse);
+        });
 
-      fetch.doMockOnceIf(new RegExp(`/sso/keys/${ssoLocalKit.id}/${account.userId}/${ssoLoginToken}.json`), () =>
-        mockApiResponse(serverSsoKit),
-      );
+        fetch.doMockOnceIf(new RegExp(`/sso/keys/${ssoLocalKit.id}/${account.userId}/${ssoLoginToken}.json`), () =>
+          mockApiResponse(serverSsoKit),
+        );
 
-      const controller = new SsoAuthenticationController(null, null, defaultApiClientOptions(), account);
-      jest
-        .spyOn(controller.authVerifyLoginChallengeService, "verifyAndValidateLoginChallenge")
-        .mockImplementation(async () => {});
-      jest.spyOn(PassphraseStorageService, "set");
-      jest.spyOn(KeepSessionAliveService, "start").mockImplementation(async () => {});
-      jest.spyOn(PostLoginService, "exec").mockImplementation(async () => {});
+        const controller = new SsoAuthenticationController(null, null, defaultApiClientOptions(), account);
+        jest
+          .spyOn(controller.authVerifyLoginChallengeService, "verifyAndValidateLoginChallenge")
+          .mockImplementation(async () => {});
+        jest.spyOn(PassphraseStorageService, "set");
+        jest.spyOn(KeepSessionAliveService, "start").mockImplementation(async () => {});
+        jest.spyOn(PostLoginService, "exec").mockImplementation(async () => {});
+        jest.spyOn(controller.replaceServerKeyService, "exec").mockImplementation(async () => {});
 
-      await controller.exec(scenario.providerId);
+        await controller.exec(scenario.providerId, false, isNewServerKeyAccepted);
 
-      expect(controller.authVerifyLoginChallengeService.verifyAndValidateLoginChallenge).toHaveBeenCalledWith(
-        account.userKeyFingerprint,
-        account.userPrivateArmoredKey,
-        userPassphrase,
-      );
-      expect(PassphraseStorageService.set).toHaveBeenCalledWith(userPassphrase, -1);
-      expect(PostLoginService.exec).toHaveBeenCalled();
-      expect(KeepSessionAliveService.start).toHaveBeenCalledTimes(1);
-    });
+        expect(controller.authVerifyLoginChallengeService.verifyAndValidateLoginChallenge).toHaveBeenCalledWith(
+          account.userKeyFingerprint,
+          account.userPrivateArmoredKey,
+          userPassphrase,
+        );
+        if (isNewServerKeyAccepted) {
+          expect(controller.replaceServerKeyService.exec).toHaveBeenCalledWith(account, userPassphrase);
+        } else {
+          expect(controller.replaceServerKeyService.exec).not.toHaveBeenCalled();
+        }
+        expect(PassphraseStorageService.set).toHaveBeenCalledWith(userPassphrase, -1);
+        expect(PostLoginService.exec).toHaveBeenCalled();
+        expect(KeepSessionAliveService.start).toHaveBeenCalledTimes(1);
+      },
+    );
 
     it(`Should sign, from quickaccess, the user using a third party: ${scenario.providerId}`, async () => {
       expect.assertions(6);

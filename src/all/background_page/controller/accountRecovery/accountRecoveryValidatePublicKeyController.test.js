@@ -19,8 +19,11 @@ import { pgpKeys } from "passbolt-styleguide/test/fixture/pgpKeys/keys";
 import { mockApiResponse } from "../../../../../test/mocks/mockApiResponse";
 import { v4 as uuidv4 } from "uuid";
 import MockExtension from "../../../../../test/mocks/mockExtension";
+import GetActiveAccountService from "../../service/account/getActiveAccountService";
+import AccountEntity from "../../model/entity/account/accountEntity";
+import { defaultAccountDto } from "../../model/entity/account/accountEntity.test.data";
 
-beforeAll(() => {
+beforeEach(() => {
   enableFetchMocks();
 });
 
@@ -29,6 +32,7 @@ describe("AccountRecoveryValidatePublicKeyController", () => {
     beforeEach(() => {
       fetch.resetMocks();
       MockExtension.withMissingPrivateKeyAccount();
+      jest.spyOn(GetActiveAccountService, "get").mockImplementation(async () => new AccountEntity(defaultAccountDto()));
     });
 
     function mockFetch() {

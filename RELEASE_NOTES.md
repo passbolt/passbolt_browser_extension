@@ -1,7 +1,150 @@
-# Passbolt 5.18.1 Stumblin' In
+# Passbolt 5.19.0 Flower in a hurricane
 
-Passbolt 5.18.1 fixes a visual regression on the folder tree in the resource workspace.
+Passbolt 5.19 introduces passkeys as resource type into the Passbolt workspace (Beta), adds autosave caching to recover unsaved passwords, strengthens offline storage integrity, and opens early access to merged Linux repositories.
 
 ## Changelogs
+### Added
+- PB-55049 Autofill - The fill is not working for input accepting only character one by one
+- PB-55052 Autofill - Fill the inputs are raising an input synchronisation who erased entries
+- PB-55417 OFM Replaced accounts leave the former account's OPFS stores permanently: Confidentiality and disposal problem
+- PB-55566 OFM When the user is no longer eligible at sign out, delete the OPFS data as well as the settings
+- PB-55568 OFM When extension update is available check user active session
+- PB-55614 Passkeys as resource types
+- PB-55684 Return the matching resource when searching by UUID in the web application and the quickaccess
+- PB-56153 OFM WP0.12 Use account in OpenTrustedDomainTabService instead of user get instance
+- PB-56179 OFM WP0.8 Use account in OnStartUpService instead of user get instance
+- PB-56180 OFM WP0.9 Use account in FindGroupsService instead of user get instance
+- PB-56181 OFM WP0.10 Use account in ImportResourcesService instead of user get instance
+- PB-56183 OFM WP0.11 Use account in OpenAdministrationApiPageService instead of user get instance
+- PB-56234 OFM WP2.1 Migrate userSettings sync api call into a dedicated userSettingsApiservice
+- PB-56236 OFM WP2.2 Create LocaleLocalStorage to store the user locale
+- PB-56237 OFM WP2.3 Create ThemeLocalStorage to store the user theme
+- PB-56238 OFM WP2.4 Create findAndUpdateUserSettingsService to set locale and theme
+- PB-56239 OFM WP2.5 Replace userSettings sync by findAndUpdateUserSettingsService
+- PB-56240 OFM WP2.6 Update stylesheet to get the theme from the new storage or fallback to _passbolt_data
+- PB-56273 WP1.1 Update account local storage to add active account
+- PB-56276 WP1.2 Update account local storage to get active account
+- PB-56277 WP1.3 Create AddAccountService to add an active account and import keyring
+- PB-56279 WP1.4 Use AddAccountService instead of accountModel
+- PB-56280 Autofill  Duplicate CAPTCHA request caused by cloneNode
+- PB-56316 ASC WP1.2 Create PasswordDraftsSessionStorageService to store the password drafts
+- PB-56318 ASC WP1.4 Update PostLoginService, PostLogoutService and AuthModel to flush the password drafts
+- PB-56319 ASC WP3.0 Update InformMenuController to create the password draft before filling the generated password
+- PB-56320 ASC WP3.1 Update WebIntegrationController to complete the password draft on submission and forward passwordDraftId
+- PB-56321 ASC WP3.3 Create GetPasswordDraftForSaveController
+- PB-56322 ASC WP3.2 Create GetPasswordDraftsController
+- PB-56323 ASC WP3.4 Create RemovePasswordDraftController
+- PB-56324 ASC WP3.5 Update QuickAccessEvents to handle the draft events
+- PB-56325 ASC WP4.0 Update ExtQuickAccessContext and the QuickAccess app to read the passwordDraftId query parameter
+- PB-56326 ASC WP4.3 Update SaveResource to save a draft and remove it once handled
+- PB-56329 ASC WP1.0 Create PasswordDraftEntity
+- PB-56330 ASC WP1.1 Create PasswordDraftsCollection
+- PB-56331 ASC WP1.3 Create PasswordDraftsService to store the password drafts
+- PB-56332 OFM WP0.13 Remove user get instance in onExtensionInstalledController
+- PB-56336 WP2.1 Create getLegacyUserSettings service from account
+- PB-56337 WP2.2 Create getLegacyUserSettingsController
+- PB-56338 WP2.3 Create a new event to get legacy user settings
+- PB-56339 WP2.4 Call get legacy user settings event for login, app, quickaccess and bootstrap app
+- PB-56343 WP3.1 Create a migrateUserAccountService
+- PB-56344 WP3.2 Call migrateUserAccountService after a legacy user signed-in
+- PB-56346 WP4.1 Get active account from account local storage
+- PB-56355 ASC WP4.1 Update HomePage to display the \"Review unsaved passwords\" banner
+- PB-56356 ASC WP4.2 Create UnsavedPasswordsPage to list the password drafts
+- PB-56368 ASC WP2.0 Create the toolbar icons with the draft indicator
+- PB-56369 ASC WP2.1 Update BrowserExtensionIconService to combine the suggested resources count and the draft indicator
+- PB-56370 ASC WP2.2  Update PasswordDraftsService to refresh the indicator for the active tab
+- PB-56371 ASC WP2.3 Update ToolbarService to refresh the indicator on active tab, window and url changes
+- PB-56372 ASC WP2.4 Rename the toolbar handlers registered by the background pages
+- PB-56512 WP5.1 Update server public key
+- PB-56513 WP5.2 Update firstname and lastname
+- PB-56514 WP5.3 Update security token
+- PB-56549 Prevent user to discard a password autosave cache/draft without authentication
+- PB-56553 As a user I can create a passkey for a website from the quickaccess
+- PB-56556 Keep the passkey sign-in request waiting when the passkey cannot sign
+- PB-56557 As a user I can sign in to a website with a passkey from the in-form menu
+- PB-56565 Update passkey delete dialog
+- PB-56566 Ensure that we do not import passkey from keepass and keepassXC
+- PB-56597 Move passkeys to the team spec data structure
+- PB-56638 Passkey alpha release
+- PB-56640 WP5.1 Add detach parameter in SignMessageService
+- PB-56641 WP5.2 Add verifyDetachedSignatureMessage method in VerifyMessageService
+- PB-56643 WP5.4 Sign message in OPFSJSONStore
+- PB-56644 WP5.5 Verify signature message in OPFSJSONStore
+- PB-56646 WP5.7 Verify signature of active account in account local storage
+- PB-56649 WP5.10 Write and sign abstract local storage
+- PB-56650 WP5.11 Read and verify abstract local storage
+- PB-56664 WP3.1 Add a cache memory for account local storage
+- PB-56665 WP3.2 Add theme and locale migration in MigrateUserAccountService
+- PB-56717 GLOP - WP 1.1 - Styleguide - Make translations optional in CI
+- PB-56738 Add warning mechanism on multiple URI validation for passkeys
+- PB-56750 WP5.6.1 Sign the active account when it is added to the accounts local storage
+- PB-56751 WP5.6.2 Verify the server key after the passphrase check at sign-in
+- PB-56752 WP5.6.3 Re-sign the active account on name, security token and server key update
+- PB-56874 WP5.15 Passphrase update should update account and re-encrypt private key
+- PB-56782 WP5.14 Set data and metadata under single lock in abstractLocalStorage
+- PB-56784 Register passkeys with empty names as "no name"
+- PB-56786 Adapt the passkey prompt payloads to the QuickAccess design
+- PB-56864 WP5.8.1 Sign data in MetadataKeyOPFSStorage
+- PB-56865 WP5.8.2 Sign data in OfflineSecretsOPFSStorage
+- PB-56866 WP5.8.3 Sign data in OfflineResourcesOPFSStorage
+- PB-56872 Check for passkeyResourceFeature flag wherever it is necessary
+- PB-56881 WP6.5 Update OPFS storage to fallback to get data if there is any integrity and log errors
+- PB-56884 WP5.8.4 Get the passphrase in favorite and tag flows
+- PB-56886 WP5.12 Update site settings local storage to extends AbstractLocalStorage
+- PB-56978 WP6.6 Update abstract local storage to fallback to get data if there is any integrity and log errors
+- PB-56981 WP5.17 Migrate User Account for SSO login
+- PB-56987 Keyring sync should read the domain from the active account
+- PB-56988 WP5.18 Use legacy account fallback if migration failed
+- PB-56989 AccountsLocalstorage metadata
+- PB-56992 WP5.19 Fallback update user settings legacy account
+- PB-56993 Remove leftover user.getInstance
+- PB-57043 WP5.9.1 Verify data in MetadataKeyOPFSStorage
+- PB-57044 WP5.9.2 Verify data in OfflineSecretsOPFSStorage
+- PB-57045 WP5.9.3 Verify data in OfflineResourcesOPFSStorage
+- PB-57046 WP5.9.4 Remove the unverified get and delete from OPFSJSONStore
+
 ### Fixed
-- PB-56388 - Fix folder and subfolder alignment in the resource workspace
+- PB-56018 Prevent readonly fields to have a CTA
+- PB-56187 Fix overlapping of native autocomplete menu with Passbolt in-form menu
+- PB-56220 ManageEngine ServiceDesk ticket closure blocked when the browser extension is enabled (Chrome & Edge)
+- PB-56221 False-positive 2FA detection on concatenated name/id causes page hang on form-heavy pages
+- PB-56264 Fix account event for authPagemod
+- PB-56266 Themes - do not display buttons for new themes if API or BEXT is not updated
+- PB-56376 Visual issue on the BEXT (firefox, 5.18.0), with the visual placeholder in Notes
+- PB-56642 WP5.3 Move to Bext OPFSJSONStore
+- PB-56673 Fix folders 'more' button not loading the next page on first click
+- PB-57136 Autofill without passphrase remember failed the first time
+- PB-57156 Fix custom user email has no role in main App
+- PB-57160 remove misleading carret
+- PB-57162 display a warning message when exporting unsupported passkeys
+- PB-57169 OFM - Cancelling tag add shows unexpected dialog
+- PB-57175 OFM - Empty error toast shown after cancelling passphrase dialog when adding offline resource to favorites
+- PB-57180 Contextual menu visible over the passphrase dialog when removing offline availability
+- PB-57181 Cancelling the passphrase dialog when sharing an offline resource breaks the UI
+
+### Maintenance
+- PB-55895 Decrease maximum hops for label collection
+- PB-56061 The build generates the theme entries
+- PB-56062 theme.json written by the build
+- PB-56083 Palette parity test
+- PB-56134 Custom theme path removed
+- PB-56135 Acceptance script of the migration
+- PB-56136 Mapping review
+- PB-56137 Form fields migration
+- PB-56138 SSO button and authentication pages migration
+- PB-56139 Base, tables admin and logo migration
+- PB-56140 Legacy palettes are deleted
+- PB-56142 Bext reads themes.json
+- PB-56145 Dead outputs are no longer built
+- PB-56146 Readme update
+- PB-56188 Delete migration helper
+- PB-56387 Detect `frameset` bodies and `frame` elements alongside `iframes`
+- PB-56440 Design demo alignement
+- PB-56498 Reapply yargs override
+- PB-56719 GLOP WP 2.1 BEXT Make translations optional in CI
+- PB-56800 remove renovate for javascript dependencies
+- PB-56802 update build version on Safari
+- PB-57003 Adapt flag names to match the API update
+- PB-57017 Check that requesting page is in focus before opening quickaccess
+
+

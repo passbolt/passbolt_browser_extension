@@ -712,6 +712,66 @@ describe("ImportResourcesService", () => {
       expect(result.importFolders.items[0].name).toEqual("import-ref");
     });
 
+    it("Should record API creation errors without failing the import of remaining resources", async () => {
+      const apiError = new Error("Resource creation failed");
+      const createdResourceDto = defaultResourceDto();
+      jest
+        .spyOn(ResourceService.prototype, "create")
+        .mockRejectedValueOnce(apiError)
+        .mockResolvedValueOnce(createdResourceDto);
+
+      importResourceFileCSV = new ImportResourcesFileEntity(
+        defaultImportResourceFileCSVDto({
+          file: btoa(
+            BinaryConvert.toBinary(
+              [
+                "Title,Username,URL,Password,Notes,Group",
+                "Password 1,Username 1,https://url1.com,Password 1,Description 1",
+                "Password 2,Username 2,https://url2.com,Password 2,Description 2",
+              ].join("\n"),
+            ),
+          ),
+        }),
+      );
+
+      await importResourcesService.parseFile(importResourceFileCSV);
+      const result = await importResourcesService.importFile(importResourceFileCSV, passphrase);
+
+      expect(result.importResourcesErrors).toHaveLength(1);
+      expect(result.importResourcesErrors[0]).toBeInstanceOf(ImportError);
+      expect(result.importResourcesErrors[0].sourceError).toBe(apiError);
+
+      const storedResource = await ResourceLocalStorage.getResourceById(createdResourceDto.id);
+      expect(storedResource.id).toEqual(createdResourceDto.id);
+    });
+
+    it("Should handle all resources failing creation without throwing", async () => {
+      const apiError = new Error("Resource creation failed");
+      jest.spyOn(ResourceService.prototype, "create").mockRejectedValue(apiError);
+      const addResourcesSpy = jest.spyOn(ResourceLocalStorage, "addResources");
+
+      importResourceFileCSV = new ImportResourcesFileEntity(
+        defaultImportResourceFileCSVDto({
+          file: btoa(
+            BinaryConvert.toBinary(
+              [
+                "Title,Username,URL,Password,Notes,Group",
+                "Password 1,Username 1,https://url1.com,Password 1,Description 1",
+              ].join("\n"),
+            ),
+          ),
+        }),
+      );
+
+      await importResourcesService.parseFile(importResourceFileCSV);
+      const result = await importResourcesService.importFile(importResourceFileCSV, passphrase);
+
+      expect(result.importResourcesErrors).toHaveLength(1);
+      expect(result.importResourcesErrors[0]).toBeInstanceOf(ImportError);
+      expect(result.importResourcesErrors[0].sourceError).toBe(apiError);
+      expect(addResourcesSpy).not.toHaveBeenCalled();
+    });
+
     describe("Password Expiry on Import", () => {
       describe("PRO Edition", () => {
         beforeEach(() => {

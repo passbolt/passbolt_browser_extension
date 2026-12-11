@@ -243,5 +243,96 @@ describe("PopupHandlerService", () => {
         });
       }
     });
+
+    it("Should ignore expected callback URLs that have no token query parameter", async () => {
+      expect.assertions(1);
+      const tabId = uuid();
+      browser.windows.create.mockImplementation(async () => ({
+        tabs: [
+          {
+            id: tabId,
+          },
+        ],
+      }));
+
+      const service = new PopupHandlerService(userDomain, 1, false);
+      const promise = service.getSsoTokenFromThirdParty(thirdPartyUrl);
+
+      await runPendingPromises();
+
+      // Expected URL without a token query param should not resolve the promise with undefined
+      browser.tabs.onUpdated.triggers(tabId, null, { status: "complete", url: `${userDomain}/sso/login/success` });
+      // Expected URL with an empty token query param should not resolve the promise with undefined
+      browser.tabs.onUpdated.triggers(tabId, null, {
+        status: "complete",
+        url: `${userDomain}/sso/login/success?token=`,
+      });
+      // Subsequent navigation with a valid token should resolve with that token
+      browser.tabs.onUpdated.triggers(tabId, null, {
+        status: "complete",
+        url: `${userDomain}/sso/login/success?token=${ssoToken}`,
+      });
+
+      await runPendingPromises();
+
+      expect(await promise).toBe(ssoToken);
+    });
+
+    it("Should ignore URLs that only share a string prefix with the expected callback URL", async () => {
+      expect.assertions(1);
+      const tabId = uuid();
+      const spoofedToken = uuid();
+      browser.windows.create.mockImplementation(async () => ({
+        tabs: [
+          {
+            id: tabId,
+          },
+        ],
+      }));
+
+      const service = new PopupHandlerService(userDomain, 1, false);
+      const promise = service.getSsoTokenFromThirdParty(thirdPartyUrl);
+
+      await runPendingPromises();
+
+      // URL with a different pathname sharing the expected prefix must be ignored
+      browser.tabs.onUpdated.triggers(tabId, null, {
+        status: "complete",
+        url: `${userDomain}/sso/login/success-other?token=${spoofedToken}`,
+      });
+      // Valid callback URL resolves with the genuine token
+      browser.tabs.onUpdated.triggers(tabId, null, {
+        status: "complete",
+        url: `${userDomain}/sso/login/success?token=${ssoToken}`,
+      });
+
+      await runPendingPromises();
+
+      expect(await promise).toBe(ssoToken);
+    });
+
+    it("Should remove tab listeners without re-removing the tab when the user closes the popup", async () => {
+      expect.assertions(4);
+      jest.clearAllMocks();
+      const tabId = uuid();
+      browser.windows.create.mockImplementation(async () => ({
+        tabs: [
+          {
+            id: tabId,
+          },
+        ],
+      }));
+
+      const service = new PopupHandlerService(userDomain, 1, false);
+      const promise = service.getSsoTokenFromThirdParty(thirdPartyUrl);
+
+      await runPendingPromises();
+
+      browser.tabs.onRemoved.triggers(tabId);
+      await expect(promise).rejects.toThrow("The user closed the SSO sign-in popup");
+      expect(browser.tabs.onUpdated.removeListener).toHaveBeenCalledWith(service.verifyCodeInTab);
+      expect(browser.tabs.onRemoved.removeListener).toHaveBeenCalledWith(service.verifyPopupClosed);
+      expect(browser.tabs.remove).not.toHaveBeenCalled();
+    });
   });
 });

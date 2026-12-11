@@ -107,6 +107,8 @@ class PopupHandlerService {
       await this.closeHandler();
     } else if (tabId === this.popupTabId) {
       this.rejectPromise(new UserAbortsOperationError("The user closed the SSO sign-in popup"));
+      this.popup = null;
+      await this.closeHandler();
     }
   }
 
@@ -150,16 +152,27 @@ class PopupHandlerService {
    * @private
    */
   grabSsoTokenFromUrl(url) {
-    if (!url.startsWith(this.expectedUrl)) {
+    if (!url) {
       return null;
     }
-    const parsedUrl = new URL(url);
+    let parsedUrl;
+    let expectedParsedUrl;
+    try {
+      parsedUrl = new URL(url);
+      expectedParsedUrl = new URL(this.expectedUrl);
+    } catch {
+      return null;
+    }
+    if (parsedUrl.origin !== expectedParsedUrl.origin || parsedUrl.pathname !== expectedParsedUrl.pathname) {
+      return null;
+    }
     const ssoToken = parsedUrl.searchParams.get("token") || null;
 
     if (ssoToken) {
       assertUuid(ssoToken, "The SSO token should be a valid uuid.");
       return ssoToken;
     }
+    return null;
   }
 }
 

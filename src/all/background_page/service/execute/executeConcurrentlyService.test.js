@@ -93,5 +93,20 @@ describe("ExecuteConcurrentlyService", () => {
       await expect(promise2).rejects.toThrow("ExecuteConcurrentlyService should be executed only once");
       await expect(promise).rejects.toThrow("ERROR");
     });
+
+    it("should resolve immediately with an empty array when given no callbacks", async () => {
+      expect.assertions(1);
+      const service = new ExecuteConcurrentlyService();
+      const results = await service.execute([], 5);
+      expect(results).toEqual([]);
+    });
+
+    it("should throw an error if executed twice even when the first call had no callbacks", async () => {
+      expect.assertions(2);
+      const service = new ExecuteConcurrentlyService();
+      const firstResult = await service.execute([], 5);
+      expect(firstResult).toEqual([]);
+      await expect(service.execute([], 5)).rejects.toThrow("ExecuteConcurrentlyService should be executed only once");
+    });
   });
 });

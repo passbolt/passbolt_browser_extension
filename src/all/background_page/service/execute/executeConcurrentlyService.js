@@ -26,6 +26,7 @@ class ExecuteConcurrentlyService {
     this.nextCallbackIndex = 0;
     this.lockKey = uuidv4();
     this.hasError = false;
+    this.hasExecuted = false;
   }
 
   /**
@@ -39,11 +40,15 @@ class ExecuteConcurrentlyService {
    */
   async execute(callbacks, concurrency, options = { ignoreError: false }) {
     // Don't allow to execute the service twice
-    if (this.nextCallbackIndex !== 0) {
+    if (this.hasExecuted) {
       throw new Error("ExecuteConcurrentlyService should be executed only once");
     }
     assertArray(callbacks);
     assertNumber(concurrency);
+    this.hasExecuted = true;
+    if (callbacks.length === 0) {
+      return [];
+    }
     const ignoreError = options?.ignoreError ?? false;
     // store the results
     const results = {};

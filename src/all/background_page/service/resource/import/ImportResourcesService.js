@@ -372,7 +372,7 @@ class ImportResourcesService {
         createdResourceDto.metadata = clearTextMetadataResourcesCollection.items[index].metadata.toDto(
           ResourceMetadataEntity.DEFAULT_CONTAIN,
         );
-        this.handleImportResourceSuccess(
+        await this.handleImportResourceSuccess(
           importResourcesFile,
           ++importedCount,
           createdResourceDto,
@@ -382,7 +382,7 @@ class ImportResourcesService {
         return createdResourceDto;
       } catch (error) {
         console.error(error);
-        this.handleImportResourceError(
+        await this.handleImportResourceError(
           importResourcesFile,
           ++importedCount,
           error,
@@ -393,8 +393,11 @@ class ImportResourcesService {
 
     if (callbacks.length > 0) {
       const createdResourcesDto = await this.executeConcurrentlyService.execute(callbacks, 5);
-      const createResourcesCollection = new ResourcesCollection(createdResourcesDto);
-      await ResourceLocalStorage.addResources(createResourcesCollection);
+      const successfulCreatedResourcesDto = createdResourcesDto.filter(Boolean);
+      if (successfulCreatedResourcesDto.length > 0) {
+        const createResourcesCollection = new ResourcesCollection(successfulCreatedResourcesDto);
+        await ResourceLocalStorage.addResources(createResourcesCollection);
+      }
     }
   }
 
